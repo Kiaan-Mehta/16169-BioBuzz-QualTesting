@@ -23,16 +23,19 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 import java.util.function.Supplier;
 
 /**
- * Bring-up OpMode for the turret, flywheel and intake.
+ * Bring-up OpMode for the turret, shooter (flywheel + hood) and intake, and the tool for filling in the shot table.
  *
  * Init: X = blue, B = red, dpad up/down = which CELL starts raised.
  * Run:  A = track, Y = hold forward, bumpers = trim -/+ 1 degree.
- *       Hold right trigger = flywheel at table speed for the current distance.
- *       Dpad up/down = manual RPM offset +/- 50 on top of the table (to find the right RPM for each distance;
- *       record the "Distance" and "Flywheel target" telemetry into FlywheelConstants), dpad left = reset offset.
+ *       Hold right trigger = flywheel and hood at the table values for the current distance.
+ *       Dpad up/down = RPM offset +/- 50, dpad right/left = shot angle offset +/- 1 deg (steeper / flatter), on top
+ *       of the table. Back = reset both offsets. To tune a distance: change the offsets until shots go in, then copy
+ *       "Distance", "Flywheel target" and "Hood shot angle cmd" into the TABLE_* arrays in FlywheelConstants.
  *       Hold left trigger = intake (transfer off), hold B = eject.
- *       X = shoot everything once the flywheel is ready, dpad right = feed everything immediately.
+ *       X = shoot everything once the shooter is ready, right stick button = feed everything immediately.
  *       Both run the two intake motors for FEED_ALL_SEC.
+ *       "Shots seen / rpm drops" shows how much each ball slowed the wheel: if later balls in a burst drop it
+ *       much more (or the wheel hasn't recovered), speed loss is what makes them land short.
  *
  * Until Pedro is tuned ({@link Constants#create} returns null) the robot pose is fixed at {@link #START_POSE},
  * so put the robot there and leave it still; the turret will still follow the HIVE using the camera correction.
@@ -50,7 +53,9 @@ public class TurretTrackingTest extends OpMode {
     private Intake intake;
     private Command feeding = Command.NOOP;
     private double rpmOffset = 0;
-    private boolean lastLeftBumper, lastRightBumper, lastDpadUp, lastDpadDown, lastX, lastDpadRight;
+    private double angleOffset = 0;
+    private boolean lastLeftBumper, lastRightBumper, lastDpadUp, lastDpadDown, lastDpadLeft, lastDpadRight, lastX,
+            lastStickButton;
 
     @Override
     public void init() {
@@ -107,20 +112,27 @@ public class TurretTrackingTest extends OpMode {
 
         if (gamepad1.dpad_up && !lastDpadUp) rpmOffset += 50;
         if (gamepad1.dpad_down && !lastDpadDown) rpmOffset -= 50;
-        if (gamepad1.dpad_left) rpmOffset = 0;
+        if (gamepad1.dpad_right && !lastDpadRight) angleOffset += 1;
+        if (gamepad1.dpad_left && !lastDpadLeft) angleOffset -= 1;
+        if (gamepad1.back) {
+            rpmOffset = 0;
+            angleOffset = 0;
+        }
         lastDpadUp = gamepad1.dpad_up;
         lastDpadDown = gamepad1.dpad_down;
+        lastDpadLeft = gamepad1.dpad_left;
+        lastDpadRight = gamepad1.dpad_right;
 
         if (gamepad1.x && !lastX) {
             feeding = Groups.sequential(Commands.waitUntil(flywheel::isReady), IntakeCommands.feedAll(intake));
             feeding.schedule();
         }
-        if (gamepad1.dpad_right && !lastDpadRight) {
+        if (gamepad1.right_stick_button && !lastStickButton) {
             feeding = IntakeCommands.feedAll(intake);
             feeding.schedule();
         }
         lastX = gamepad1.x;
-        lastDpadRight = gamepad1.dpad_right;
+        lastStickButton = gamepad1.right_stick_button;
         if (!feeding.isScheduled()) {
             if (gamepad1.left_trigger > 0.5) IntakeCommands.intake(intake).schedule();
             else if (gamepad1.b) IntakeCommands.eject(intake).schedule();
@@ -134,6 +146,7 @@ public class TurretTrackingTest extends OpMode {
         }
         if (gamepad1.right_trigger > 0.5) {
             flywheel.setTargetRpm(Flywheel.rpmForDistance(turret.targetDistance()) + rpmOffset);
+            flywheel.setShotAngle(Flywheel.shotAngleForDistance(turret.targetDistance()) + angleOffset);
         } else {
             flywheel.stop();
         }
@@ -145,7 +158,8 @@ public class TurretTrackingTest extends OpMode {
             double[] offset = ((CorrectedLocalizer) follower.localizer).offset();
             telemetry.addData("Pose correction applied", "(%.1f, %.1f) in", offset[0], offset[1]);
         }
-        telemetry.addData("Distance (in) / RPM offset", "%.1f / %+.0f", turret.targetDistance(), rpmOffset);
+        telemetry.addData("Distance (in) / RPM offset / angle offset", "%.1f / %+.0f / %+.0f deg",
+                turret.targetDistance(), rpmOffset, angleOffset);
         turret.addTelemetry(telemetry);
         flywheel.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);

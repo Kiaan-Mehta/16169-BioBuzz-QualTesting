@@ -14,18 +14,17 @@ import org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer;
 import java.util.function.Supplier;
 
 /**
- * Turret: two Axon Minis with 64T pinions on the 176T turntable, plus the camera tilt servo ({@link CameraTilt}).
+ * Turret: two Axon Minis driving the turret gear through a 1.345:1 compound train ({@link TurretConstants}).
+ * The turret camera is fixed to it (no tilt servo); the flywheel and its hood ride on top.
  *
  * Each loop, {@link #update()}:
  *  1. reads where the turret really is from servo A's feedback wire (or, if that is not wired, advances a
  *     slew-rate model of it),
- *  2. records (time, robot pose, turret angle, camera pitch) so camera frames can be matched to the moment they
- *     were taken,
+ *  2. records (time, robot pose, turret angle) so camera frames can be matched to the moment they were taken,
  *  3. lets {@link HiveTracker} fold in any new AprilTag sighting,
  *  4. aims at the tracker's aim point from the robot pose predicted {@link TurretConstants#AIM_LOOKAHEAD_SEC}
  *     ahead, which cancels most of the lag when the robot drives or spins,
- *  5. picks the reachable equivalent of that angle inside the travel limits and writes both servos,
- *  6. tilts the camera so the CELL it is aiming at stays in view.
+ *  5. picks the reachable equivalent of that angle inside the travel limits and writes both servos.
  * Then {@link #correctPose} (called by {@code Robot}) moves the camera's odometry correction into the Pedro pose.
  *
  * This object is also the Ivy requirement for turret commands (see {@link TurretCommands}).
@@ -35,7 +34,6 @@ public class Turret {
 
     private final AxonServo servoA;
     private final AxonServo servoB;
-    private final CameraTilt tilt;
     private final Supplier<Pose> poseSupplier;
     private final HiveTracker tracker;
     private final PoseHistory history = new PoseHistory(64);
@@ -56,7 +54,6 @@ public class Turret {
     public Turret(HardwareMap hardwareMap, Supplier<Pose> poseSupplier, HiveTracker tracker) {
         this.servoA = new AxonServo(hardwareMap, SERVO_A_NAME, FEEDBACK_NAME);
         this.servoB = new AxonServo(hardwareMap, SERVO_B_NAME, "");
-        this.tilt = new CameraTilt(hardwareMap);
         this.poseSupplier = poseSupplier;
         this.tracker = tracker;
     }
@@ -74,21 +71,14 @@ public class Turret {
         measuredRad = Double.isNaN(feedbackPosition)
                 ? estimatedRad
                 : Math.toRadians((feedbackPosition - SERVO_A_ZERO) * degreesPerUnit(SERVO_A_DIRECTION));
-        tilt.update(dt);
 
         Pose pose = poseSupplier.get();
-        history.add(now, pose, measuredRad, tilt.pitchRad());
+        history.add(now, pose, measuredRad);
         tracker.update(history);
 
         desiredRad = mode == Mode.TRACK ? trackingAngle(pose) : fixedRad;
         commandedRad = reachableAngle(desiredRad + trimRad);
         writeServos(commandedRad);
-
-        if (mode == Mode.TRACK) {
-            tilt.aimAt(targetDistance - TILT_AXIS_FORWARD, tracker.aimHeight());
-        } else {
-            tilt.setPitch(Math.toRadians(DEFAULT_PITCH_DEG));
-        }
     }
 
     /**
@@ -181,7 +171,7 @@ public class Turret {
         return mode;
     }
 
-    /** Horizontal distance from the turret pivot to the raised CELL opening, for flywheel speed lookup. */
+    /** Horizontal distance from the turret pivot to the raised CELL opening, for the shot table. */
     public double targetDistance() {
         return targetDistance;
     }
@@ -194,10 +184,6 @@ public class Turret {
         return tracker;
     }
 
-    public CameraTilt tilt() {
-        return tilt;
-    }
-
     public void addTelemetry(Telemetry telemetry) {
         double[] aim = tracker.aimPoint();
         double[] corr = tracker.correction();
@@ -208,8 +194,6 @@ public class Turret {
         telemetry.addData("Turret servo A cmd / feedback V", "%.3f / %.3f",
                 SERVO_A_ZERO + Math.toDegrees(commandedRad) / degreesPerUnit(SERVO_A_DIRECTION),
                 servoA.feedbackVolts());
-        telemetry.addData("Camera pitch cmd / actual (deg), feedback V", "%.1f / %.1f, %.3f",
-                Math.toDegrees(tilt.commandedPitchRad()), Math.toDegrees(tilt.pitchRad()), tilt.feedbackVolts());
         telemetry.addData("Turret reachable / on target", "%b / %b", reachable, isOnTarget());
         telemetry.addData("Trim (deg)", "%.1f", trimDegrees());
         telemetry.addData("Raised CELL", "%s (camera confirmed: %b)", tracker.raisedCell(), tracker.hasSeenHive());

@@ -9,9 +9,8 @@ package org.firstinspires.ftc.teamcode.subsystems.turret;
  *  - Turret angle: 0 = pointing straight forward, positive = CCW (turret turning to the robot's left).
  *  - Camera pitch: 0 = lens level, positive = tilted up.
  *
- * Geometry marked "CAD" comes from "full robot assembly.step" (2026-10-27). The robot is not built yet and the
- * CAD will change (the turret is being redesigned), so re-measure those values on the real robot. Heights are from
- * the tiles: CAD z = 0 is the bottom of the frame, about 0.31 in. above the floor.
+ * Geometry marked "CAD" comes from the final CAD export (RobotV2.step, 2026-12-06). Check it on the real robot.
+ * Heights are from the tiles: CAD z = 0 is the bottom of the frame, about 0.31 in. above the floor.
  */
 public final class TurretConstants {
     private TurretConstants() {}
@@ -24,16 +23,17 @@ public final class TurretConstants {
     public static String CAMERA_NAME = "TurretCam";
 
     // ---------------- Servo <-> turret angle mapping ----------------
-    // Two Axon Minis, each with a 64T goBILDA gear, drive the 176T (MOD 0.8) goBILDA turntable. Both sit under
-    // the ring with their shafts pointing up, so the same servo command turns both pinions the same way.
-    // They MUST agree or they will fight and overheat. Calibrate each one on its own (other servo's gear
+    // Two Axon Minis drive the turret through a compound train (2026-12-02 redesign): a 60T gear on the servo
+    // drives a 20T, a 29T on the same shaft as the 20T drives the 117T turret gear. That is 1.345:1 overall, and
+    // with two gear meshes the turret turns the SAME way as the servo (the old single 64T:176T mesh reversed it).
+    // The two servos MUST agree or they will fight and overheat. Calibrate each one on its own (other servo's gear
     // disengaged): find the servo position that points the turret straight forward.
-    /** Turntable teeth / pinion teeth. */
-    public static double TURRET_GEAR_RATIO = 176.0 / 64.0;
+    /** Servo degrees per turret degree: (20 / 60) * (117 / 29) = 1.345. */
+    public static double TURRET_GEAR_RATIO = (20.0 / 60.0) * (117.0 / 29.0);
     /** Servo A position when the turret points straight forward. */
-    public static double SERVO_A_ZERO = 0.5;
+    public static double SERVO_A_ZERO = 0.493;
     /** Servo B position when the turret points straight forward. */
-    public static double SERVO_B_ZERO = 0.5;
+    public static double SERVO_B_ZERO = 0.493;
     /** +1 if increasing servo position turns the turret left (CCW seen from above), -1 if right. */
     public static double SERVO_A_DIRECTION = 1.0;
     public static double SERVO_B_DIRECTION = 1.0;
@@ -45,10 +45,10 @@ public final class TurretConstants {
     public static double FEEDBACK_VOLTS_AT_ONE = 3.3;
 
     // ---------------- Travel limits ----------------
-    // With the 2.75:1 gear the full 355 deg servo sweep is only ~129 deg of turret, i.e. about +/-64 deg around
-    // forward if SERVO_A_ZERO is 0.5. Shrink these once the wire routing is known.
-    public static double MIN_ANGLE_DEG = -60.0;
-    public static double MAX_ANGLE_DEG = 60.0;
+    // With the 1.345:1 gearing the full 355 deg servo sweep is ~264 deg of turret, i.e. about +/-132 deg around
+    // forward if SERVO_A_ZERO is 0.5. Find the real limits (wires, hard stops) with ServoCalibration.
+    public static double MIN_ANGLE_DEG = -90.0;
+    public static double MAX_ANGLE_DEG = 90.0;
 
     // ---------------- Servo motion model (used only without feedback) ----------------
     /** Measured turret slew rate under load, with the flywheels mounted. Time a large move to find it. */
@@ -57,43 +57,24 @@ public final class TurretConstants {
     public static double AIM_LOOKAHEAD_SEC = 0.08;
 
     // ---------------- Mounting geometry ----------------
-    /** Turret pivot (turntable center) in the robot frame. CAD: 1.17 in. behind the wheel center. */
-    public static double TURRET_OFFSET_X = -1.17;
+    /** Turret pivot (turntable center) in the robot frame. CAD: 1.29 in. behind the wheel center. */
+    public static double TURRET_OFFSET_X = -1.29;
     public static double TURRET_OFFSET_Y = 0.0;
+
+    // ---------------- Turret camera (fixed on the turret, no tilt servo) ----------------
+    // Final CAD (RobotV2, 2026-12-06): the camera is fixed to the turret, behind the pivot on the right side,
+    // looking the same way the turret shoots and tilted 55 deg up. At 640x480 (~47 deg vertical view) it sees
+    // 31-79 deg above level, so the tags stay in frame from about 10 to 78 in. (horizontal) from a raised CELL and
+    // 7 to 53 in. from a lowered one. Farther away the CELL drops out of the bottom of the image; the turret then
+    // aims on odometry plus the last correction.
+    /** Lens position in the turret frame: ahead of the pivot (negative = behind), left of it, above the floor. */
+    public static double CAMERA_FORWARD = -2.97;
+    public static double CAMERA_LEFT = -3.11;
+    public static double CAMERA_HEIGHT = 11.35;
+    /** Camera tilt, positive = lens pointing up. */
+    public static double CAMERA_PITCH_DEG = 55.0;
     /** Camera yaw relative to the turret's pointing direction (positive = camera aimed left of the shooter). */
     public static double CAMERA_YAW_DEG = 0.0;
-
-    // ---------------- Camera tilt (Axon Mini on the turret, camera on a 3D-printed arm) ----------------
-    public static String TILT_SERVO_NAME = "cameraTilt";
-    /** Analog port with the tilt servo's feedback wire. "" = not wired. */
-    public static String TILT_FEEDBACK_NAME = "cameraTiltFeedback";
-    /** Tilt servo position when the lens points level. 0.29 puts the CAD pose (75.5 deg up) near mid-travel. */
-    public static double TILT_SERVO_LEVEL = 0.29;
-    /** +1 if increasing servo position tilts the camera up, -1 if down. The servo drives the arm 1:1. */
-    public static double TILT_DIRECTION = 1.0;
-    public static double TILT_FEEDBACK_VOLTS_AT_ZERO = 0.0;
-    public static double TILT_FEEDBACK_VOLTS_AT_ONE = 3.3;
-    /** Allowed pitch range. 640x480 has only ~47 deg vertical field of view, so the camera follows the CELL. */
-    public static double MIN_PITCH_DEG = 15.0;
-    public static double MAX_PITCH_DEG = 80.0;
-    /** Pitch while the turret is not tracking (CAD pose). */
-    public static double DEFAULT_PITCH_DEG = 75.5;
-    /** Tilt slew rate (used only without feedback). */
-    public static double TILT_MAX_DEG_PER_SEC = 400.0;
-    /**
-     * Tilt axis in the turret frame. CAD: the servo shaft is horizontal (left-right), 0.64 in. ahead of the turret
-     * pivot and 10.37 in. above the floor, in line with the lens 3.33 in. left of the pivot.
-     */
-    public static double TILT_AXIS_FORWARD = 0.64;
-    public static double TILT_AXIS_HEIGHT = 10.37;
-    public static double CAMERA_LEFT = 3.33;
-    /**
-     * Lens position relative to the tilt axis, measured in the camera's own frame: along the lens direction and
-     * along the image "up" direction. CAD: the lens sits on the optical axis, 2.43 in. out from the tilt axis.
-     * Update these when the 3D-printed arm is designed.
-     */
-    public static double LENS_ALONG_AXIS = 2.43;
-    public static double LENS_ABOVE_AXIS = 0.0;
 
     // ---------------- Vision ----------------
     // Must be a calibrated size for the goBILDA global shutter camera (3122-0004-0001, calibration in

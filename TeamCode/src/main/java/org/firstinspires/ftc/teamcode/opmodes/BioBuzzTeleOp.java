@@ -29,7 +29,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
  * gamepad1 (driver): sticks = field-centric drive, options = re-zero field-centric (point the robot away from
  *   you first), hold right trigger = POLLEN assist (turns toward the nearest POLLEN the front camera sees and
  *   runs the intake; the left stick still drives). In init: X = blue, B = red, back = ignore auto's saved state.
- * gamepad2 (operator): left trigger = intake, B = eject, hold right trigger = pre-spin flywheel,
+ * gamepad2 (operator): left trigger = intake, B = eject, hold right trigger = pre-spin flywheel and set the hood,
  *   right bumper = shoot everything (back to back, once aimed and at speed), X = cancel shooting,
  *   A = turret track, Y = turret forward, dpad left/right = turret trim, dpad up/down = override raised CELL
  *   (up = SCORING / far side, down = AUDIENCE side), left stick button = lower / raise the dropdown.

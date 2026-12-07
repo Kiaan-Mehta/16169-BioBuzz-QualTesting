@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
+import com.bylazar.camerastream.PanelsCameraStream;
+import com.bylazar.telemetry.JoinedTelemetry;
+import com.bylazar.telemetry.PanelsTelemetry;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -12,8 +15,12 @@ import java.util.List;
  * POLLEN camera bring-up: needs ONLY the front webcam (configured as "PollenCam"). The robot is assumed to sit
  * still at {@link #TEST_POSE}, so the field checks (stage 5) have room ahead of it.
  *
- * Camera stream (3-dot menu > Camera Stream, during INIT): cyan box = search area, green circle = passed stages
- * 1-3, red circle = rejected, labelled with the stage. Telemetry lists every candidate with its final verdict.
+ * Watching it: Panels (browser at http://192.168.43.1:8001 on the robot's Wi-Fi) shows the live camera stream and
+ * this telemetry, and every PollenConstants value can be edited there while this runs (copy the final values back
+ * into PollenConstants.java). The Driver Station's Camera Stream (3-dot menu, during INIT) shows the same picture
+ * one frame per tap. Cyan box = search area, green circle = passed stages 1-3, red circle = rejected, labelled
+ * with the stage. Telemetry lists every candidate with its final verdict.
+ * Run "POLLEN Calibration" first; it measures most of these values.
  *
  * What to test (robot on the tiles, camera mounted):
  *  1. Detection: every POLLEN gets a green circle and reads "POLLEN" in telemetry; yellow on robots doesn't.
@@ -28,13 +35,17 @@ import java.util.List;
 public class PollenCameraTest extends OpMode {
     /** Audience-side tile row, centered, facing the far wall (same as TurretTrackingTest). */
     public static Pose TEST_POSE = new Pose(72, 24, Math.toRadians(90));
+    /** Panels camera stream frame rate (each frame costs Control Hub CPU). */
+    public static int STREAM_FPS = 10;
 
     private PollenTracker pollen;
 
     @Override
     public void init() {
         telemetry.setMsTransmissionInterval(100);
+        telemetry = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
         pollen = new PollenTracker(hardwareMap, -1);
+        PanelsCameraStream.INSTANCE.startStream(pollen.portal(), STREAM_FPS);
     }
 
     @Override
@@ -73,6 +84,7 @@ public class PollenCameraTest extends OpMode {
 
     @Override
     public void stop() {
+        PanelsCameraStream.INSTANCE.stopStream();
         if (pollen != null) pollen.close();
     }
 }

@@ -25,10 +25,10 @@ public final class IntakeConstants {
     // The transfer (B) must stay at 0 while intaking: it is what holds the balls back from the flywheels.
     // goBILDA bare motor free speed is about 6000 rpm at 12 V; stay well under it so the loop has headroom
     // when the battery sags, or the speed stops being regulated.
-    public static double INTAKE_RPM_A = 4500.0;
+    public static double INTAKE_RPM_A = 5000.0;
     public static double INTAKE_RPM_B = 0.0;
-    public static double FEED_RPM_A = 4500.0;
-    public static double FEED_RPM_B = 4500.0;
+    public static double FEED_RPM_A = 5700.0;
+    public static double FEED_RPM_B = 5700.0;
     public static double EJECT_RPM_A = -3600.0;
     public static double EJECT_RPM_B = -3600.0;
 
@@ -66,9 +66,9 @@ public final class IntakeConstants {
     public static String DROPDOWN_LEFT_NAME = "dropdownLeft";
     public static String DROPDOWN_RIGHT_NAME = "dropdownRight";
     public static double DROPDOWN_LEFT_STOWED = 0.87;
-    public static double DROPDOWN_LEFT_DEPLOYED = 0.46;
+    public static double DROPDOWN_LEFT_DEPLOYED = 0.465;
     public static double DROPDOWN_RIGHT_STOWED = 0.485;
-    public static double DROPDOWN_RIGHT_DEPLOYED = 0.897;
+    public static double DROPDOWN_RIGHT_DEPLOYED = 0.892;
     /** Time to fully lower or raise. Measure it. */
     public static double DROPDOWN_MOVE_SEC = 0.3;
 }

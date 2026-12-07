@@ -1,6 +1,16 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import static org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants.*;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_DIRECTION;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_FEEDBACK_NAME;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_FEEDBACK_VOLTS_AT_ONE;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_FEEDBACK_VOLTS_AT_ZERO;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_MAX_DEG_PER_SEC;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_SERVO_NAME;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_SERVO_STEEP;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_STEEP_SHOT_DEG;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.MAX_SHOT_DEG;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.MIN_SHOT_DEG;
 import static org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.*;
 
 import com.qualcomm.hardware.lynx.LynxModule;
@@ -17,6 +27,7 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 import org.firstinspires.ftc.teamcode.hardware.AxonServo;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.Hood;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -36,8 +47,9 @@ import java.util.function.DoubleUnaryOperator;
 import java.util.function.Supplier;
 
 /**
- * Finds every servo number in {@code TurretConstants} and {@code IntakeConstants}, one step at a time: the zero
- * positions, the directions, the travel limits, the feedback-wire voltages, the servo speeds and the move times.
+ * Finds every servo number in {@code TurretConstants}, {@code IntakeConstants} and the hood part of
+ * {@code FlywheelConstants}, one step at a time: the zero positions, the directions, the travel limits, the
+ * feedback-wire voltages, the servo speeds and the move times.
  * Put the robot on a stand first.
  *
  * Gamepad 1:
@@ -69,6 +81,8 @@ public class ServoCalibration extends OpMode {
         INTAKE,
         /** Turret servos A and B each on their own, both on separate sticks, then an angle test. Saves nothing. */
         TURRET,
+        /** Hood steep end + direction, flat limit, feedback and speed. Saves into the constants like ALL. */
+        HOOD,
         /** Every servo step. Saves into the constants as it goes (see the class comment). */
         ALL
     }
@@ -85,8 +99,8 @@ public class ServoCalibration extends OpMode {
      * Motor turns per roller turn, only for the roller RPM shown in telemetry. 1 = the current test setup, motors
      * direct on the shafts. The CAD belts are 64.0 / 24.0 (A) and 62.0 / 24.0 (B).
      */
-    public static double INTAKE_A_RATIO = 24/64;
-    public static double INTAKE_B_RATIO = 24/62;
+    public static double INTAKE_A_RATIO = 0.375;
+    public static double INTAKE_B_RATIO = 0.387;
     /** If the encoder reads under this share of the target after the grace time, the motor is stopped. */
     public static double NO_ENCODER_FRACTION = 0.05;
     public static double NO_ENCODER_GRACE_SEC = 0.5;
@@ -97,15 +111,15 @@ public class ServoCalibration extends OpMode {
     public static double TRIM_STEP = 0.001;
     public static double TURRET_JOG_DEG_PER_SEC = 30.0;
     public static double TURRET_FINE_DEG = 0.5;
-    public static double TILT_JOG_DEG_PER_SEC = 45.0;
-    public static double TILT_FINE_DEG = 0.5;
+    public static double HOOD_JOG_DEG_PER_SEC = 20.0;
+    public static double HOOD_FINE_DEG = 0.5;
     /** Feedback test: wait this long at each point, then average the voltage this long. */
     public static double SETTLE_SEC = 1.0;
     public static double SAMPLE_SEC = 0.3;
     /** The turret feedback test moves to this share of each travel limit. */
     public static double TURRET_TEST_FRACTION = 0.6;
-    /** The tilt feedback test stays this share of the pitch range inside each end. */
-    public static double TILT_TEST_MARGIN = 0.1;
+    /** The hood feedback test stays this share of the shot-angle range inside each end. */
+    public static double HOOD_TEST_MARGIN = 0.1;
     /** A middle point further than this (deg) from the straight line means the feedback isn't trustworthy. */
     public static double MAX_LINEARITY_ERROR_DEG = 2.0;
     public static double MOVE_TIME_STEP_SEC = 0.01;
@@ -120,7 +134,7 @@ public class ServoCalibration extends OpMode {
     private List<LynxModule> hubs;
     private Srv turretA;
     private Srv turretB;
-    private Srv tilt;
+    private Srv hood;
     private Srv dropLeft;
     private Srv dropRight;
 
@@ -135,8 +149,8 @@ public class ServoCalibration extends OpMode {
             turretA = servo(SERVO_A_NAME, FEEDBACK_NAME);
             turretB = servo(SERVO_B_NAME, "");
         }
-        if (MODE == Mode.ALL) tilt = servo(TILT_SERVO_NAME, TILT_FEEDBACK_NAME);
-        if (MODE != Mode.TURRET) {
+        if (MODE == Mode.ALL || MODE == Mode.HOOD) hood = servo(HOOD_SERVO_NAME, HOOD_FEEDBACK_NAME);
+        if (MODE != Mode.TURRET && MODE != Mode.HOOD) {
             dropLeft = servo(DROPDOWN_LEFT_NAME, "");
             dropRight = servo(DROPDOWN_RIGHT_NAME, "");
         }
@@ -161,9 +175,13 @@ public class ServoCalibration extends OpMode {
             case TURRET:
                 addTurretOnlySteps();
                 break;
+            case HOOD:
+                addHoodSteps();
+                steps.add(new SummaryStep());
+                break;
             default:
                 addTurretSteps();
-                addTiltSteps();
+                addHoodSteps();
                 addDropdownPositionSteps();
                 addDropdownMoveTimeStep();
                 steps.add(new SummaryStep());
@@ -173,7 +191,7 @@ public class ServoCalibration extends OpMode {
     @Override
     public void init_loop() {
         telemetry.addLine("Put the robot on a stand, then press start.");
-        telemetry.addData("Mode", MODE == Mode.ALL ? "ALL (saves as it goes)" : MODE + " (nothing is saved)");
+        telemetry.addData("Mode", MODE + (saves() ? " (saves as it goes)" : " (nothing is saved)"));
         telemetry.addData("Steps", steps.size());
         telemetry.addData("Not in robot configuration", missing.isEmpty() ? "none" : missing.toString());
     }
@@ -226,10 +244,11 @@ public class ServoCalibration extends OpMode {
         telemetry.addData("Step", "%d of %d: %s", index + 1, steps.size(), step.title);
         String stepMissing = step.missing();
         if (!stepMissing.isEmpty()) telemetry.addData("NOT IN ROBOT CONFIGURATION", stepMissing + " - skip this step");
-        for (String line : step.help) telemetry.addLine(line);
-        telemetry.addLine();
+        // Values first: the help lines wrap on the Driver Station and can push anything below them off the screen.
         step.addTelemetry();
         if (!message.isEmpty()) telemetry.addData("Result", message);
+        telemetry.addLine();
+        for (String line : step.help) telemetry.addLine(line);
         telemetry.addLine("Dpad up/down = step, B = go limp");
     }
 
@@ -237,7 +256,12 @@ public class ServoCalibration extends OpMode {
     public void stop() {
         allOff();
         for (Step step : steps) step.exit();
-        if (MODE == Mode.ALL) writeFile();
+        if (saves()) writeFile();
+    }
+
+    /** ALL and HOOD save into the constants and the file; the other modes only show numbers. */
+    private static boolean saves() {
+        return MODE == Mode.ALL || MODE == Mode.HOOD;
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -292,7 +316,7 @@ public class ServoCalibration extends OpMode {
                         "Both gears on. Stick = turret angle. Dpad left/right = trim servo B's zero.",
                         "When the two servos disagree they fight: hub current goes up and they get warm.",
                         "Trim for the lowest current, checked at a few angles. A = save SERVO_B_ZERO."},
-                TURRET_JOG_DEG_PER_SEC, -75, 75, TRIM_STEP, () -> 0.0, () -> SERVO_B_ZERO,
+                TURRET_JOG_DEG_PER_SEC, -turretReachDeg(), turretReachDeg(), TRIM_STEP, () -> 0.0, () -> SERVO_B_ZERO,
                 (deg, bZero) -> {
                     turretA.set(turretPosition(SERVO_A_ZERO, SERVO_A_DIRECTION, deg));
                     turretB.set(turretPosition(bZero, SERVO_B_DIRECTION, deg));
@@ -308,7 +332,7 @@ public class ServoCalibration extends OpMode {
                 new String[]{
                         "Stick/dpad LEFT until the turret is as far as the wires and hard stops allow,",
                         "then back off a few degrees. A = save MAX_ANGLE_DEG."},
-                TURRET_JOG_DEG_PER_SEC, TURRET_FINE_DEG, -75, 75, () -> 0.0,
+                TURRET_JOG_DEG_PER_SEC, TURRET_FINE_DEG, -turretReachDeg(), turretReachDeg(), () -> 0.0,
                 this::driveTurret,
                 deg -> {
                     MAX_ANGLE_DEG = deg;
@@ -320,7 +344,7 @@ public class ServoCalibration extends OpMode {
                 new String[]{
                         "Stick/dpad RIGHT until the turret is as far as the wires and hard stops allow,",
                         "then back off a few degrees. A = save MIN_ANGLE_DEG."},
-                TURRET_JOG_DEG_PER_SEC, TURRET_FINE_DEG, -75, 75, () -> 0.0,
+                TURRET_JOG_DEG_PER_SEC, TURRET_FINE_DEG, -turretReachDeg(), turretReachDeg(), () -> 0.0,
                 this::driveTurret,
                 deg -> {
                     MIN_ANGLE_DEG = deg;
@@ -343,68 +367,58 @@ public class ServoCalibration extends OpMode {
                 }));
     }
 
-    private void addTiltSteps() {
-        steps.add(new JogStep("Camera tilt level", new Srv[]{tilt},
+    private void addHoodSteps() {
+        steps.add(new JogStep("Hood steep end", new Srv[]{hood},
                 new String[]{
-                        "Put a level (or a phone level app) on the camera.",
-                        "Stick/dpad until the lens points level. A = save TILT_SERVO_LEVEL.",
-                        "Then push the stick up: X if the camera tilted UP, Y if it tilted DOWN."},
-                JOG_RATE, FINE_STEP, 0, 1, () -> TILT_SERVO_LEVEL,
-                p -> tilt.set(p),
+                        "Stick/dpad until the hood's top edge is as HIGH as it goes (steepest shot) without",
+                        "straining, then back off a little. A = save HOOD_SERVO_STEEP (MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG).",
+                        "Then nudge away from the end: X if a HIGHER number lowers the edge, Y if it raises it."},
+                JOG_RATE, FINE_STEP, 0, 1, () -> HOOD_SERVO_STEEP,
+                p -> hood.set(p),
                 p -> {
-                    TILT_SERVO_LEVEL = p;
-                    return "TILT_SERVO_LEVEL = " + f4(p);
+                    HOOD_SERVO_STEEP = p;
+                    MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG;
+                    return "HOOD_SERVO_STEEP = " + f4(p) + ", MAX_SHOT_DEG = " + f1(MAX_SHOT_DEG);
                 },
                 () -> {
-                    TILT_DIRECTION = 1;
-                    return "TILT_DIRECTION = 1 (stick up = tilt up)";
+                    HOOD_DIRECTION = 1;
+                    return "HOOD_DIRECTION = 1 (higher number = flatter shot)";
                 },
                 () -> {
-                    TILT_DIRECTION = -1;
-                    return "TILT_DIRECTION = -1 (stick up = tilt down)";
+                    HOOD_DIRECTION = -1;
+                    return "HOOD_DIRECTION = -1 (higher number = steeper shot)";
                 },
-                p -> "tilt servo " + f4(p) + feedbackText(tilt)));
+                p -> "hood servo " + f4(p) + feedbackText(hood)));
 
-        steps.add(new JogStep("Camera tilt up limit", new Srv[]{tilt},
+        steps.add(new JogStep("Hood flat limit", new Srv[]{hood},
                 new String[]{
-                        "Stick/dpad UP until the camera arm nearly touches something, then back off.",
-                        "A = save MAX_PITCH_DEG."},
-                TILT_JOG_DEG_PER_SEC, TILT_FINE_DEG, -30, 120, () -> DEFAULT_PITCH_DEG,
-                pitch -> tilt.set(tiltPosition(pitch)),
-                pitch -> {
-                    MAX_PITCH_DEG = pitch;
-                    return "MAX_PITCH_DEG = " + f1(pitch);
+                        "Steep end and direction done. Stick/dpad DOWN (flatter) until the hood nearly touches",
+                        "something, or its top edge reaches where the balls come in, then back off.",
+                        "A = save MIN_SHOT_DEG."},
+                HOOD_JOG_DEG_PER_SEC, HOOD_FINE_DEG, 20, HOOD_STEEP_SHOT_DEG, () -> MAX_SHOT_DEG,
+                deg -> hood.set(Hood.servoPosition(deg)),
+                deg -> {
+                    MIN_SHOT_DEG = deg;
+                    return "MIN_SHOT_DEG = " + f1(deg);
                 },
-                null, null, this::tiltStatus));
+                null, null, this::hoodStatus));
 
-        steps.add(new JogStep("Camera tilt down limit", new Srv[]{tilt},
+        steps.add(new FeedbackStep("Hood feedback + speed", hood,
                 new String[]{
-                        "Stick/dpad DOWN until the camera arm nearly touches something, then back off.",
-                        "A = save MIN_PITCH_DEG."},
-                TILT_JOG_DEG_PER_SEC, TILT_FINE_DEG, -30, 120, () -> DEFAULT_PITCH_DEG,
-                pitch -> tilt.set(tiltPosition(pitch)),
-                pitch -> {
-                    MIN_PITCH_DEG = pitch;
-                    return "MIN_PITCH_DEG = " + f1(pitch);
-                },
-                null, null, this::tiltStatus));
-
-        steps.add(new FeedbackStep("Camera tilt feedback + speed", tilt,
-                new String[]{
-                        "Level and limits done. A = run: the camera tilts down, up, then to the middle,",
-                        "reading the tilt servo's feedback wire at each stop.",
-                        "Saves TILT_FEEDBACK_VOLTS_AT_ZERO/ONE and TILT_MAX_DEG_PER_SEC."},
+                        "Steep end and flat limit done. A = run: the hood goes flat, steep, then to the middle,",
+                        "reading the hood servo's feedback wire at each stop.",
+                        "Saves HOOD_FEEDBACK_VOLTS_AT_ZERO/ONE and HOOD_MAX_DEG_PER_SEC."},
                 () -> {
-                    double margin = TILT_TEST_MARGIN * (MAX_PITCH_DEG - MIN_PITCH_DEG);
-                    return new double[]{MIN_PITCH_DEG + margin, MAX_PITCH_DEG - margin,
-                            (MIN_PITCH_DEG + MAX_PITCH_DEG) / 2};
+                    double margin = HOOD_TEST_MARGIN * (MAX_SHOT_DEG - MIN_SHOT_DEG);
+                    return new double[]{MIN_SHOT_DEG + margin, MAX_SHOT_DEG - margin,
+                            (MIN_SHOT_DEG + MAX_SHOT_DEG) / 2};
                 },
-                pitch -> tilt.set(tiltPosition(pitch)),
-                ServoCalibration::tiltPosition,
+                deg -> hood.set(Hood.servoPosition(deg)),
+                Hood::servoPosition,
                 (v0, v1, rate) -> {
-                    TILT_FEEDBACK_VOLTS_AT_ZERO = v0;
-                    TILT_FEEDBACK_VOLTS_AT_ONE = v1;
-                    if (!Double.isNaN(rate)) TILT_MAX_DEG_PER_SEC = rate;
+                    HOOD_FEEDBACK_VOLTS_AT_ZERO = v0;
+                    HOOD_FEEDBACK_VOLTS_AT_ONE = v1;
+                    if (!Double.isNaN(rate)) HOOD_MAX_DEG_PER_SEC = rate;
                 }));
     }
 
@@ -562,15 +576,11 @@ public class ServoCalibration extends OpMode {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Servo math (same formulas as Turret, CameraTilt and Dropdown)
+    // Servo math (same formulas as Turret, Hood and Dropdown)
     // ------------------------------------------------------------------------------------------------------------
 
     private static double turretPosition(double zero, double direction, double turretDeg) {
         return zero + turretDeg * TURRET_GEAR_RATIO / (direction * AxonServo.RANGE_DEG);
-    }
-
-    private static double tiltPosition(double pitchDeg) {
-        return TILT_SERVO_LEVEL + pitchDeg / (TILT_DIRECTION * AxonServo.RANGE_DEG);
     }
 
     /** The right dropdown servo mirrors the left one around their stowed positions, plus a trim. */
@@ -598,9 +608,9 @@ public class ServoCalibration extends OpMode {
                 feedbackText(turretA), atEnd ? "  AT END OF SERVO RANGE" : "");
     }
 
-    private String tiltStatus(double pitch) {
-        double p = tiltPosition(pitch);
-        return String.format(Locale.US, "pitch %.1f deg, servo %.3f%s%s", pitch, p, feedbackText(tilt),
+    private String hoodStatus(double shotDeg) {
+        double p = Hood.servoPosition(shotDeg);
+        return String.format(Locale.US, "shot angle %.1f deg, servo %.3f%s%s", shotDeg, p, feedbackText(hood),
                 p <= 0 || p >= 1 ? "  AT END OF SERVO RANGE" : "");
     }
 
@@ -644,9 +654,18 @@ public class ServoCalibration extends OpMode {
     }
 
     private void addEntries() {
-        if (MODE != Mode.ALL) return;
+        if (!saves()) return;
         String i = "IntakeConstants";
         String t = "TurretConstants";
+        String f = "FlywheelConstants";
+        entries.add(new Entry(f, "HOOD_SERVO_STEEP", "%.4f", () -> HOOD_SERVO_STEEP));
+        entries.add(new Entry(f, "HOOD_DIRECTION", "%.1f", () -> HOOD_DIRECTION));
+        entries.add(new Entry(f, "MIN_SHOT_DEG", "%.1f", () -> MIN_SHOT_DEG));
+        entries.add(new Entry(f, "MAX_SHOT_DEG", "%.1f", () -> MAX_SHOT_DEG));
+        entries.add(new Entry(f, "HOOD_FEEDBACK_VOLTS_AT_ZERO", "%.3f", () -> HOOD_FEEDBACK_VOLTS_AT_ZERO));
+        entries.add(new Entry(f, "HOOD_FEEDBACK_VOLTS_AT_ONE", "%.3f", () -> HOOD_FEEDBACK_VOLTS_AT_ONE));
+        entries.add(new Entry(f, "HOOD_MAX_DEG_PER_SEC", "%.0f", () -> HOOD_MAX_DEG_PER_SEC));
+        if (MODE == Mode.HOOD) return;
         entries.add(new Entry(t, "SERVO_A_ZERO", "%.4f", () -> SERVO_A_ZERO));
         entries.add(new Entry(t, "SERVO_B_ZERO", "%.4f", () -> SERVO_B_ZERO));
         entries.add(new Entry(t, "SERVO_A_DIRECTION", "%.1f", () -> SERVO_A_DIRECTION));
@@ -656,13 +675,6 @@ public class ServoCalibration extends OpMode {
         entries.add(new Entry(t, "MIN_ANGLE_DEG", "%.1f", () -> MIN_ANGLE_DEG));
         entries.add(new Entry(t, "MAX_ANGLE_DEG", "%.1f", () -> MAX_ANGLE_DEG));
         entries.add(new Entry(t, "SERVO_MAX_DEG_PER_SEC", "%.0f", () -> SERVO_MAX_DEG_PER_SEC));
-        entries.add(new Entry(t, "TILT_SERVO_LEVEL", "%.4f", () -> TILT_SERVO_LEVEL));
-        entries.add(new Entry(t, "TILT_DIRECTION", "%.1f", () -> TILT_DIRECTION));
-        entries.add(new Entry(t, "TILT_FEEDBACK_VOLTS_AT_ZERO", "%.3f", () -> TILT_FEEDBACK_VOLTS_AT_ZERO));
-        entries.add(new Entry(t, "TILT_FEEDBACK_VOLTS_AT_ONE", "%.3f", () -> TILT_FEEDBACK_VOLTS_AT_ONE));
-        entries.add(new Entry(t, "MIN_PITCH_DEG", "%.1f", () -> MIN_PITCH_DEG));
-        entries.add(new Entry(t, "MAX_PITCH_DEG", "%.1f", () -> MAX_PITCH_DEG));
-        entries.add(new Entry(t, "TILT_MAX_DEG_PER_SEC", "%.0f", () -> TILT_MAX_DEG_PER_SEC));
         entries.add(new Entry(i, "DROPDOWN_LEFT_STOWED", "%.4f", () -> DROPDOWN_LEFT_STOWED));
         entries.add(new Entry(i, "DROPDOWN_LEFT_DEPLOYED", "%.4f", () -> DROPDOWN_LEFT_DEPLOYED));
         entries.add(new Entry(i, "DROPDOWN_RIGHT_STOWED", "%.4f", () -> DROPDOWN_RIGHT_STOWED));
@@ -694,6 +706,14 @@ public class ServoCalibration extends OpMode {
     private void saved(String result) {
         message = result;
         writeFile();
+    }
+
+    /**
+     * How far the turret steps may jog either side of forward: half the turret travel the full servo sweep gives
+     * (about 132 deg with the 1.345:1 gearing). Servo positions are clipped to 0..1 anyway.
+     */
+    private static double turretReachDeg() {
+        return AxonServo.RANGE_DEG / TURRET_GEAR_RATIO / 2;
     }
 
     private static String f1(double value) {
@@ -1371,7 +1391,7 @@ public class ServoCalibration extends OpMode {
     private class SummaryStep extends Step {
         SummaryStep() {
             super("Summary", new Srv[0], new String[]{
-                    "Copy these into TurretConstants.java and IntakeConstants.java (* = changed this run).",
+                    "Copy these into the constants files named in " + FILE_NAME + " (* = changed this run).",
                     "Also in /sdcard/FIRST/" + FILE_NAME + " (adb pull it). They only last until the app restarts."});
         }
 

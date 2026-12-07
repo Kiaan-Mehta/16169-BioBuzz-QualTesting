@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.hardware.AxonServo;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.Hood;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
 
 import java.util.ArrayList;
@@ -64,16 +65,12 @@ public class MotorServoTest extends OpMode {
                 "A = toward shooter, B = eject");
         motor(IntakeConstants.MOTOR_B_NAME, direction(IntakeConstants.MOTOR_B_REVERSED),
                 "A = toward shooter, B = eject");
-        motor(FlywheelConstants.MOTOR_A_NAME, direction(FlywheelConstants.MOTOR_A_REVERSED),
-                "A = shoot direction, B = reverse");
-        motor(FlywheelConstants.MOTOR_B_NAME, direction(FlywheelConstants.MOTOR_B_REVERSED),
-                "A = shoot direction, B = reverse");
+        motor(FlywheelConstants.MOTOR_NAME, direction(FlywheelConstants.MOTOR_REVERSED),
+                "A = shoot direction (wheel front moves up), B = reverse");
 
-        double tiltStart = (TurretConstants.DEFAULT_PITCH_DEG - TurretConstants.MIN_PITCH_DEG)
-                / (TurretConstants.MAX_PITCH_DEG - TurretConstants.MIN_PITCH_DEG);
-        servos(TurretConstants.TILT_SERVO_NAME, "A = up, B = down", tiltStart,
-                move(TurretConstants.TILT_SERVO_NAME, tiltPosition(TurretConstants.MIN_PITCH_DEG),
-                        tiltPosition(TurretConstants.MAX_PITCH_DEG)));
+        servos(FlywheelConstants.HOOD_SERVO_NAME, "A = steeper shot, B = flatter", 1,
+                move(FlywheelConstants.HOOD_SERVO_NAME, Hood.servoPosition(FlywheelConstants.MIN_SHOT_DEG),
+                        Hood.servoPosition(FlywheelConstants.MAX_SHOT_DEG)));
 
         servos(IntakeConstants.DROPDOWN_LEFT_NAME + " alone", "A = lower, B = stow", 0,
                 dropdownLeft(SOLO_DROPDOWN_FRACTION));
@@ -137,10 +134,6 @@ public class MotorServoTest extends OpMode {
 
     private static DcMotorSimple.Direction direction(boolean reversed) {
         return reversed ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD;
-    }
-
-    private static double tiltPosition(double pitchDeg) {
-        return TurretConstants.TILT_SERVO_LEVEL + pitchDeg / (TurretConstants.TILT_DIRECTION * AxonServo.RANGE_DEG);
     }
 
     private ServoMove dropdownLeft(double fraction) {

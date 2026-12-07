@@ -11,69 +11,119 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
+import java.util.ArrayDeque;
+import java.util.Locale;
+
 /**
- * Counter-rotating dual flywheel. Each wheel has its own velocity loop because the two motors/wheels never
- * match exactly, and a mismatch shows up directly as unwanted spin on the ball.
+ * The shooter: one flywheel with its own velocity loop, plus the adjustable {@link Hood} that sets the launch
+ * angle. {@link #setTargetForDistance} picks both from the shot table in {@link FlywheelConstants}.
  *
- * Call {@link #update()} once per loop. Enable bulk caching (LynxModule.BulkCachingMode.AUTO) in the OpMode
- * so the two velocity reads don't each cost a separate hub transaction.
+ * It also watches for shots: a sudden drop below target while at speed is a ball going through. Telemetry shows
+ * how far the wheel dropped and how long it took to recover, for diagnosing inconsistent shots.
+ *
+ * Call {@link #update()} once per loop. Enable bulk caching (LynxModule.BulkCachingMode.AUTO) in the OpMode so the
+ * velocity read doesn't cost a separate hub transaction.
  */
 public class Flywheel {
-    private final DcMotorEx motorA;
-    private final DcMotorEx motorB;
+    private static final int RECENT_DROPS = 6;
+
+    private final DcMotorEx motor;
     private final VoltageSensor battery;
+    private final Hood hood;
 
     private double targetRpm = 0;
-    private double rpmA = 0, rpmB = 0;
+    private double rpm = 0;
     private double readySinceNanos = -1;
+    private long lastNanos = 0;
+
+    // Shot detector
+    private double lastTargetRpm = 0;
+    private boolean atSpeed = false;
+    private boolean inDrop = false;
+    private long dropStartNanos = 0;
+    private double dropTargetRpm = 0;
+    private double dropMinRpm = 0;
+    private int shotsSeen = 0;
+    private double lastRecoverySec = Double.NaN;
+    private final ArrayDeque<Integer> recentDrops = new ArrayDeque<>();
 
     public Flywheel(HardwareMap hardwareMap) {
-        motorA = setUp(hardwareMap.get(DcMotorEx.class, MOTOR_A_NAME), MOTOR_A_REVERSED);
-        motorB = setUp(hardwareMap.get(DcMotorEx.class, MOTOR_B_NAME), MOTOR_B_REVERSED);
-        battery = hardwareMap.voltageSensor.iterator().next();
-    }
-
-    private static DcMotorEx setUp(DcMotorEx motor, boolean reversed) {
-        motor.setDirection(reversed ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        motor = hardwareMap.get(DcMotorEx.class, MOTOR_NAME);
+        motor.setDirection(MOTOR_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         // We run our own velocity loop; the encoder is still read in this mode.
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        // Coast down instead of braking the wheels (and the turret servos) hard.
+        // Coast down instead of braking the wheel (and shaking the turret) hard.
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        return motor;
+        battery = hardwareMap.voltageSensor.iterator().next();
+        hood = new Hood(hardwareMap);
     }
 
     public void update() {
-        rpmA = motorA.getVelocity() / TICKS_PER_REV * 60.0;
-        rpmB = motorB.getVelocity() / TICKS_PER_REV * 60.0;
+        long now = System.nanoTime();
+        double dt = lastNanos == 0 ? 0 : (now - lastNanos) / 1e9;
+        lastNanos = now;
+        hood.update(dt);
 
-        double targetA = targetRpm * (1 + SPIN_BIAS);
-        double targetB = targetRpm * (1 - SPIN_BIAS);
+        rpm = motor.getVelocity() / TICKS_PER_REV * 60.0;
         double voltageScale = NOMINAL_VOLTAGE / Math.max(battery.getVoltage(), 1.0);
-        motorA.setPower(power(targetA, rpmA, A_KS, A_KV, A_KP, voltageScale));
-        motorB.setPower(power(targetB, rpmB, B_KS, B_KV, B_KP, voltageScale));
+        motor.setPower(power(targetRpm, rpm, voltageScale));
 
-        boolean inTolerance = targetRpm > 0
-                && Math.abs(targetA - rpmA) < READY_TOLERANCE_RPM
-                && Math.abs(targetB - rpmB) < READY_TOLERANCE_RPM;
+        boolean inTolerance = targetRpm > 0 && Math.abs(targetRpm - rpm) < READY_TOLERANCE_RPM;
         if (!inTolerance) readySinceNanos = -1;
-        else if (readySinceNanos < 0) readySinceNanos = System.nanoTime();
+        else if (readySinceNanos < 0) readySinceNanos = now;
+
+        detectShots(now, inTolerance);
     }
 
-    private static double power(double target, double measured, double kS, double kV, double kP, double voltageScale) {
+    private static double power(double target, double measured, double voltageScale) {
         if (target <= 0) return 0;
         if (target - measured > FULL_POWER_BELOW_RPM) return 1;
-        double power = kS + kV * target + kP * (target - measured);
-        // Never drive backwards to slow down; let it coast. Reversing a loaded flywheel is hard on the gearbox.
+        double power = KS + KV * target + KP * (target - measured);
+        // Never drive backwards to slow down; let it coast.
         return Range.clip(power * voltageScale, 0, 1);
+    }
+
+    private void detectShots(long now, boolean inTolerance) {
+        // A new target (spin-up, a different distance) is not a shot: wait until the wheel is at speed again.
+        if (targetRpm <= 0 || Math.abs(targetRpm - lastTargetRpm) > READY_TOLERANCE_RPM) {
+            atSpeed = false;
+            inDrop = false;
+        }
+        lastTargetRpm = targetRpm;
+        if (targetRpm <= 0) return;
+
+        if (inDrop) {
+            dropMinRpm = Math.min(dropMinRpm, rpm);
+            if (inTolerance) {
+                inDrop = false;
+                lastRecoverySec = (now - dropStartNanos) / 1e9;
+                recentDrops.addFirst((int) Math.round(dropTargetRpm - dropMinRpm));
+                while (recentDrops.size() > RECENT_DROPS) recentDrops.removeLast();
+            }
+        } else if (atSpeed && rpm < targetRpm - SHOT_DROP_RPM) {
+            inDrop = true;
+            shotsSeen++;
+            dropStartNanos = now;
+            dropTargetRpm = targetRpm;
+            dropMinRpm = rpm;
+        } else if (inTolerance) {
+            atSpeed = true;
+        }
     }
 
     public void setTargetRpm(double rpm) {
         targetRpm = Math.max(0, rpm);
     }
 
-    /** Set speed for a shot from this horizontal distance (inches) using the tuning table. */
+    /** Launch angle above level (deg), clipped to MIN/MAX_SHOT_DEG. */
+    public void setShotAngle(double shotDeg) {
+        hood.setShotAngle(shotDeg);
+    }
+
+    /** Speed and hood angle for a shot from this horizontal distance (inches), from the shot table. */
     public void setTargetForDistance(double distanceInches) {
         setTargetRpm(rpmForDistance(distanceInches));
+        setShotAngle(shotAngleForDistance(distanceInches));
     }
 
     public void idle() {
@@ -84,32 +134,54 @@ public class Flywheel {
         setTargetRpm(0);
     }
 
+    /** Wheel at speed for READY_TIME_SEC and the hood at its angle. */
     public boolean isReady() {
-        return readySinceNanos >= 0 && (System.nanoTime() - readySinceNanos) / 1e9 >= READY_TIME_SEC;
+        return readySinceNanos >= 0 && (System.nanoTime() - readySinceNanos) / 1e9 >= READY_TIME_SEC
+                && hood.isReady();
     }
 
     public double targetRpm() {
         return targetRpm;
     }
 
+    public double rpm() {
+        return rpm;
+    }
+
+    public Hood hood() {
+        return hood;
+    }
+
     public static double rpmForDistance(double distance) {
+        return interpolate(TABLE_RPM, distance);
+    }
+
+    public static double shotAngleForDistance(double distance) {
+        return interpolate(TABLE_SHOT_DEG, distance);
+    }
+
+    private static double interpolate(double[] values, double distance) {
         double[] d = TABLE_DISTANCE_IN;
-        double[] r = TABLE_RPM;
-        if (Double.isNaN(distance)) return r[0];
-        if (distance <= d[0]) return r[0];
+        if (Double.isNaN(distance) || distance <= d[0]) return values[0];
         for (int i = 1; i < d.length; i++) {
             if (distance <= d[i]) {
                 double t = (distance - d[i - 1]) / (d[i] - d[i - 1]);
-                return r[i - 1] + t * (r[i] - r[i - 1]);
+                return values[i - 1] + t * (values[i] - values[i - 1]);
             }
         }
-        return r[r.length - 1];
+        return values[values.length - 1];
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Flywheel target (rpm)", "%.0f  (A %.0f / B %.0f with spin bias)",
-                targetRpm, targetRpm * (1 + SPIN_BIAS), targetRpm * (1 - SPIN_BIAS));
-        telemetry.addData("Flywheel actual (rpm)", "A %.0f / B %.0f", rpmA, rpmB);
-        telemetry.addData("Flywheel ready", isReady());
+        telemetry.addData("Flywheel target / actual (rpm)", "%.0f / %.0f", targetRpm, rpm);
+        telemetry.addData("Hood shot angle cmd / actual (deg), feedback V", "%.1f / %.1f, %.3f",
+                hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts());
+        telemetry.addData("Shooter ready (wheel / hood)", "%b (%b / %b)", isReady(),
+                readySinceNanos >= 0, hood.isReady());
+        StringBuilder drops = new StringBuilder();
+        for (int drop : recentDrops) drops.append(drops.length() == 0 ? "" : ", ").append(drop);
+        telemetry.addData("Shots seen / rpm drops, newest first / last recovery", "%d / %s / %s", shotsSeen,
+                drops.length() == 0 ? "-" : drops.toString(),
+                Double.isNaN(lastRecoverySec) ? "-" : String.format(Locale.US, "%.2f s", lastRecoverySec));
     }
 }

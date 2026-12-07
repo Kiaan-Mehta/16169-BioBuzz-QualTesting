@@ -209,11 +209,11 @@ public class HiveTracker {
     }
 
     /**
-     * Convert a detection from the camera frame to the turret frame, with the camera tilted to {@code pitchRad}
-     * (the tilt moves both the lens direction and, because it swings around the tilt axis, the lens position).
-     * Public so bench tests can check the geometry against a tape measure.
+     * Convert a detection from the camera frame to the turret frame, using the fixed camera mount (CAMERA_* in
+     * {@link TurretConstants}). Public so bench tests can check the geometry against a tape measure.
      */
-    public static Measurement measure(AprilTagDetection d, double pitchRad) {
+    public static Measurement measure(AprilTagDetection d) {
+        double pitchRad = Math.toRadians(CAMERA_PITCH_DEG);
         // ftcPose is in the camera frame: x right, y out of the lens, z up. Undo the camera tilt so we get
         // horizontal-forward and true-vertical components.
         double forward = d.ftcPose.y * Math.cos(pitchRad) - d.ftcPose.z * Math.sin(pitchRad);
@@ -221,12 +221,11 @@ public class HiveTracker {
         double left = -d.ftcPose.x;
 
         // Camera -> turret frame.
-        double[] lens = CameraTilt.lensPosition(pitchRad);
         double camYaw = Math.toRadians(CAMERA_YAW_DEG);
         return new Measurement(
-                lens[0] + forward * Math.cos(camYaw) - left * Math.sin(camYaw),
-                lens[1] + forward * Math.sin(camYaw) + left * Math.cos(camYaw),
-                lens[2] + up);
+                CAMERA_FORWARD + forward * Math.cos(camYaw) - left * Math.sin(camYaw),
+                CAMERA_LEFT + forward * Math.sin(camYaw) + left * Math.cos(camYaw),
+                CAMERA_HEIGHT + up);
     }
 
     /** Raised / lowered from a measured CELL height, or null inside the ambiguous band around the threshold. */
@@ -239,7 +238,7 @@ public class HiveTracker {
     private void handleSighting(Cell cell, AprilTagClusterDetection d, PoseHistory history) {
         PoseHistory.Sample then = history.at(frameTime(d.frameAcquisitionNanoTime));
         if (then == null) return;
-        Measurement m = measure(d, then.cameraPitchRad);
+        Measurement m = measure(d);
         if (m.range > MAX_TRUSTED_RANGE) return;
         double turretForward = m.forward;
         double turretLeft = m.left;
@@ -393,11 +392,11 @@ public class HiveTracker {
 
     /**
      * For testing without a turret or drivetrain: process new frames as if the robot sat still at {@code pose}
-     * with the turret at {@code turretDegrees} and the camera at {@code pitchDegrees}.
+     * with the turret at {@code turretDegrees}. Uses the robot's camera mount (CAMERA_* in TurretConstants).
      */
-    public void updateStationary(Pose pose, double turretDegrees, double pitchDegrees) {
+    public void updateStationary(Pose pose, double turretDegrees) {
         if (stationaryHistory == null) stationaryHistory = new PoseHistory(8);
-        stationaryHistory.add(System.nanoTime(), pose, Math.toRadians(turretDegrees), Math.toRadians(pitchDegrees));
+        stationaryHistory.add(System.nanoTime(), pose, Math.toRadians(turretDegrees));
         update(stationaryHistory);
     }
 

@@ -34,9 +34,10 @@ import java.util.concurrent.TimeUnit;
  *  2. Lens calibration: move the sheet exactly 12 in. farther from the camera; "raw range" should grow by
  *     ~12 in. at several distances. If not, the camera needs calibrating (the SDK only has a built-in one for
  *     some cameras).
- *  3. Mount geometry: set BENCH_PITCH_DEG below to the bench camera's tilt (heights are reported as if the
- *     camera were on the turret, per the TILT_* / LENS_* constants in TurretConstants). Raise the sheet 6 in.:
- *     "height" should rise ~6 in. and "horizontal" stay the same. If horizontal changes too, the pitch is wrong.
+ *  3. Mount geometry: tilt the bench camera up by TurretConstants.CAMERA_PITCH_DEG (55 deg, as on the turret),
+ *     or set CAMERA_PITCH_DEG to the bench tilt while testing. Heights are reported as if the camera were on the
+ *     turret (CAMERA_FORWARD / LEFT / HEIGHT). Raise the sheet 6 in.: "height" should rise ~6 in. and
+ *     "horizontal" stay the same. If horizontal changes too, the pitch is wrong.
  *  4. Raised/lowered: on the field a raised opening is ~59.5 in. up, lowered ~44 in. Check the RAISED/LOWERED
  *     line on the real field (or a mock CELL with the sheet on its underside).
  *  5. Exposure: wave the sheet; raise/lower exposure until tags still detect while moving (less blur).
@@ -49,8 +50,6 @@ import java.util.concurrent.TimeUnit;
 public class CameraBenchTest extends OpMode {
     /** Where to pretend the bench camera is (Pedro coordinates). Only matters for the aim point / correction. */
     public static Pose BENCH_POSE = new Pose(72, 24, Math.toRadians(90));
-    /** Camera tilt on the bench (positive = up). On the robot the tilt servo sets this. */
-    public static double BENCH_PITCH_DEG = 45.0;
 
     private static final float[] DECIMATIONS = {1, 2, 3, 4};
 
@@ -83,7 +82,7 @@ public class CameraBenchTest extends OpMode {
         if (gamepad1.b && tracker.alliance() != Alliance.RED) tracker.setAlliance(Alliance.RED);
         if (running) handleCameraControls();
 
-        tracker.updateStationary(BENCH_POSE, 0, BENCH_PITCH_DEG);
+        tracker.updateStationary(BENCH_POSE, 0);
 
         telemetry.addData("Camera", "%s  %.0f fps  decimation %.0f",
                 tracker.cameraState(), tracker.portal().getFps(), DECIMATIONS[decimationIndex]);
@@ -118,7 +117,7 @@ public class CameraBenchTest extends OpMode {
             telemetry.addLine(String.format("   raw range %.1f in  bearing %.1f°  elevation %.1f°",
                     d.ftcPose.range, Math.toDegrees(d.ftcPose.bearing), Math.toDegrees(d.ftcPose.elevation)));
 
-            HiveTracker.Measurement m = HiveTracker.measure(d, Math.toRadians(BENCH_PITCH_DEG));
+            HiveTracker.Measurement m = HiveTracker.measure(d);
             telemetry.addLine(String.format("   turret frame: fwd %.1f  left %.1f  height %.1f in",
                     m.forward, m.left, m.height));
             telemetry.addLine(String.format("   horizontal %.1f in at %.1f° (turn turret this way to center it)",

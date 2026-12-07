@@ -23,10 +23,10 @@ import java.util.function.Supplier;
  * servo an Axon Mini). The ports are a proposal; only the names matter to the code.
  * <pre>
  *   Control Hub   motor 0-3   lf, lr, rf, rr                                   (Pedro drivetrain)
- *                 servo 0-2   turretServoA, turretServoB, cameraTilt
- *                 analog 0-1  turretFeedback (servo A's 4th wire), cameraTiltFeedback
+ *                 servo 0-2   turretServoA, turretServoB, hoodServo
+ *                 analog 0-1  turretFeedback (servo A's 4th wire), hoodFeedback (hood servo's 4th wire)
  *                 I2C bus 1   pinpoint                                         (goBILDA Pinpoint)
- *   Expansion Hub motor 0-3   intakeFront, intakeTransfer, flywheelA, flywheelB
+ *   Expansion Hub motor 0-2   intakeFront, intakeTransfer, flywheel             (motor 3 free)
  *                 servo 0-1   dropdownLeft, dropdownRight
  *   USB                       TurretCam, PollenCam                             (goBILDA global shutter)
  * </pre>
@@ -57,7 +57,7 @@ public class Robot {
         pollen = new PollenTracker(hardwareMap, 0);
     }
 
-    /** Ready to shoot: turret aimed and flywheel at speed. */
+    /** Ready to shoot: turret aimed, flywheel at speed and hood at its angle. */
     public boolean readyToShoot() {
         return turret.isOnTarget() && flywheel.isReady();
     }

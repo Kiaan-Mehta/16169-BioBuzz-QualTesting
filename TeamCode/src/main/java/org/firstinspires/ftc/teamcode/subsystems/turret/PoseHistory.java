@@ -4,22 +4,20 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.utils.Angle;
 
 /**
- * Ring buffer of (time, robot pose, turret angle, camera pitch) samples. Camera frames are ~50-100 ms old by the
- * time we process them, so a detection has to be combined with where the robot, turret and camera tilt were when
- * the frame was captured, not where they are now. Also used by the POLLEN camera (turret and pitch left at 0).
+ * Ring buffer of (time, robot pose, turret angle) samples. Camera frames are ~50-100 ms old by the time we
+ * process them, so a detection has to be combined with where the robot and turret were when the frame was
+ * captured, not where they are now. Also used by the POLLEN camera (turret angle left at 0).
  */
 public class PoseHistory {
     public static final class Sample {
         public final long nanos;
         public final Pose pose;
         public final double turretRad;
-        public final double cameraPitchRad;
 
-        Sample(long nanos, Pose pose, double turretRad, double cameraPitchRad) {
+        Sample(long nanos, Pose pose, double turretRad) {
             this.nanos = nanos;
             this.pose = pose;
             this.turretRad = turretRad;
-            this.cameraPitchRad = cameraPitchRad;
         }
     }
 
@@ -31,9 +29,9 @@ public class PoseHistory {
         buffer = new Sample[capacity];
     }
 
-    public void add(long nanos, Pose pose, double turretRad, double cameraPitchRad) {
+    public void add(long nanos, Pose pose, double turretRad) {
         head = (head + 1) % buffer.length;
-        buffer[head] = new Sample(nanos, pose, turretRad, cameraPitchRad);
+        buffer[head] = new Sample(nanos, pose, turretRad);
         size = Math.min(size + 1, buffer.length);
     }
 
@@ -46,7 +44,7 @@ public class PoseHistory {
             int k = (head - i + buffer.length) % buffer.length;
             Sample s = buffer[k];
             buffer[k] = new Sample(s.nanos, new Pose(s.pose.x() + dx, s.pose.y() + dy, s.pose.heading()),
-                    s.turretRad, s.cameraPitchRad);
+                    s.turretRad);
         }
     }
 
@@ -96,7 +94,6 @@ public class PoseHistory {
                 a.pose.x() + (b.pose.x() - a.pose.x()) * t,
                 a.pose.y() + (b.pose.y() - a.pose.y()) * t,
                 heading);
-        return new Sample(nanos, pose, a.turretRad + (b.turretRad - a.turretRad) * t,
-                a.cameraPitchRad + (b.cameraPitchRad - a.cameraPitchRad) * t);
+        return new Sample(nanos, pose, a.turretRad + (b.turretRad - a.turretRad) * t);
     }
 }
