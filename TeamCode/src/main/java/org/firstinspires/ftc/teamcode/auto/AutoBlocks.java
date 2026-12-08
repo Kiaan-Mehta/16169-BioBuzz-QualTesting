@@ -168,9 +168,27 @@ public class AutoBlocks {
      */
     public static boolean SHOOTING = true;
 
+    /**
+     * true = PATHS ONLY (init menu): drive the routine's paths, turns and waits and nothing else. No intake, dropdown,
+     * flywheel, turret or feeding; no FLOWER hold, count checks, retries or camera grabs, and volleys are skipped
+     * without waiting. The robot makes the same decisions as the full routine (the HIVE plan still assumes each volley
+     * went in), so it drives exactly the legs a match would. Load no POLLEN. For checking the paths on the field.
+     */
+    public static boolean PATHS_ONLY = false;
+
+    /** Shooting for real: SHOOTING on and not PATHS ONLY. */
+    private static boolean shooting() {
+        return SHOOTING && !PATHS_ONLY;
+    }
+
+    /** Intake on, unless PATHS ONLY. */
+    private Command intakeOn() {
+        return PATHS_ONLY ? Commands.instant(() -> {}) : IntakeCommands.intake(robot.intake);
+    }
+
     /** Counting POLLEN by the intake current: calibrated, and not in TEST MODE (SHOOTING off). */
     private static boolean currentCounts() {
-        return SHOOTING && IntakeBallCounter.calibrated();
+        return shooting() && IntakeBallCounter.calibrated();
     }
     public static double PARK_NEEDS_SEC = 2.0;
 
@@ -227,7 +245,7 @@ public class AutoBlocks {
             in = paths.slowEnd(in, FLOOR_INTAKE_SPEED, FLOOR_END_IN, FLOOR_END_SPEED, legs[0].heading);
         else if (FLOOR_INTAKE_SPEED > 0) in = paths.get(FLOOR_INTAKE_SPEED, legs);
         Path drive = in;
-        return sequential(IntakeCommands.intake(robot.intake), lineUp(legs),
+        return sequential(intakeOn(), lineUp(legs),
                 step(label(legs), AutoCommands.follow(follower, () -> drive, false)), driven());
     }
 
@@ -236,7 +254,7 @@ public class AutoBlocks {
      * and drives them at full speed (intake still running) if it sees no POLLEN in {@code area}.
      */
     public Command looseIntake(double[] area, Leg... legs) {
-        if (!USE_POLLEN_CAMERA) return floorIntake(legs);
+        if (!USE_POLLEN_CAMERA || PATHS_ONLY) return floorIntake(legs);
         return sequential(
                 IntakeCommands.intake(robot.intake),
                 // it looks down the lane while it lines up, and for fresh frames once it's lined up
@@ -359,7 +377,7 @@ public class AutoBlocks {
      * more than that go in, trust the camera.
      */
     public Command pickupEnds(Pickup p) {
-        if (!USE_POLLEN_CAMERA) return fullByPlan(p);
+        if (!USE_POLLEN_CAMERA || PATHS_ONLY) return fullByPlan(p);
         return Commands.instant(() -> {
             int seen = pollenMap.collected() - collectedAtPickup;
             int leftBehind = 0;
@@ -428,7 +446,7 @@ public class AutoBlocks {
      * MAX_HELD - onBoard() balls, so even a ball the camera misses going in can't take it past 4.
      */
     public Command cameraCleanup(Pickup p, int i) {
-        if (!USE_POLLEN_CAMERA || p.cameraArea == null) return pickupEnds(p);
+        if (!USE_POLLEN_CAMERA || PATHS_ONLY || p.cameraArea == null) return pickupEnds(p);
         // back off a little first (the way the next leg leaves anyway), so the camera sees the floor beside the spot
         Pose look = new Pose(p.exit.x() + CAMERA_LOOK_BACK_IN * Math.cos(Math.toRadians(p.exitDeg)),
                 p.exit.y() + CAMERA_LOOK_BACK_IN * Math.sin(Math.toRadians(p.exitDeg)), 0);
@@ -503,6 +521,8 @@ public class AutoBlocks {
      */
     public Command flowerIntake(Leg... legs) {
         Path in = paths.slowEnd(paths.get(legs), FLOWER_INTAKE_SPEED, FLOWER_END_IN, FLOWER_END_SPEED, legs[0].heading);
+        if (PATHS_ONLY) return sequential( // the same legs, dropdown up, no intake, no hold
+                lineUp(legs), backOnLine(legs), step(label(legs), AutoCommands.follow(follower, () -> in, false)), driven());
         return sequential(
                 IntakeCommands.intake(robot.intake),
                 Commands.instant(() -> stowWhenClear = false),
@@ -716,7 +736,7 @@ public class AutoBlocks {
 
     /** Start tracking the raised CELL; the turret keeps tracking for the rest of auto. */
     public Command trackHive() {
-        if (!SHOOTING) return Commands.instant(() -> {}); // TEST MODE: the turret stays where it is
+        if (!shooting()) return Commands.instant(() -> {}); // TEST MODE / PATHS ONLY: the turret stays where it is
         return sequential(TurretCommands.track(robot.turret), Commands.instant(() -> turretTracks = true));
     }
 
@@ -763,6 +783,7 @@ public class AutoBlocks {
     }
 
     private Command shootVolley() {
+        if (PATHS_ONLY) return Commands.instant(() -> {}); // PATHS ONLY: no volley at all
         if (!SHOOTING) return Commands.waitMs(FEED_SEC * 1000); // TEST MODE: no flywheel, turret or feeding
         if (KEEP_FLYWHEEL_SPINNING) // already at speed (see plan): aim, check, feed
             return race(
@@ -817,7 +838,7 @@ public class AutoBlocks {
                     HiveTracker.Cell target = hive.volleyStarts();
                     int n = onBoard() >= 0 ? onBoard() : balls; // counted (intake current, camera) if we can, else the plan
                     return sequential(
-                            step((SHOOTING ? "shoot " : "SHOOTING OFF: skip ") + n + " into the "
+                            step((PATHS_ONLY ? "PATHS ONLY: skip " : SHOOTING ? "shoot " : "SHOOTING OFF: skip ") + n + " into the "
                                     + (target == hive.nearCell() ? "near" : "far") + " CELL", shootVolley()),
                             Commands.instant(() -> {
                                 hive.scored(target, n);
@@ -939,7 +960,7 @@ public class AutoBlocks {
 
     /** Time still needed to get the flywheel up to speed from where it is now (0 once it's close). */
     private double spinUpSeconds() {
-        if (!SHOOTING) return 0;
+        if (!shooting()) return 0;
         double target = Math.max(robot.flywheel.targetRpm(), Flywheel.rpmForDistance(60));
         double want = Math.max(0, Math.min(1, 1 - robot.flywheel.rpm() / target));
         return want < 0.05 ? 0 : SPIN_UP_SEC * want;
@@ -1029,7 +1050,7 @@ public class AutoBlocks {
     /** The routine's steps, with the flywheel kept at speed the whole time (KEEP_FLYWHEEL_SPINNING), then finish. */
     private Command wrap(List<Command> steps) {
         Command main = sequential(steps.toArray(new Command[0]));
-        if (KEEP_FLYWHEEL_SPINNING && SHOOTING) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
+        if (KEEP_FLYWHEEL_SPINNING && shooting()) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
         return sequential(main, finish());
     }
 
