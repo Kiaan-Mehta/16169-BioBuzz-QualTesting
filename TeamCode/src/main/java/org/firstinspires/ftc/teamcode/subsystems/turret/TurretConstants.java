@@ -55,6 +55,16 @@ public final class TurretConstants {
     public static double SERVO_MAX_DEG_PER_SEC = 180.0;
     /** How far ahead to predict robot motion when aiming, to cancel servo + loop lag. */
     public static double AIM_LOOKAHEAD_SEC = 0.08;
+    /**
+     * Shooting while driving: the POLLEN keeps the robot's velocity after it leaves the shooter, and these lofted
+     * shots take 0.5-1 s to reach the CELL, so at 40 in/s it lands 20-40 in. downwind. With this on the turret aims
+     * (and the flywheel / hood are set) for the point that cancels that: back along the turret's velocity by the
+     * flight time ({@link org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel#flightSeconds}). Found in the
+     * KilowattSim test (2026-12-08): without it moving volleys above ~20 in/s missed to the side.
+     */
+    public static boolean LEAD_MOVING_SHOTS = true;
+    /** Never move the aim more than this for the robot's motion (in.); beyond it the shot isn't worth taking anyway. */
+    public static double MAX_LEAD_IN = 40.0;
 
     // ---------------- Mounting geometry ----------------
     /** Turret pivot (turntable center) in the robot frame. CAD: 1.29 in. behind the wheel center. */
