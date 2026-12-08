@@ -6,8 +6,8 @@
 |---|---|
 | Routine | HogRider (default) and the 13 other autos below, plus Path test |
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
-| Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the 0.3 s feed so the timing stays close) and the count is the planned one, not the intake current's. Load no POLLEN. The Driver Station says SHOOTING OFF on the routine line |
-| Shoot on the move | ON = shoot while driving the next leg, OFF = stop, then shoot (always into the up CELL, from its side) |
+| Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the 0.3 s feed so the timing stays close) and the count is the planned one, not the intake current's. Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
+| Shoot on the move | OFF (default) = stop, then shoot. ON = shoot while driving the next leg, with the turret leading for the robot's speed (TurretConstants.LEAD_MOVING_SHOTS). Always into the up CELL, from its side. OFF by default since the KilowattSim test (2026-12-08): moving volleys missed about a third; turn it on once moving shots go in on the field |
 | POLLEN camera | ON = second POLLEN count behind the intake current, look down the middle first, and go back for left-behind or knocked-off POLLEN with spare time |
 
 D-pad up/down moves between lines. Choices are remembered until the Robot Controller app restarts.
