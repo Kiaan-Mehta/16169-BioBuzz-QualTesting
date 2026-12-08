@@ -66,12 +66,19 @@ public class FastSim {
             pose = new Pose(pose.x()+(vf*c-vs*s)*dt, pose.y()+(vf*s+vs*c)*dt, ((h%(2*Math.PI))+2*Math.PI)%(2*Math.PI));
             walls();
         }
-        /** Field walls: the robot (16 in. square) can't go through them; record how fast it hits one. */
+        /**
+         * Field walls: the robot (its CAD footprint, RobotShape, plus the dropdown wherever it is in its swing) can't go
+         * through them; record how fast it hits one.
+         */
         static double impact = 0; static String impactAt = "";
+        /** How far ahead the dropdown reaches right now (FastSim sets it every loop). */
+        static double dropdownReach = RobotShape.dropdownReach(RobotShape.DROPDOWN_TRAVEL_DEG);
         void walls(){
             double c=Math.cos(pose.heading()), s=Math.sin(pose.heading());
             double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
-            for (int cx=-1;cx<=1;cx+=2) for (int cy=-1;cy<=1;cy+=2){ double x=pose.x()+cx*8*c-cy*8*s, y=pose.y()+cx*8*s+cy*8*c;
+            double[][] pts = {{RobotShape.FRONT, RobotShape.LEFT}, {RobotShape.FRONT, -RobotShape.RIGHT}, {-RobotShape.BACK, RobotShape.LEFT},
+                    {-RobotShape.BACK, -RobotShape.RIGHT}, {dropdownReach, RobotShape.DROPDOWN_HALF_WIDTH}, {dropdownReach, -RobotShape.DROPDOWN_HALF_WIDTH}};
+            for (double[] q : pts){ double x=pose.x()+q[0]*c-q[1]*s, y=pose.y()+q[0]*s+q[1]*c;
                 minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }
             double dx = minX < 0 ? -minX : maxX > 144 ? 144-maxX : 0, dy = minY < 0 ? -minY : maxY > 144 ? 144-maxY : 0;
             if (dx == 0 && dy == 0) return;
@@ -170,7 +177,9 @@ public class FastSim {
         // -Dshooter=real: the turret swings to the up CELL from where the robot is, the flywheel spins for the real distance
         org.firstinspires.ftc.teamcode.subsystems.turret.Turret.desiredDeg = () -> check.turretAngleFrom(f.pose());
         org.firstinspires.ftc.teamcode.subsystems.turret.Turret.distanceIn = () -> { double[] aim = robot.tracker.aimPoint(); return Math.hypot(aim[0] - f.pose().x(), aim[1] - f.pose().y()); };
-        double wallMax = 0; String wallAt = ""; Map<String, Double> cat = new LinkedHashMap<>();
+        double wallMax = 0; String wallAt = "";
+        double passGap = 1e9; String passAt = "";
+        double swingGap = 1e9, flowerTurn = 0, flowerFront = 1e9, flowerDrop = 1e9; int swingNear = 0; String swingAt = "", flowerTurnAt = ""; Map<String, Double> cat = new LinkedHashMap<>();
         for (String k : new String[]{"drive", "turn", "pickup", "count", "shoot", "wait"}) cat.put(k, 0.0);
         // "shoot" (a volley's step, until the next step) split: waiting for the turret, the flywheel (or hood), anything
         // else; feeding; after the volley, standing (driving on after it counts as "drive")
@@ -184,6 +193,45 @@ public class FastSim {
                 recEv.append(String.format("[%.2f,\"bump\",%.1f,%.1f],", t, sl.pose.x(), sl.pose.y())); }
             op.loop();
             Pose p = f.pose(); if (Double.isNaN(p.x())) { System.out.println("NaN!"); System.exit(1); }
+            { // geometry: the dropdown's swing, turning at a FLOWER, how close the front gets to a FLOWER's wall
+                org.firstinspires.ftc.teamcode.subsystems.intake.Dropdown dd = robot.dropdown;
+                double fromDown = dd.upness() * RobotShape.DROPDOWN_TRAVEL_DEG;
+                SimLoc.dropdownReach = RobotShape.dropdownReach(fromDown);
+                if (dd.moving()) {
+                    double gap = RobotShape.pointsWallGap(p, SimLoc.dropdownReach, RobotShape.DROPDOWN_HALF_WIDTH);
+                    if (gap < swingGap) { swingGap = gap; swingAt = String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, p.x(), p.y(), Math.toDegrees(p.heading())); }
+                    if (gap < AutoBlocks.DROPDOWN_WALL_CLEAR) swingNear++;
+                }
+                { // passing a FLOWER (not taking it): how close does the footprint come to a FLOWER (RobotShape.FLOWER_DEPTH / HALF_WIDTH)?
+                    double c = Math.cos(p.heading()), sn = Math.sin(p.heading());
+                    double[][] FL = {{0, FieldPoses.ALLIANCE_FLOWER_GRAB.y()}, {FieldPoses.SCORING_FLOWER_GRAB.x(), 144}, {144, 144 - FieldPoses.ALLIANCE_FLOWER_GRAB.y()}, {144 - FieldPoses.SCORING_FLOWER_GRAB.x(), 0}};
+                    for (double[] fl : FL) {
+                        boolean onSide = fl[0] == 0 || fl[0] == 144;
+                        double bx0 = onSide ? (fl[0] == 0 ? 0 : 144 - RobotShape.FLOWER_DEPTH) : fl[0] - RobotShape.FLOWER_HALF_WIDTH, bx1 = onSide ? (fl[0] == 0 ? RobotShape.FLOWER_DEPTH : 144) : fl[0] + RobotShape.FLOWER_HALF_WIDTH;
+                        double by0 = onSide ? fl[1] - RobotShape.FLOWER_HALF_WIDTH : (fl[1] == 0 ? 0 : 144 - RobotShape.FLOWER_DEPTH), by1 = onSide ? fl[1] + RobotShape.FLOWER_HALF_WIDTH : (fl[1] == 0 ? RobotShape.FLOWER_DEPTH : 144);
+                        boolean takingIt = Math.abs(onSide ? p.y() - fl[1] : p.x() - fl[0]) < 3
+                                && Math.toDegrees(Math.abs(com.pedropathing.utils.Angle.normalizeSigned(p.heading() - (onSide ? (fl[0] == 0 ? Math.PI : 0) : (fl[1] == 144 ? Math.PI / 2 : -Math.PI / 2))))) < 8;
+                        if (takingIt) continue;
+                        for (double fa = -RobotShape.BACK; fa <= RobotShape.FRONT + 1e-9; fa += (RobotShape.FRONT + RobotShape.BACK) / 8)
+                            for (double la = -RobotShape.RIGHT; la <= RobotShape.LEFT + 1e-9; la += (RobotShape.LEFT + RobotShape.RIGHT) / 6) {
+                                if (fa > -RobotShape.BACK + 0.01 && fa < RobotShape.FRONT - 0.01 && la > -RobotShape.RIGHT + 0.01 && la < RobotShape.LEFT - 0.01) continue; // edges only
+                                double x = p.x() + fa * c - la * sn, y = p.y() + fa * sn + la * c;
+                                double gx = Math.max(0, Math.max(bx0 - x, x - bx1)), gy = Math.max(0, Math.max(by0 - y, y - by1));
+                                double g = Math.hypot(gx, gy);
+                                if (g < passGap) { passGap = g; passAt = String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, p.x(), p.y(), Math.toDegrees(p.heading())); }
+                            }
+                    }
+                }
+                double[] hold = RobotShape.flowerHold(p.x(), p.y());
+                if (hold != null && hold[0] >= 1) { // close enough that turning would sweep a corner or the dropdown into it
+                    double off = Math.toDegrees(Math.abs(com.pedropathing.utils.Angle.normalizeSigned(p.heading() - hold[1])));
+                    if (off > flowerTurn) { flowerTurn = off; flowerTurnAt = String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, p.x(), p.y(), Math.toDegrees(p.heading())); }
+                }
+                if (RobotShape.inFlowerZone(p)) {
+                    flowerFront = Math.min(flowerFront, RobotShape.pointsWallGap(p, RobotShape.FRONT, 6.7));
+                    if (dd.down()) flowerDrop = Math.min(flowerDrop, RobotShape.pointsWallGap(p, SimLoc.dropdownReach, RobotShape.DROPDOWN_HALF_WIDTH));
+                }
+            }
             // every step label set since the last loop, in order (several can start in one loop)
             List<String> fresh = new ArrayList<>(stepQueue); stepQueue.clear();
             for (String cur : fresh) {
@@ -278,6 +326,8 @@ public class FastSim {
         StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
         cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");
         System.out.printf("time: %s| wall hit %.0f in/s at %s%n", cs, SimLoc.impact, SimLoc.impactAt);
+        System.out.printf("geometry: dropdown swings near a wall=%d (closest %.1f in at %s) | widest turn at a FLOWER %.0f deg (%s) | at a FLOWER: front %.1f in, dropdown %.1f in from its wall | passing a FLOWER: %.1f in (%s)%n",
+            swingNear, swingGap > 1e8 ? -1 : swingGap, swingAt, flowerTurn, flowerTurnAt, flowerFront > 1e8 ? -1 : flowerFront, flowerDrop > 1e8 ? -1 : flowerDrop, passGap > 1e8 ? -1 : passGap, passAt);
         if (a.length > 4 && a[4].equals("x")) tl.forEach(System.out::println);
         if (System.getProperty("record") != null) {
             recEv.insert(0, INIT_BALLS);

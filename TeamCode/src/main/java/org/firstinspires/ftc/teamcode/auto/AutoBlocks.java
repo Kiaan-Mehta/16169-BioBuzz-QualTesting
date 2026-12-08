@@ -9,6 +9,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.pedropathing.paths.Path;
 
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.List;
 
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
+import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import com.pedropathing.ivy.groups.Groups;
@@ -36,8 +38,17 @@ public class AutoBlocks {
     // ---- tuning (public static: editable from Panels / FTC Dashboard)
     /** Speed cap (in/s) driving into POLLEN on the floor. */
     public static double FLOOR_INTAKE_SPEED = 35;
+    /** A floor pickup that ends at a wall (the GARDEN): its last this-many in. at FLOOR_END_SPEED. */
+    public static double FLOOR_END_IN = 5, FLOOR_END_SPEED = 12;
     /** Speed cap (in/s) driving into a FLOWER with the dropdown down. */
     public static double FLOWER_INTAKE_SPEED = 25;
+    /** The last this-many in. into a FLOWER go at FLOWER_END_SPEED, so the robot stops on the grab point, not past it. */
+    public static double FLOWER_END_IN = 5, FLOWER_END_SPEED = 5;
+    /**
+     * Only lower or raise the dropdown with its swing (RobotShape.DROPDOWN_SWING_REACH ahead) at least this far (in.)
+     * from the wall in front: a FLOWER hangs there. Raised automatically once the robot has backed out that far.
+     */
+    public static double DROPDOWN_WALL_CLEAR = 5;
     /** Let the last POLLEN reach the transfer before feeding starts. */
     public static double INTAKE_SETTLE_MS = 200;
     /**
@@ -193,7 +204,14 @@ public class AutoBlocks {
 
     /** Intake POLLEN off the floor: roller bed on, line up, creep along the legs. The intake keeps running afterwards. */
     public Command floorIntake(Leg... legs) {
-        return sequential(IntakeCommands.intake(robot.intake), lineUp(legs), drive(FLOOR_INTAKE_SPEED, false, legs), driven());
+        Path in = paths.get(legs);
+        // into a wall (the GARDEN): the last FLOOR_END_IN slowly, so the front plates stop at the wall, not on it
+        if (RobotShape.wallGap(in.endPose().x(), in.endPose().y()) < RobotShape.FRONT + 3)
+            in = paths.slowEnd(in, FLOOR_INTAKE_SPEED, FLOOR_END_IN, FLOOR_END_SPEED, legs[0].heading);
+        else if (FLOOR_INTAKE_SPEED > 0) in = paths.get(FLOOR_INTAKE_SPEED, legs);
+        Path drive = in;
+        return sequential(IntakeCommands.intake(robot.intake), lineUp(legs),
+                step(label(legs), AutoCommands.follow(follower, () -> drive, false)), driven());
     }
 
     /**
@@ -214,6 +232,10 @@ public class AutoBlocks {
     /** Call every loop, after Robot.update(): keeps the POLLEN counts (intake current, camera) current. */
     public void update() {
         Aim.setCell(robot.tracker.aimPoint());
+        if (stowWhenClear && dropdownCanSwing()) {
+            robot.dropdown.stow();
+            stowWhenClear = false;
+        }
         preAimTurret();
         boolean intaking = robot.intake.mode() == Intake.Mode.INTAKE && !robot.intake.unjamming();
         if (IntakeBallCounter.calibrated())
@@ -419,6 +441,11 @@ public class AutoBlocks {
 
     /** Camera grabs leave POLLEN closer than this (in.) to a wall alone. */
     public static double CAMERA_WALL_MARGIN_IN = 7;
+    /**
+     * ... and POLLEN closer than this (in.) to a FLOWER (one knocked off it, say): the robot is 13.7 in. wide, so
+     * driving up to it the robot's side or corner would hit the FLOWER (RobotShape, FLOWER size assumed).
+     */
+    public static double CAMERA_FLOWER_MARGIN_IN = 10;
 
     /** Camera on, after a FLOWER or the GARDEN: back off this far (in.) before looking for POLLEN left behind. */
     public static double CAMERA_LOOK_BACK_IN = 16; // the PollenCam sees +/-30 deg: from here it covers the floor beside the spot
@@ -435,18 +462,44 @@ public class AutoBlocks {
         double x = red ? s.fieldX : 144 - s.fieldX, y = red ? s.fieldY : 144 - s.fieldY;
         // a ball against a wall can't be reached without driving a corner into the wall
         if (Math.min(Math.min(x, 144 - x), Math.min(y, 144 - y)) < CAMERA_WALL_MARGIN_IN) return null;
+        if (RobotShape.flowerGap(x, y) < CAMERA_FLOWER_MARGIN_IN) return null;
         return x >= area[0] && x <= area[2] && y >= area[1] && y <= area[3] ? s : null;
     }
 
-    /** Take POLLEN off a FLOWER: intake on, line up, dropdown down, creep in, dropdown up before leaving. */
+    /**
+     * Take POLLEN off a FLOWER: intake on; line up with the dropdown going down (only once its swing has room, see
+     * DROPDOWN_WALL_CLEAR); creep in, the last FLOWER_END_IN slowly so it stops on the grab point. The dropdown stays
+     * down: it can't swing up at the FLOWER, so {@link #update} raises it once the robot has backed out far enough,
+     * and nothing turns the robot until then (Heading keeps legs square to the FLOWER, {@link #turnTo} backs out).
+     */
     public Command flowerIntake(Leg... legs) {
+        Path in = paths.slowEnd(paths.get(legs), FLOWER_INTAKE_SPEED, FLOWER_END_IN, FLOWER_END_SPEED, legs[0].heading);
         return sequential(
                 IntakeCommands.intake(robot.intake),
-                parallel(lineUp(legs), IntakeCommands.deployDropdown(robot.dropdown)), // dropdown goes down while it lines up
+                Commands.instant(() -> stowWhenClear = false),
+                parallel(lineUp(legs), sequential( // dropdown goes down while it lines up
+                        Commands.waitUntil(this::dropdownCanSwing),
+                        IntakeCommands.deployDropdown(robot.dropdown))),
                 backOnLine(legs), // pushed meanwhile
-                drive(FLOWER_INTAKE_SPEED, false, legs),
-                driven(), // the count settles while the dropdown goes up
-                IntakeCommands.stowDropdown(robot.dropdown));
+                step(label(legs), AutoCommands.follow(follower, () -> in, false)),
+                driven(),
+                Commands.instant(() -> stowWhenClear = true));
+    }
+
+    /** Raise the dropdown as soon as its swing has room ({@link #update}). */
+    private boolean stowWhenClear = false;
+
+    /**
+     * True if the dropdown can go up or down without its swing coming within DROPDOWN_WALL_CLEAR of a wall (or the
+     * FLOWER on it): both where the robot is and where it will be when the move ends, at its current speed (a robot
+     * still rolling in toward the FLOWER waits until it has stopped short of it).
+     */
+    public boolean dropdownCanSwing() {
+        Pose p = follower.pose();
+        Velocity v = follower.velocity();
+        double t = IntakeConstants.DROPDOWN_MOVE_SEC;
+        Pose then = new Pose(p.x() + v.vx * t, p.y() + v.vy * t, p.heading() + v.omega * t);
+        return Math.min(RobotShape.swingWallGap(p), RobotShape.swingWallGap(then)) >= DROPDOWN_WALL_CLEAR;
     }
 
     /** When the last pickup drive ended: the last ball's current shows up from then on. */
@@ -471,8 +524,29 @@ public class AutoBlocks {
         return turnTo(label, fieldHeading, follower::pose);
     }
 
-    /** Same, holding the robot at {@code at} (field) while it turns, e.g. the point a pickup starts from. */
+    /**
+     * Same, holding the robot at {@code at} (field) while it turns, e.g. the point a pickup starts from. At a FLOWER
+     * it first backs straight out of the FLOWER's zone (RobotShape): a corner swung round there would hit it.
+     */
     public Command turnTo(String label, java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
+        return sequential(leaveFlower(), turnInPlace(label, fieldHeading, () -> {
+            Pose p = at.get();
+            return RobotShape.inFlowerZone(p) ? follower.pose() : p;
+        }));
+    }
+
+    /** At a FLOWER: back straight away from its wall until out of its zone, still square to it. Else nothing. */
+    public Command leaveFlower() {
+        return Commands.conditional(() -> RobotShape.inFlowerZone(follower.pose()),
+                step("back out of the FLOWER", Commands.lazy(() -> {
+                    Pose out = RobotShape.outOfFlowerZone(follower.pose());
+                    return AutoCommands.follow(follower, () -> out == null ? null
+                            : com.pedropathing.api.Paths.line(follower.pose(), out).constant(follower.pose().heading()), false);
+                })),
+                Commands.instant(() -> {}));
+    }
+
+    private Command turnInPlace(String label, java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
         return step(label, Commands.lazy(() -> {
             Pose p = at.get();
             double h = fieldHeading.getAsDouble();
@@ -701,6 +775,12 @@ public class AutoBlocks {
      * the planned leg. If the robot never gets a chance to shoot, it keeps the POLLEN.
      */
     public Command shootDuring(int balls, Leg leg) {
+        // Leaving a FLOWER: back straight out of its zone first (square to it, dropdown up at the edge), so the
+        // volley's timing and aim start from where the robot can turn.
+        return sequential(leaveFlower(), shootDuringFromHere(balls, leg));
+    }
+
+    private Command shootDuringFromHere(int balls, Leg leg) {
         Path[] active = {null};
         double[] cap = {0};
         Command pick = Commands.instant(() -> { active[0] = paths.travel(leg); cap[0] = 0; });

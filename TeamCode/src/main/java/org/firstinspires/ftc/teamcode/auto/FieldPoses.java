@@ -26,17 +26,16 @@ public final class FieldPoses {
         return new Pose(x, y, 0);
     }
 
-    /** Robot size bumper to bumper, in inches. MEASURE IT: the start pose is worked out from it. */
-    public static final double ROBOT_WIDTH = 16, ROBOT_LENGTH = 16;
     /** The seam between TILE columns A and B, 24 in. from the red wall (TILES are 24 in. nominal, manual 9.2). */
     public static final double START_SEAM_X = 24;
     /**
      * Start, red: in TILE column B on the audience wall. Back bumper against the audience wall, left side on the
      * A/B TILE seam, facing the far wall. (Blue is the same turned around: column E on the far wall, left side on
-     * the E/F seam, facing the audience.) Two hard references, so it's the same spot every match. The visualizer
-     * file had (30.684, 6.983), about 1 in. inside the wall; every other pose is unchanged.
+     * the E/F seam, facing the audience.) Two hard references, so it's the same spot every match. The center of the
+     * wheels sits RobotShape.LEFT from the seam and RobotShape.BACK from the wall: (30.79, 6.96) from the CAD, which
+     * matches the visualizer file's (30.684, 6.983).
      */
-    public static final Pose START = pose(START_SEAM_X + ROBOT_WIDTH / 2, ROBOT_LENGTH / 2, 90);
+    public static final Pose START = pose(START_SEAM_X + RobotShape.LEFT, RobotShape.BACK, 90);
 
     /** Where to put the robot, in words, for the init screen and the menu page. */
     public static String placement(org.firstinspires.ftc.teamcode.Alliance alliance) {
@@ -60,10 +59,10 @@ public final class FieldPoses {
     public static final Pose MIDDLE_END = pose(58.75, 32, -90);
 
     // ---- audience-side corner: floor pickup, then back straight out (+x)
-    //      y = 7.4 runs the robot along the audience wall (0.6 in. into it on paper); the stall guard ends the leg if
-    //      it is pinned.
+    //      y = 7.4 runs the robot's left side 0.6 in. off the audience wall (RobotShape.LEFT); the stall guard ends
+    //      the leg if it is pinned.
     public static final Pose GARDEN_LINEUP = pose(23.163, 7.390, 180);
-    public static final Pose GARDEN_GRAB = pose(9.0, 7.404, 180); // front 1 in. off the red wall (drawn: 7.772)
+    public static final Pose GARDEN_GRAB = pose(10.0, 7.404, 180); // front plates 0.5 in. off the red wall (drawn: 7.772)
 
     // ---- end of auto                                                         visualizer Path 12
     //      Only ~4 in of the robot reaches the red LOADING ZONE (y 96-120) here; the old auto parked at (12, 108).
