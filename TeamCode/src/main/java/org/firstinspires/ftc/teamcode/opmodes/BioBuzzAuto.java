@@ -83,7 +83,7 @@ public abstract class BioBuzzAuto extends OpMode {
         String[] values = {
                 routine.label,
                 String.format("%.1f s", startDelaySec),
-                AutoBlocks.SHOOTING ? "ON" : "OFF  ** TEST MODE: no flywheel, turret or feeding; load no POLLEN **",
+                AutoBlocks.SHOOTING ? "ON" : "OFF  ** TEST MODE: no flywheel, turret or feeding; load no POLLEN, stock only the first pickup **",
                 AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
                 AutoBlocks.USE_POLLEN_CAMERA ? "ON (counts POLLEN in, checks the middle, goes back for left-behind POLLEN)" : "OFF"
         };

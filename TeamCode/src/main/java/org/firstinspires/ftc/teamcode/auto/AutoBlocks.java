@@ -27,6 +27,7 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCountConstants;
 import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenMap;
 import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
@@ -152,9 +153,13 @@ public class AutoBlocks {
     /**
      * true  = shoot while driving the next leg, as soon as the robot is on the raised CELL's side; fastest.
      * false = stop to shoot: before the leg if the raised CELL can be reached from here, else at the end of it.
-     * Switch this in the init menu if moving shots miss.
+     * Switch this in the init menu. Off by default: in the KilowattSim test (2026-12-08) moving volleys missed about
+     * a third of their shots (the table's steep shots cross the field at only 35-55 in/s, so the robot's own speed
+     * pushes them sideways and every inch/s of error in the lead counts), and a miss the HIVE camera doesn't catch
+     * makes the auto think the HIVE tipped when it didn't. Stopped: 36.6 points average vs 28.7. Turn it on once
+     * moving shots go in on the field (tune the shot table and TurretConstants.LEAD_MOVING_SHOTS first).
      */
-    public static boolean SHOOT_WHILE_DRIVING = true;
+    public static boolean SHOOT_WHILE_DRIVING = false;
     /**
      * false = TEST MODE (init menu SHOOTING OFF): the auto drives and picks up exactly as it would, but never spins the
      * flywheel, turns the turret or feeds. Each volley is skipped (it waits FEED_SEC, so the timing stays close) and
@@ -354,7 +359,7 @@ public class AutoBlocks {
      * more than that go in, trust the camera.
      */
     public Command pickupEnds(Pickup p) {
-        if (!USE_POLLEN_CAMERA) return Commands.instant(() -> {});
+        if (!USE_POLLEN_CAMERA) return fullByPlan(p);
         return Commands.instant(() -> {
             int seen = pollenMap.collected() - collectedAtPickup;
             int leftBehind = 0;
@@ -365,6 +370,18 @@ public class AutoBlocks {
             }
             int gave = Math.max(Math.max(0, p.load - leftBehind), seen);
             fromPickups += gave - seen;
+        });
+    }
+
+    /**
+     * G407 fallback when nothing counts the POLLEN (intake current not calibrated, camera off): after a pickup that
+     * should have filled the robot (a FLOWER or the GARDEN), stop the intake until the next volley, so it doesn't sweep
+     * up a missed POLLEN on the way and hold 5. KilowattSim test (2026-12-08): without it the robot picked up a missed
+     * preload ball driving away from the alliance FLOWER and was called for G407.
+     */
+    private Command fullByPlan(Pickup p) {
+        return Commands.instant(() -> {
+            if (onBoard() < 0 && p.load >= MAX_HELD && robot.intake.mode() == Intake.Mode.INTAKE) robot.intake.stop();
         });
     }
 
@@ -494,8 +511,42 @@ public class AutoBlocks {
                         IntakeCommands.deployDropdown(robot.dropdown))),
                 backOnLine(legs), // pushed meanwhile
                 step(label(legs), AutoCommands.follow(follower, () -> in, false)),
+                flowerHold(),
                 driven(),
                 Commands.instant(() -> stowWhenClear = true));
+    }
+
+    /**
+     * Seconds to stay at a FLOWER, pushing in with the intake running, after the drive in ends: the POLLEN come out
+     * of the bottom one at a time. KilowattSim's estimate is 0.75 s each; the first usually comes out while driving
+     * in, so 3 more = ~2.3 s. MEASURE: time how long the robot takes to pull all 4 from a FLOWER once it is in
+     * place, and set this to that. Ends early when the intake current (calibrated) reads 4. 0 = don't wait.
+     */
+    public static double FLOWER_HOLD_SEC = 2.3;
+    /**
+     * While holding at a FLOWER, keep aiming this far (in.) past where the robot is, straight ahead on the line it
+     * came in on: it creeps in until the FLOWER stops it and then keeps pushing gently (about 20% power).
+     */
+    public static double FLOWER_PUSH_IN = 2.0;
+
+    /** Stay at the FLOWER, pushing in, until the intake reads full or FLOWER_HOLD_SEC is up. */
+    private Command flowerHold() {
+        if (FLOWER_HOLD_SEC <= 0) return Commands.instant(() -> {});
+        long[] from = {0};
+        Pose[] start = {null};
+        return step("hold at the FLOWER", sequential(
+                Commands.instant(() -> {
+                    from[0] = System.nanoTime();
+                    start[0] = follower.pose();
+                }),
+                race(Commands.infinite(() -> {
+                            Pose p0 = start[0], p = follower.pose();
+                            double h = p0.heading(), ux = Math.cos(h), uy = Math.sin(h);
+                            double along = (p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy + FLOWER_PUSH_IN;
+                            follower.hold(new Pose(p0.x() + along * ux, p0.y() + along * uy, h));
+                        }),
+                        Commands.waitUntil(() -> elapsedMs(from[0]) >= FLOWER_HOLD_SEC * 1000
+                                || (currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD)))));
     }
 
     /** Raise the dropdown as soon as its swing has room ({@link #update}). */
@@ -873,9 +924,25 @@ public class AutoBlocks {
     /** Rough drive model for {@link #secondsLeftOnSide}: speeding up at ACCEL to VMAX (in/s), on the fast side. */
     public static double SIDE_VMAX = 70, SIDE_ACCEL = 110;
 
+    /**
+     * Seconds the flywheel takes from rest to ready (Flywheel.isReady) at a mid-field shot's speed. Only the preload
+     * volley starts from rest (it can't spin before START); later ones find it spinning (KEEP_FLYWHEEL_SPINNING).
+     * KilowattSim test (2026-12-08): ~1.1 s, and without counting it the preload volley in the far-FLOWER routines
+     * started after the robot had crossed the middle. MEASURE: time from START to "Shooter ready" in telemetry.
+     */
+    public static double SPIN_UP_SEC = 1.1;
+
     private double volleySeconds() {
         return INTAKE_SETTLE_MS / 1000 + FEED_SEC
-                + MOVING_VOLLEY_MARGIN_SEC;
+                + MOVING_VOLLEY_MARGIN_SEC + spinUpSeconds();
+    }
+
+    /** Time still needed to get the flywheel up to speed from where it is now (0 once it's close). */
+    private double spinUpSeconds() {
+        if (!SHOOTING) return 0;
+        double target = Math.max(robot.flywheel.targetRpm(), Flywheel.rpmForDistance(60));
+        double want = Math.max(0, Math.min(1, 1 - robot.flywheel.rpm() / target));
+        return want < 0.05 ? 0 : SPIN_UP_SEC * want;
     }
 
     /**

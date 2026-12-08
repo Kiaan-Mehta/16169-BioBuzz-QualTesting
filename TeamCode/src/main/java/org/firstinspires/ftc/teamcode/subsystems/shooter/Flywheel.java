@@ -160,6 +160,18 @@ public class Flywheel {
         return interpolate(TABLE_SHOT_DEG, distance);
     }
 
+    /**
+     * Seconds a shot from the table takes to reach a point {@code distance} in. away (horizontally) and
+     * {@code aimHeight} in. up, from its launch angle alone: a shot that gets there at angle a crosses the field at
+     * sqrt(g d^2 / (2 (d tan a - climb))). Capped at 1.5 s; for an angle that can't reach that high, the cap.
+     */
+    public static double flightSeconds(double distance, double aimHeight) {
+        double a = Math.toRadians(shotAngleForDistance(distance));
+        double rise = Math.max(distance, 1) * Math.tan(a) - (aimHeight - LAUNCH_HEIGHT_IN);
+        if (!(rise > 0)) return 1.5;
+        return Math.min(1.5, Math.sqrt(2 * rise / 386.09));
+    }
+
     private static double interpolate(double[] values, double distance) {
         double[] d = TABLE_DISTANCE_IN;
         if (Double.isNaN(distance) || distance <= d[0]) return values[0];

@@ -35,6 +35,12 @@ public class HiveSide {
     public static int START_COUNT = 3;
     /** Red-side y (in.) splitting the field into the half each CELL faces: near CELL below it, far CELL above it. */
     public static double MIDLINE_Y = 72;
+    /**
+     * Only shoot from at least this far (in.) on the up CELL's side of MIDLINE_Y: right at the middle the POLLEN would
+     * have to come back toward the robot to go in. KilowattSim's rule is 4 in.; a robot shooting from 68-72 in. there
+     * missed (2026-12-08). On the real field check where a shot stops going in.
+     */
+    public static double SIDE_MARGIN_IN = 4;
     /** No shooting from under the HIVE frame (49.5 x 39 in. at field center) plus about an inch. */
     public static double FRAME_HALF_X = 25.7, FRAME_HALF_Y = 20.5;
     /** Stay this far inside the turret's travel limits, so it isn't aiming at a hard stop. */
@@ -62,7 +68,7 @@ public class HiveSide {
         double x = alliance == Alliance.RED ? pose.x() : 144 - pose.x();
         double y = alliance == Alliance.RED ? pose.y() : 144 - pose.y();
         if (Math.abs(x - 72) < FRAME_HALF_X && Math.abs(y - 72) < FRAME_HALF_Y) return false;
-        return tracker.raisedCell() == nearCell() ? y < MIDLINE_Y : y > MIDLINE_Y;
+        return tracker.raisedCell() == nearCell() ? y < MIDLINE_Y - SIDE_MARGIN_IN : y > MIDLINE_Y + SIDE_MARGIN_IN;
     }
 
     /** Turret angle (deg, 0 = robot front, + = left) that points at the up CELL from {@code pose}. */

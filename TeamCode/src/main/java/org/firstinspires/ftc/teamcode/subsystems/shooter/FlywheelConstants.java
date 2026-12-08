@@ -82,4 +82,10 @@ public final class FlywheelConstants {
 
     /** Speed to idle at between shots so recovery is faster (0 = coast). */
     public static double IDLE_RPM = 0.0;
+    /**
+     * Height (in. above the tiles) of the POLLEN's center as it leaves the hood. CAD estimate: the 72 mm flywheels' axle
+     * is ~10.1 in. up, so the POLLEN leaves at about 11. MEASURE on the robot. Only used for the flight time
+     * (shooting while driving), so a 1 in. error barely matters.
+     */
+    public static double LAUNCH_HEIGHT_IN = 11.0;
 }

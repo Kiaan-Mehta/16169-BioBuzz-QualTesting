@@ -21,4 +21,7 @@ public class Flywheel { public static final boolean REAL = "real".equals(System.
  public void idle(){ target = 0; } public void stop(){ target = 0; }
  public boolean isReady(){ if (!REAL) return target > 0 && (System.nanoTime()-since)/1e9 > 0.8;
   return readySince >= 0 && (System.nanoTime() - readySince) / 1e9 >= READY_TIME_SEC && Math.abs(hoodDeg - hoodWant) < HOOD_READY_TOLERANCE_DEG; }
- public double targetRpm(){ return target; } }
+ public double targetRpm(){ return target; }
+ /** default mode: rises evenly to the target over the 0.8 s it takes to be ready */
+ public double rpm(){ if (REAL) return rpm; if (target <= 0) return 0; double t = (System.nanoTime() - since) / 1e9; return target * Math.min(1, t / 0.8); }
+ public static double rpmForDistance(double d){ return interp(TABLE_RPM, d); } }

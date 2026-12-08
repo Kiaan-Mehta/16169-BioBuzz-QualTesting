@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.AxonServo;
 import org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 
 import java.util.function.Supplier;
 
@@ -48,6 +49,8 @@ public class Turret {
     private double measuredRad = 0;
     private boolean reachable = true;
     private double targetDistance = Double.NaN;
+    /** How far (in) the aim is moved for the robot's motion ({@link TurretConstants#LEAD_MOVING_SHOTS}). */
+    private double lead = 0;
     private long lastNanos = 0;
     private double lastDt = 0;
 
@@ -108,6 +111,28 @@ public class Turret {
         double[] aim = tracker.aimPoint();
         double dx = aim[0] - pivotX;
         double dy = aim[1] - pivotY;
+        if (LEAD_MOVING_SHOTS) {
+            // The POLLEN keeps the robot's velocity after it leaves: aim (and set the flywheel / hood) for the point
+            // the CELL will seem to be at from a robot that stays still, i.e. back along the turret's velocity by the
+            // flight time. A few passes, since the flight time depends on that distance.
+            double vx = v[0] - v[2] * (TURRET_OFFSET_X * Math.sin(heading) + TURRET_OFFSET_Y * Math.cos(heading));
+            double vy = v[1] + v[2] * (TURRET_OFFSET_X * Math.cos(heading) - TURRET_OFFSET_Y * Math.sin(heading));
+            double leadX = 0, leadY = 0;
+            for (int i = 0; i < 3; i++) {
+                double tof = Flywheel.flightSeconds(Math.hypot(aim[0] - leadX - pivotX, aim[1] - leadY - pivotY),
+                        tracker.aimHeight());
+                leadX = vx * tof;
+                leadY = vy * tof;
+                double len = Math.hypot(leadX, leadY);
+                if (len > MAX_LEAD_IN) {
+                    leadX *= MAX_LEAD_IN / len;
+                    leadY *= MAX_LEAD_IN / len;
+                }
+            }
+            lead = Math.hypot(leadX, leadY);
+            dx -= leadX;
+            dy -= leadY;
+        }
         targetDistance = Math.hypot(dx, dy);
         return Angle.normalizeSigned(Math.atan2(dy, dx) - heading);
     }
@@ -197,7 +222,7 @@ public class Turret {
         telemetry.addData("Turret reachable / on target", "%b / %b", reachable, isOnTarget());
         telemetry.addData("Trim (deg)", "%.1f", trimDegrees());
         telemetry.addData("Raised CELL", "%s (camera confirmed: %b)", tracker.raisedCell(), tracker.hasSeenHive());
-        telemetry.addData("Aim point", "(%.1f, %.1f)  dist %.1f", aim[0], aim[1], targetDistance);
+        telemetry.addData("Aim point", "(%.1f, %.1f)  dist %.1f  lead %.1f in", aim[0], aim[1], targetDistance, lead);
         telemetry.addData("Camera correction (not yet in pose)", "(%.1f, %.1f)", corr[0], corr[1]);
         telemetry.addData("Last sighting", "%s  h=%.1f in  %d%% tags  %.1fs ago",
                 tracker.lastSeenCell(), tracker.lastSeenHeight(), tracker.lastPercentFound(), tracker.secondsSinceSeen());
