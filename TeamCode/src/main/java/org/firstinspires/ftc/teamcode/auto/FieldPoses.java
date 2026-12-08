@@ -64,6 +64,11 @@ public final class FieldPoses {
     public static final Pose GARDEN_LINEUP = pose(23.163, 7.390, 180);
     public static final Pose GARDEN_GRAB = pose(10.0, 7.404, 180); // front plates 0.5 in. off the red wall (drawn: 7.772)
 
+    /**
+     * Our LOADING ZONE, red side: PARK scores with any part of the robot in it at the end of AUTO (manual 9.3 / 10.5:
+     * about 23 in. wide and 11 in. deep, against the red wall next to our ALLIANCE AREA; the y range is from the drawing).
+     */
+    public static final double LOADING_ZONE_DEPTH = 11, LOADING_ZONE_Y0 = 96, LOADING_ZONE_Y1 = 120;
     // ---- end of auto                                                         visualizer Path 12
     //      Only ~4 in of the robot reaches the red LOADING ZONE (y 96-120) here; the old auto parked at (12, 108).
     public static final Pose PARK = pose(13.5, 91.715, 113.5); // drawn x = 12.127: 1.4 in. more room from the wall

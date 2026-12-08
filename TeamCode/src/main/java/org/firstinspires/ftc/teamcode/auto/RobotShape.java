@@ -99,6 +99,14 @@ public final class RobotShape {
                 {144, 144 - af.y(), 0}, {144 - sf.x(), 0, -Math.PI / 2}};
     }
 
+    /** How far (in.) the robot's outline reaches from its center along +x ({@code dir} 1) or -x (-1) at this heading. */
+    public static double reachAlongX(double heading, double dir) {
+        double c = Math.cos(heading), s = Math.sin(heading), most = Double.NEGATIVE_INFINITY;
+        for (double fa : new double[] {FRONT, -BACK})
+            for (double la : new double[] {LEFT, -RIGHT}) most = Math.max(most, dir * (fa * c - la * s));
+        return most;
+    }
+
     /** How far (in.) the down dropdown's outer tips are from the robot's center: what it sweeps turning. */
     public static final double DROPDOWN_DOWN_SWEEP = Math.hypot(DROPDOWN_DOWN_REACH, DROPDOWN_HALF_WIDTH);
 

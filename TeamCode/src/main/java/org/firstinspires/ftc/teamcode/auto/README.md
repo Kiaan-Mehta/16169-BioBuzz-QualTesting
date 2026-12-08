@@ -138,25 +138,26 @@ see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot |
 |---|---|---|---|---|
-| 2.5-3 tips: AF > SF > MID > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → middle → GARDEN | 16.1 s | 19.9 s |
-| 2.5 tips: GDN > SF > AF | `GDN_SF_AF` | GARDEN → far FLOWER → alliance FLOWER | 14.7 s | 17.5 s |
-| 2-2.5 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 14.0 s | 17.3 s |
-| 2-2.5 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 14.5 s | 16.6 s |
-| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 9.5 s | 12.8 s |
-| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 10.0 s | 12.2 s |
-| 1.5-2 tips: SF > MID | `SF_MID` | far FLOWER → middle | 10.8 s | 11.8 s |
-| 1.5-2 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 12.0 s | 13.0 s |
-| 1.5-2 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 12.5 s | 12.4 s |
-| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 5.2 s | 6.9 s |
-| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 5.7 s | 6.3 s |
-| 1.5 tips: SF | `SF_ONLY` | far FLOWER | 6.3 s | 7.3 s |
-| 1-1.5 tips: MID | `MID_ONLY` | middle | 9.4 s | 10.6 s |
-| 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 2.6 s | 3.8 s |
+| 2.5-3 tips: AF > SF > MID > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → middle → GARDEN | 18.4 s | 20.5 s |
+| 2.5 tips: GDN > SF > AF | `GDN_SF_AF` | GARDEN → far FLOWER → alliance FLOWER | 16.3 s | 18.5 s |
+| 2-2.5 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 16.2 s | 17.7 s |
+| 2-2.5 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 16.1 s | 16.7 s |
+| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 10.6 s | 13.2 s |
+| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 10.5 s | 12.2 s |
+| 1.5-2 tips: SF > MID | `SF_MID` | far FLOWER → middle | 12.9 s | 13.0 s |
+| 1.5-2 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 12.3 s | 13.6 s |
+| 1.5-2 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 12.4 s | 12.3 s |
+| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 5.9 s | 7.7 s |
+| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 5.7 s | 6.4 s |
+| 1.5 tips: SF | `SF_ONLY` | far FLOWER | 7.4 s | 8.5 s |
+| 1-1.5 tips: MID | `MID_ONLY` | middle | 9.9 s | 11.1 s |
+| 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 2.7 s | 3.8 s |
 
-HogRider used to take 26-28 s; it is now about 16.1 s (19.2 s with the POLLEN camera), which leaves 10-13 s for a
+HogRider used to take 26-28 s; it is now about 18.4 s (23.4 s with the POLLEN camera), which leaves 5-11 s for a
 start delay, retries or the camera. The 0.3 s feed alone took up to 2.3 s off an auto when shooting on the move (3.4 s
 when stopping), and the same-loop hand-offs and the other changes below another 1-3 s per auto (all 14: 161 to
-143 s moving, 188 to 168 s stopped). Times are with the intake current calibrated (the camera column is in the menu
+143 s moving). Keeping the dropdown and corners off the FLOWERS and walls (the robot's real shape, from the CAD) and
+the robot on our side of the middle (G402) put 0-2.5 s back (143 to 157 s). Times are with the intake current calibrated (the camera column is in the menu
 page); uncalibrated, an auto with the middle is about 0.5 s slower because it still shoots after an empty middle.
 Where the speed came from is the next section.
 
@@ -220,6 +221,14 @@ Measured from the CAD (`Biobuzz_Qual_Bot_1.step`) into `RobotShape`, in inches f
 | Dropdown moving (144 deg, over the top): farthest ahead | 14.42, about 6 in. above the TILES |
 | Dropdown down: wedge height | 0.43-0.79 above the TILES |
 
+What the competition manual (9.7) gives for a FLOWER: the top opening is about 4 in. across, 21.5 in. up, with a
+1.25 in. backstop; the **Retrieval Opening** at the bottom is about 3.55 in. tall and **3.57 in. deep**; the lower
+ring sits on the TILES, 0.4 in. tall with a 2.79 in. hole the bottom POLLEN sits in; the middle and lower rings are
+joined **on the wall side by square extrusion**. So the wedge can go about 3.57 in. into a FLOWER before it reaches
+that extrusion. How far a FLOWER sticks out from the wall and how wide it is are only in the manual's Figure 9-12 and
+the field CAD (ftc.game/field), neither of which could be read here: `RobotShape.FLOWER_DEPTH` / `FLOWER_HALF_WIDTH`
+stay at the assumed 4.5 in. / 3.5 in. (see the checklist).
+
 The dropdown can't go up or down at a FLOWER: on the way it swings 2.2 in. farther out than it reaches down, into the
 FLOWER or the wall it hangs on. What the autos do about that:
 
@@ -244,8 +253,28 @@ In the simulator, across every auto (112 runs): the dropdown never moves within 
 more than 1 deg off square next to a FLOWER, passes FLOWERS by 2.8 in. or more and touches a wall at 12 in/s at most.
 `tools/autosim/check_verify.py` (CI) fails any run that breaks these. In the 336 stress runs (shoves, start delays,
 short pickups, drift, current faults) every auto still finishes and parks; only a 10-13 in., 20-35 deg shove right
-beside a FLOWER puts the robot against it (8 of 84 shove runs). The cost is 0.1-1.4 s per auto (HogRider 15.9 to
-17.5 s, AF > SF 9.5 to 10.6 s), with 8 s or more still spare in every one.
+beside a FLOWER puts the robot against it (8 of 84 shove runs). The cost is 0.1-1.4 s per auto (AF > SF 9.5 to
+10.6 s), with 8 s or more still spare in every one.
+
+## The game rules the autos follow
+
+From the BIOBUZZ Competition Manual (Team Update 12). What each auto does about each rule, and what the simulator
+checks (`tools/autosim/check_verify.py` fails a run that breaks a checked one):
+
+| Rule | What the autos do | Simulator |
+|---|---|---|
+| G304 setup: fully on our side (columns A-C), touching the wall, out of the LOADING ZONE and every FLOWER, 4 POLLEN, inside an 18 in. cube (R102) | START (30.79, 6.96): back bumper on the audience wall, left bumper on the A/B seam. Robot 16.4 x 13.7 in. in the CAD, 11.9 in. tall with the dropdown down (check it stowed) | |
+| G401 no driver input in AUTO; G305 AUTO timer on | Gamepad 1 is only read in INIT (the menu); nothing moves in INIT | |
+| R105 / G416: within 18 x 24 x 29 in. at all times | Dropdown down 19.2 in. long, at the top of its swing 21.4 in.; 13.7 in. wide | |
+| G402: the other side is theirs in AUTO (contact with their robot or controlling their elements there: MAJOR FOUL) | No part of the robot crosses the middle (x 72): heading rules keep the outline 5 in. off it (3 in. turning in place), and big turns near it go the long way round (`Heading.middleSafe`, `middleTurnVia`). Camera search areas stop at x 64 | Closest 0.4 in.; only a 10-13 in. shove toward the middle takes it over |
+| G406 / G418: no damage, no shaking a FLOWER, no hitting the wall to knock elements out; POLLEN only out of the bottom | FLOWER pickups creep in and do the last 5 in. at 5 in/s, the wedge goes in the Retrieval Opening, the dropdown never moves near a wall | Wall touches 12 in/s at most |
+| G407: control 4 at most | The intake stops at 4 (intake current, camera second). FLOWERS and the GARDEN start with 4 each | |
+| G409: don't catch what a TIPPED HIVE drops until it hits something else | The middle sweep reaches the HIVE 1.2 s or more after a tip (dropped POLLEN land in about half a second) | Fails under 1 s |
+| G410 / G408: NECTAR only into FLOWERS in the last 60 s; never the other alliance's | The autos never put anything in a FLOWER. A TIP drops our CELL's NECTAR under the HIVE: the middle sweep may pick ours up (it counts toward the 4); it must not take theirs | |
+| G415: no grabbing or hooking field elements (a concave shape partly round a FLOWER is fine) | The wedge only slides into the Retrieval Opening | |
+| G417: tip the HIVE only by launching into the up CELL | Volleys only into the up CELL, never from under the HIVE frame, paths 11.8 in. off it | Feeding off-side = 0 |
+| G403: still between AUTO and TELEOP | Every auto ends 8 s or more before 30 s; the SDK stops the OpMode at 30 s | |
+| LEAVE (3) and AUTO PARK (5), judged at the end of AUTO; SWARM RP at 16 LEAVE + PARK points | PARK leaves the robot 3.5 in. off the red wall (LEAVE) with a corner 2.1 in. into the LOADING ZONE (the tape counts as in) | Fails under 1 in. |
 
 ## The HIVE rule every auto follows
 
@@ -359,12 +388,15 @@ Drawing a leg by hand instead:
       and at the top of its swing): the CAD isn't exactly the robot, and START and every wall and FLOWER rule come
       from these. Correct them and rerun `run.sh`.
 - [ ] Measure a FLOWER's footprint (how far it sticks out from the wall, how wide it is) and set
-      `RobotShape.FLOWER_DEPTH` / `FLOWER_HALF_WIDTH` (assumed 4.5 and 3.5 in.: the manual's figure for it wouldn't
-      load). Rerun `run.sh`.
-- [ ] Where the dropdown should stop in a FLOWER: at the alliance FLOWER grab the wedge ends 0.1-0.4 in. from the wall
-      (front plates 3 in.), at the far FLOWER grab 4 in. (plates 7 in.). Both FLOWERS are the same, so one grab is
-      off by about 3.7 in. Push the robot in slowly by hand, note where the wedge does its job, set both
-      `*_FLOWER_GRAB` from that and rerun `run.sh`.
+      `RobotShape.FLOWER_DEPTH` / `FLOWER_HALF_WIDTH` (assumed 4.5 and 3.5 in.). The manual's text doesn't give it:
+      it's in Figure 9-12 and the field CAD (ftc.game/field). Rerun `run.sh`.
+- [ ] Where the dropdown should stop in a FLOWER (the grabs are as drawn for now): at the alliance FLOWER grab the
+      wedge ends 0.1-0.4 in. from the wall (front plates 3 in.), at the far FLOWER grab 4 in. (plates 7 in.). Both
+      FLOWERS are the same, so one grab is off by about 3.7 in. The manual puts square extrusion on the wall side of
+      the 3.57 in. deep Retrieval Opening, so with a 4.5 in. FLOWER the alliance grab pushes the wedge about 0.5-0.8
+      in. into that extrusion (G406 / G418 if it shoves the FLOWER), and the far grab only reaches 0.5 in. into the
+      opening. Push the robot in slowly by hand, note where the wedge does its job, set both `*_FLOWER_GRAB` from
+      that and rerun `run.sh`.
 - [ ] Wedge height: down, the wedge's lowest edge is 0.43 in. above the TILES in the CAD, 0.03 in. over the FLOWER's
       0.4 in. lower ring. If the real dropdown sits any lower it will catch the ring: check it rides over.
 - [ ] POLLEN camera position: the CAD has the PollenCam 7.54 in. ahead of center and 5.49 in. up, but
@@ -380,7 +412,9 @@ Drawing a leg by hand instead:
 - [ ] `GARDEN_GRAB` stops the front plates 0.5 in. short of the red wall and runs the left side 0.6 in. off the
       audience wall; in the simulator the robot touches at up to 12 in/s. If it bangs, move `GARDEN_GRAB` out another
       inch.
-- [ ] `PARK` (13.5, 91.7) only reaches ~4 in into the LOADING ZONE (y 96-120); the old auto used (12, 108).
+- [ ] `PARK` (13.5, 91.7, as drawn) gets one corner only 2.1 in. into the LOADING ZONE (y 96-120, from the drawing:
+      check it against the tape). AUTO PARK is 5 points and half of the SWARM RP; a 2 in. short stop loses it. The
+      old auto parked at (12, 108); `PARK` at y 96.5 would put it about 7 in. in for under 0.2 s.
 - [ ] The `need(...)` / `rest(...)` values in `Routine.java` come from the simulator: rerun `run.sh` once the
       model matches the real robot.
 - [ ] Preload self-scale: preload 4 and check the 4-ball current matches `AMPS_WITH_BALLS[4]` (the preload must
