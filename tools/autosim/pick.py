@@ -8,7 +8,7 @@ import json, math, re
 from collections import defaultdict
 
 res = json.load(open(os.path.join(BUILD, "search.json")))
-TIP_AT = 7
+TIP_AT = 8  # HiveSide.TIP_AT: POLLEN per tip (the 3 staged NECTAR count as 4)
 MARGIN = 1.5                 # finish this far before 30 s (HogRider: 0.5)
 HOG = ["AF", "SF", "MID", "GDN"]
 NAME = {"START": "START", "AF": "ALLIANCE_FLOWER", "SF": "SCORING_FLOWER", "MID": "MIDDLE", "GDN": "GARDEN", "PARK": "PARK"}

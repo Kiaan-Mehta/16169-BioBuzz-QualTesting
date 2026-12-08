@@ -27,12 +27,14 @@ public class HiveSide {
     /** POLLEN on board at the start, and in a full pickup (FLOWER or GARDEN). Manual: 4 each. */
     public static final int PRELOAD = 4, FULL_LOAD = 4;
     /**
-     * Elements in the raised CELL that tip the HIVE. A guess that matches "the preload tips it, then two loads per
-     * tip" (3 NECTAR + 4 = 7, then 4 + 4 = 8). Measure it on a real HIVE, change it here, and rerun tools/autosim/run.sh.
+     * POLLEN in the raised CELL that tip the HIVE: 8, counting the 3 staged NECTAR as 4 POLLEN. Measured on the team's
+     * HIVE (2026-12-08): 8 POLLEN tip an empty CELL, 3 NECTAR + 4 POLLEN tip the starting one (and 3 + 3 doesn't). So
+     * the preload tips it, then two full loads per tip, and a short load doesn't. If yours differs, change these and
+     * rerun tools/autosim/run.sh.
      */
-    public static int TIP_AT = 7;
-    /** NECTAR staged in the raised CELL at the start. */
-    public static int START_COUNT = 3;
+    public static int TIP_AT = 8;
+    /** What the 3 NECTAR staged in the raised CELL at the start count for, in POLLEN (3 NECTAR + 4 POLLEN tip it). */
+    public static int START_COUNT = 4;
     /** Red-side y (in.) splitting the field into the half each CELL faces: near CELL below it, far CELL above it. */
     public static double MIDLINE_Y = 72;
     /**

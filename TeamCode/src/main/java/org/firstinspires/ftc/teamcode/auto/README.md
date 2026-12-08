@@ -289,7 +289,7 @@ the lowered CELL scores nothing and can stop the TIP (manual 10.5.1). So `HiveSi
 - if a leg starts on that half but leaves it too soon, drive slower until it crosses (stop and shoot first only if
   that isn't enough);
 - count what goes into the up CELL and flip `HiveTracker` to the other CELL when a volley should have tipped it
-  (`TIP_AT` = 7: the preload + 3 NECTAR, then 2 loads per tip). The camera still wins if it sees something else;
+  (`TIP_AT` = 8 POLLEN, the 3 staged NECTAR counting as 4: the preload tips it, then 2 full loads per tip). The camera still wins if it sees something else;
 - keep the POLLEN rather than shoot the lowered CELL if the robot never reaches the right half.
 
 The turret only swings `TurretConstants.MIN/MAX_ANGLE_DEG` (+/-90) from the robot's front, so the robot also has
@@ -299,8 +299,8 @@ limits). Travel legs handle that with `Heading.aim` (above). A standing shot tur
 on the pickup's line), so a FLOWER is never entered mid-turn. With the aim heading the turret's range barely matters
 any more: in the simulator, +/-130 deg instead of +/-90 saves under 1 s on any auto.
 
-`TIP_AT` is a guess. Measure it on a real HIVE: autos marked "works whatever it takes to tip" on the menu page don't
-care; the others need 2 loads per tip after the preload. Telemetry shows `HIVE: far CELL (SCORING) up, 4 in it, 1 tip`.
+`TIP_AT` was measured on the team's HIVE (2026-12-08): 8 POLLEN tip an empty CELL, 3 NECTAR + 4 POLLEN the starting
+one, 3 + 3 doesn't. Telemetry shows `HIVE: far CELL (SCORING) up, 4 in it, 1 tip`.
 
 ## The auto menu
 
@@ -430,7 +430,8 @@ Drawing a leg by hand instead:
 - [ ] Which legs are FLOWER pickups (dropdown) vs floor pickups is a reading of the drawing: check `Routine`.
 - [ ] Turret: find the real travel limits with ServoCalibration and set MIN/MAX_ANGLE_DEG; the autos only shoot
       when the up CELL is inside them.
-- [ ] HIVE: count how many elements tip it (`HiveSide.TIP_AT`), check the near/far split (`MIDLINE_Y`) matches
+- [x] HIVE: 8 POLLEN tip an empty CELL, 3 NECTAR + 4 POLLEN the starting one (`HiveSide.TIP_AT`)
+- [ ] HIVE: check the near/far split (`MIDLINE_Y`) matches
       where the turret can really score each CELL from, and agree with your partner who shoots into the HIVE when.
 
 ## Ivy gotcha
