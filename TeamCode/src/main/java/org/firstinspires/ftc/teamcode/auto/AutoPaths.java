@@ -114,6 +114,42 @@ public class AutoPaths {
         return best;
     }
 
+    /** Share of the robot's natural braking a slow end uses to get down to its end speed. */
+    public static double SLOW_END_BRAKING = 0.9;
+
+    /**
+     * {@code path} at up to {@code cap} in/s, then its last {@code lastIn} in. at up to {@code endCap}: arrives slowly
+     * and stops on its end point instead of rolling past it (into a FLOWER or a wall).
+     */
+    public Path slowEnd(Path path, double cap, double lastIn, double endCap, Heading heading) {
+        if (!(follower.algorithm() instanceof Foresight)) return path;
+        double length = path.curve.length();
+        if (length <= lastIn + 0.5) return path.with(((Foresight) follower.algorithm()).config.maxVelocityConstraint.at(endCap));
+        Path split = capUntil(path, 1 - lastIn / length, cap, heading); // first part at cap, the rest uncapped
+        if (split == path) return path.with(((Foresight) follower.algorithm()).config.maxVelocityConstraint.at(cap));
+        try {
+            java.util.List<com.pedropathing.math.Vector2D> pts = controlPoints(path);
+            int n = pts.size();
+            com.pedropathing.math.Vector2D[] q = pts.toArray(new com.pedropathing.math.Vector2D[0]);
+            com.pedropathing.math.Vector2D[] left = new com.pedropathing.math.Vector2D[n], right = new com.pedropathing.math.Vector2D[n];
+            double tSplit = 1 - lastIn / length;
+            for (int k = 0; k < n; k++) {
+                left[k] = q[0];
+                right[n - 1 - k] = q[n - 1 - k];
+                for (int i = 0; i < n - 1 - k; i++) q[i] = q[i].times(1 - tSplit).plus(q[i + 1].times(tSplit));
+            }
+            Foresight fs = (Foresight) follower.algorithm();
+            // Pedro applies a part's speed cap only once the robot is on that part, so the first part itself slows
+            // to endCap by its end (braking at SLOW_END_BRAKING of the robot's natural rate), rather than arriving at cap.
+            Path first = (n == 2 ? line(left[0], left[1]) : curve(left)).with(fs.config.maxVelocityConstraint.at(cap),
+                    fs.config.maxDecelerationScale.at(SLOW_END_BRAKING), fs.config.coastDownToVelocity.at(endCap));
+            Path last = (n == 2 ? line(right[0], right[1]) : curve(right)).with(fs.config.maxVelocityConstraint.at(endCap));
+            return heading.applyTo(path(first, last), alliance);
+        } catch (RuntimeException e) {
+            return path.with(((Foresight) follower.algorithm()).config.maxVelocityConstraint.at(cap));
+        }
+    }
+
     /**
      * The same path, but no faster than {@code cap} in/s up to curve parameter {@code tSplit}, then at full speed:
      * one path the robot drives without stopping (Pedro moves on to the second part on its own). Used to finish a

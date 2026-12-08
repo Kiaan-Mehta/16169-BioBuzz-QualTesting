@@ -107,11 +107,12 @@ public final class Heading {
     /** Pedro 3.0.2 geometric interpolator: face {@code hive}, then blend toward {@code end} after {@code until}. */
     private static Interpolator faceHive(Vector2D hive, double end, double until) {
         return Interpolator.geometric((curve, t) -> {
-            double face = hive.minus(curve.get(t)).theta();
+            Vector2D at = curve.get(t);
+            double face = hive.minus(at).theta();
             double done = curve.pathCompletion(t);
-            if (until >= 1 || done <= until) return Angle.normalize(face);
+            if (until >= 1 || done <= until) return flowerSafe(at, face);
             double s = (done - until) / (1 - until);
-            return Angle.normalize(face + Angle.normalizeSigned(end - face) * s);
+            return flowerSafe(at, face + Angle.normalizeSigned(end - face) * s);
         });
     }
 
@@ -129,7 +130,7 @@ public final class Heading {
                 h = wallSafe(at.x(), at.y(), cell + Math.max(-reach, Math.min(reach, d)));
                 if (Math.abs(Angle.normalizeSigned(cell - h)) > Math.toRadians(TurretConstants.MAX_ANGLE_DEG - HiveSide.TURRET_MARGIN_DEG - 10))
                     h = wallSafe(at.x(), at.y(), cell);
-                return Angle.normalize(h);
+                return flowerSafe(at, h);
             } else {
                 double from = Double.isNaN(Aim.releasedHeading) ? end : Aim.releasedHeading;
                 double left = Math.max(1e-6, (1 - Aim.releasedAt) * Aim.ALIGN_BY);
@@ -137,12 +138,22 @@ public final class Heading {
                 s = s * s * (3 - 2 * s); // ease in and out
                 h = from + Angle.normalizeSigned(end - from) * s;
             }
-            return Angle.normalize(wallSafe(at.x(), at.y(), h));
+            return flowerSafe(at, wallSafe(at.x(), at.y(), h));
         });
     }
 
-    /** Half the robot's width (bumpers), for {@link #wallSafe}. */
-    private static final double HALF = FieldPoses.ROBOT_WIDTH / 2;
+    /**
+     * Near a FLOWER the robot keeps square to its wall (RobotShape.flowerHold): a corner, or the dropdown, swung round
+     * there would hit the FLOWER. Out of a FLOWER the robot backs straight away and only then turns to {@code h}.
+     */
+    static double flowerSafe(Vector2D at, double h) {
+        double[] hold = RobotShape.flowerHold(at.x(), at.y());
+        if (hold == null) return Angle.normalize(h);
+        return Angle.normalize(h + Angle.normalizeSigned(hold[1] - h) * hold[0]);
+    }
+
+    /** Half the side of a square with the robot's corner reach (RobotShape.CORNER_RADIUS), for {@link #wallSafe}. */
+    private static final double HALF = RobotShape.CORNER_RADIUS / Math.sqrt(2);
 
     /**
      * Within a robot's reach of a wall, turn {@code h} toward the nearest square heading as far as needed to keep
@@ -161,10 +172,11 @@ public final class Heading {
     /** Hold {@code hold} until {@code until} of the leg, then turn smoothly to {@code end}. */
     private static Interpolator holdThen(double hold, double end, double until) {
         return Interpolator.geometric((curve, t) -> {
+            Vector2D at = curve.get(t);
             double done = curve.pathCompletion(t);
-            if (until >= 1 || done <= until) return Angle.normalize(hold);
+            if (until >= 1 || done <= until) return flowerSafe(at, hold);
             double s = (done - until) / (1 - until);
-            return Angle.normalize(hold + Angle.normalizeSigned(end - hold) * s);
+            return flowerSafe(at, hold + Angle.normalizeSigned(end - hold) * s);
         });
     }
 

@@ -170,6 +170,9 @@ const PLACE={RED:{tile:'column B, on the audience wall',steps:['Back bumper agai
 let D=null,st={al:'RED',move:true,cam:false,bump:false,id:'HOG_RIDER',partner:[]},T=0,playing=false,last=0;
 try{Object.assign(st,JSON.parse(localStorage.getItem('biobuzz-menu')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('biobuzz-menu',JSON.stringify(st))}catch(e){}};
+// the robot's footprint (RobotShape, from the CAD), drawn in its own frame: +x forward, +y to its right
+const R=()=>D.robot||{front:8,back:8,left:8,right:8},
+  body=acc=>`<rect x="${-R().back}" y="${-R().left}" width="${R().front+R().back}" height="${R().left+R().right}" rx="1.6" fill="${acc}" stroke="var(--ink)" stroke-width=".6"/>`;
 const flip=(x,y)=>st.al==='BLUE'?[144-x,144-y]:[x,y], Y=y=>144-y, P=([x,y])=>{const q=flip(x,y);return `${q[0].toFixed(2)},${Y(q[1]).toFixed(2)}`};
 const bez=(pts,t)=>{let q=pts.map(p=>p.slice());for(let k=q.length-1;k>0;k--)for(let i=0;i<k;i++)q[i]=[q[i][0]*(1-t)+q[i+1][0]*t,q[i][1]*(1-t)+q[i+1][1]*t];return q[0]};
 const legD=pts=>{let d='';for(let i=0;i<=30;i++)d+=(i?'L':'M')+P(bez(pts,i/30));return d};
@@ -203,7 +206,7 @@ function draw(){const r=run(),c=cat(),acc=st.al==='RED'?'var(--red)':'var(--blue
   live.forEach((_,k)=>{const q=flip(...k.split(',').map(Number));g+=`<circle cx="${q[0]}" cy="${Y(q[1])}" r="2.4" fill="var(--pollen)" stroke="#000" stroke-width=".3"><title>loose POLLEN</title></circle>`});
   r.events.filter(e=>e[1]==='bump'&&e[0]<=T).forEach(e=>{const q=flip(e[2],e[3]);g+=`<g stroke="var(--warn)" stroke-width="1.2" fill="none"><circle cx="${q[0]}" cy="${Y(q[1])}" r="5"/><path d="M${q[0]-3} ${Y(q[1])}h6M${q[0]} ${Y(q[1])-3}v6"/><title>shoved here</title></g>`});
   const f=frameAt(T),q=flip(f[0],f[1]),h=st.al==='BLUE'?f[2]+180:f[2],cell=flip(59.25,up===near?63.2:80.8),ta=Math.atan2(cell[1]-q[1],cell[0]-q[0])*180/Math.PI;
-  g+=`<g transform="translate(${q[0]} ${Y(q[1])}) rotate(${-h})"><rect x="-8" y="-8" width="16" height="16" rx="1.6" fill="${acc}" stroke="var(--ink)" stroke-width=".6"/><rect x="6" y="-7" width="2.4" height="14" rx=".6" fill="${f[3]===1?'var(--pollen)':'var(--ink)'}"/></g>`;
+  g+=`<g transform="translate(${q[0]} ${Y(q[1])}) rotate(${-h})">${body(acc)}<rect x="${R().front-2.4}" y="${1-R().left}" width="2.4" height="${R().left+R().right-2}" rx=".6" fill="${f[3]===1?'var(--pollen)':'var(--ink)'}"/></g>`;
   g+=`<g transform="translate(${q[0]} ${Y(q[1])}) rotate(${-ta})"><circle r="3.4" fill="var(--ink)"/><rect x="0" y="-1" width="7" height="2" rx=".6" fill="${f[3]===2?'var(--pollen)':'var(--ink)'}"/></g>`;
   g+=`<text x="72" y="154" text-anchor="middle" font-size="4.4" fill="var(--mut)" font-family="Inter">audience</text><text x="-4.2" y="72" font-size="4.4" fill="var(--red)" font-family="Inter" transform="rotate(-90 -4.2 72)" text-anchor="middle">red wall</text><text x="148.3" y="72" font-size="4.4" fill="var(--blue)" font-family="Inter" transform="rotate(90 148.3 72)" text-anchor="middle">blue wall</text>`;
   $('field').innerHTML=g;
@@ -230,7 +233,8 @@ function side(){const c=cat(),r=run(),moving=st.bump||st.move,shots=shotsOf(r),h
 function placeSvg(){const acc=st.al==='RED'?'var(--red)':'var(--blue)';let g='';
   for(let i=0;i<6;i++)for(let j=0;j<6;j++)g+=`<rect x="${i*24}" y="${j*24}" width="24" height="24" fill="${(i+j)%2?'var(--tile)':'var(--tile2)'}" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`;
   'ABCDEF'.split('').forEach((L,i)=>g+=`<text x="${i*24+12}" y="${st.al==='RED'?139:11}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--ink)" font-family="Inter">${L}</text>`);
-  const q=flip(32,8);g+=`<rect x="${q[0]-8}" y="${Y(q[1])-8}" width="16" height="16" fill="${acc}" stroke="var(--ink)"/><path d="M${q[0]} ${Y(q[1])}l0 ${st.al==='RED'?-14:14}" stroke="var(--ink)" stroke-width="2"/>`;
+  const s0=D.poses.START,q=flip(s0[0],s0[1]),h=st.al==='BLUE'?s0[2]+180:s0[2];
+  g+=`<g transform="translate(${q[0]} ${Y(q[1])}) rotate(${-h})">${body(acc)}<path d="M0 0h14" stroke="var(--ink)" stroke-width="2"/></g>`;
   return `<svg viewBox="0 0 144 144" role="img" aria-label="Start tile">${g}</svg>`}
 
 function timeline(){const r=run(),span=32,X=t=>(Math.min(t,span)/span*100).toFixed(3)+'%',W=(a,b)=>(Math.max(.2,b-a)/span*100).toFixed(3)+'%',F=r.frames;

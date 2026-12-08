@@ -21,8 +21,10 @@ Same start for every auto, set by two hard edges so it lands in the same spot ev
 | Blue | column E, on the far wall      | back bumper against the far wall, left side on the E/F seam, facing the audience |
 
 Columns A-C are red's side and D-F blue's (manual G304); the A/B seam is 24 in. from the red wall. 4 POLLEN
-preloaded. `FieldPoses.START` is worked out from `ROBOT_WIDTH` / `ROBOT_LENGTH` (16 x 16 now): **measure the robot
-bumper to bumper and change them**, or every path is off by the difference. The init screen shows the same words.
+preloaded. `FieldPoses.START` is worked out from the robot's measurements in `RobotShape` (from the CAD: the center
+of the wheels is 6.79 in. from the left bumper and 6.96 in. from the back one, so START is (30.79, 6.96)): **tape-measure
+the robot and correct them if it differs**, or every path is off by the difference. The init screen shows the same
+words.
 
 ## Counting POLLEN: intake current first, camera second
 
@@ -182,9 +184,9 @@ Where the speed came from is the next section.
 - **The turret turns ahead of the robot** (`AutoBlocks.PRE_AIM_TURRET`): during a turn of more than 20 deg it goes
   to where the CELL will be when the turn ends, instead of chasing it, so the volley doesn't wait for the turret.
 - **Paths made for the pickups** (`Router`, generated into `Leg.java`). Every travel leg backs straight out of the
-  last pickup (no separate back-out leg and stop), arrives driving the way the next pickup goes, keeps 9 in. off the
-  walls and 11.8 in. off our side of the HIVE frame, and doesn't drive fast into a wall. The dropdown goes down while
-  the robot lines up.
+  last pickup (after a FLOWER, a short straight back-out comes first so the robot can turn), arrives driving the way
+  the next pickup goes, keeps 9 in. off the walls, 11.8 in. off our side of the HIVE frame and 17.7 in. off a FLOWER
+  it passes, and doesn't drive fast into a wall. The dropdown goes down at the line-up point (see the next section).
 - **Works from anywhere** (`AutoPaths.travel`, `AutoCommands.followLeg`). If the robot isn't on a leg when it starts,
   or gets pushed more than 10 in. off it, the leg is re-planned from where the robot really is. A robot pinned near
   the end of a leg counts as arrived. Tested in the simulator by shoving every auto 17 in. and 35 deg mid-run.
@@ -201,9 +203,49 @@ simulator, a re-tune that measured 86 or 92 in/s forward saves only 0.3-0.4 s on
 because the legs are short and turning, lining up and aiming set the pace. Don't re-gear for auto, but do re-run the
 Foresight tuning on a full battery, since the time checks come from its numbers.
 
-Pose changes from the drawing (all in `FieldPoses`): the GARDEN pickup stops 1 in. short of the red wall
-(`GARDEN_GRAB` x 9.0, drawn 7.77), PARK is 1.4 in. further from the red wall (x 13.5), and the middle sweep is
+Pose changes from the drawing (all in `FieldPoses`): the GARDEN pickup stops the front plates 0.5 in. short of the
+red wall (`GARDEN_GRAB` x 10.0, drawn 7.77), PARK is 1.4 in. further from the red wall (x 13.5), and the middle sweep is
 y 112 to 32. The alliance FLOWER and GARDEN back-out spots are gone (the next leg backs out instead).
+
+## The robot's shape, the dropdown and the FLOWERS
+
+Measured from the CAD (`Biobuzz_Qual_Bot_1.step`) into `RobotShape`, in inches from the center of the four wheels
+(the point Pedro's pose is for):
+
+| | in. |
+|---|---|
+| Front (intake plates) / back / left / right bumper | 9.48 / 6.96 / 6.79 / 6.90 (16.4 long, 13.7 wide) |
+| Farthest corner: what a turn in place sweeps | 11.61 |
+| Dropdown down: wedge's front edge / bars either side of center | 12.23 ahead / 4.93 |
+| Dropdown moving (144 deg, over the top): farthest ahead | 14.42, about 6 in. above the TILES |
+| Dropdown down: wedge height | 0.43-0.79 above the TILES |
+
+The dropdown can't go up or down at a FLOWER: on the way it swings 2.2 in. farther out than it reaches down, into the
+FLOWER or the wall it hangs on. What the autos do about that:
+
+- **The dropdown only moves with room.** It goes up or down only where its swing stays 5 in. off every wall
+  (`AutoBlocks.DROPDOWN_WALL_CLEAR`), both where the robot is and where it will be when the 0.3 s move ends. At a
+  FLOWER that is about 19.4 in. out from its wall: down at the line-up point, up once the robot has backed out.
+  Before this, raising it at the alliance FLOWER grab swung it 0.6 in. past the wall line.
+- **Slow at the end.** The pickup creeps in and does the last 5 in. at 5 in/s (`FLOWER_END_IN`, `FLOWER_END_SPEED`),
+  so it stops on the grab point (0.1-0.6 in. past it in the simulator, was 1.2-2 in. into the wall).
+- **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
+  from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
+  (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall
+  (`RobotShape.flowerHold`). Before this, a stop-and-shoot at the far FLOWER turned up to 180 deg right at it.
+- **Pass wide.** Legs that only pass a FLOWER keep 17.7 in. off it (`Router.FLOWER_CLEAR`): outside that hold, plus
+  2.5 in. for the robot cutting inside a curve.
+- **The camera leaves balls beside a FLOWER alone** (within 10 in., say one knocked off it,
+  `AutoBlocks.CAMERA_FLOWER_MARGIN_IN`): driving up to one, the robot's side would hit the FLOWER.
+- **The GARDEN pickup brakes for its last 5 in.** (`FLOOR_END_IN`, `FLOOR_END_SPEED`): wall touches there went from
+  24-26 in/s to 11-12 in the simulator.
+
+In the simulator, across every auto (112 runs): the dropdown never moves within 6.4 in. of a wall, the robot is never
+more than 1 deg off square next to a FLOWER, passes FLOWERS by 2.8 in. or more and touches a wall at 12 in/s at most.
+`tools/autosim/check_verify.py` (CI) fails any run that breaks these. In the 336 stress runs (shoves, start delays,
+short pickups, drift, current faults) every auto still finishes and parks; only a 10-13 in., 20-35 deg shove right
+beside a FLOWER puts the robot against it (8 of 84 shove runs). The cost is 0.1-1.4 s per auto (HogRider 15.9 to
+17.5 s, AF > SF 9.5 to 10.6 s), with 8 s or more still spare in every one.
 
 ## The HIVE rule every auto follows
 
@@ -248,8 +290,8 @@ Every other auto is the same four pickups in a different order or with some left
 
 | Code | Pickup | What happens |
 |---|---|---|
-| AF | alliance FLOWER (red wall) | dropdown down while lining up, creep in, dropdown up; the next leg backs out |
-| SF | far FLOWER (scoring side, far wall) | dropdown down while lining up, creep in, dropdown up; the next leg backs out |
+| AF | alliance FLOWER (red wall) | line up, dropdown down, creep in; back straight out, dropdown up, then turn |
+| SF | far FLOWER (scoring side, far wall) | line up, dropdown down, creep in; back straight out, dropdown up, then turn |
 | MID | the middle (x = 58.75) | sweep y 112 to 32 with the intake on, grabbing loose balls, and keep going |
 | GDN | GARDEN (audience-side corner) | floor intake along the audience wall; the next leg backs out |
 
@@ -313,8 +355,21 @@ Drawing a leg by hand instead:
       if they're more than a second off, change the robot model in `tools/autosim/sim/FastSim.java` (`SimLoc`) and
       rerun `run.sh`, which re-times every check.
 - [ ] Run **Path test** with nothing loaded, red then blue, before any full routine.
-- [ ] Measure the robot and set `FieldPoses.ROBOT_WIDTH` / `ROBOT_LENGTH`: the start (back on the audience wall, left
-      side on the A/B seam) is worked out from them.
+- [ ] Tape-measure the robot against `RobotShape` (bumpers from the center of the wheels, the dropdown's reach down
+      and at the top of its swing): the CAD isn't exactly the robot, and START and every wall and FLOWER rule come
+      from these. Correct them and rerun `run.sh`.
+- [ ] Measure a FLOWER's footprint (how far it sticks out from the wall, how wide it is) and set
+      `RobotShape.FLOWER_DEPTH` / `FLOWER_HALF_WIDTH` (assumed 4.5 and 3.5 in.: the manual's figure for it wouldn't
+      load). Rerun `run.sh`.
+- [ ] Where the dropdown should stop in a FLOWER: at the alliance FLOWER grab the wedge ends 0.1-0.4 in. from the wall
+      (front plates 3 in.), at the far FLOWER grab 4 in. (plates 7 in.). Both FLOWERS are the same, so one grab is
+      off by about 3.7 in. Push the robot in slowly by hand, note where the wedge does its job, set both
+      `*_FLOWER_GRAB` from that and rerun `run.sh`.
+- [ ] Wedge height: down, the wedge's lowest edge is 0.43 in. above the TILES in the CAD, 0.03 in. over the FLOWER's
+      0.4 in. lower ring. If the real dropdown sits any lower it will catch the ring: check it rides over.
+- [ ] POLLEN camera position: the CAD has the PollenCam 7.54 in. ahead of center and 5.49 in. up, but
+      `PollenConstants` says `CAMERA_FORWARD` 3.50 and `CAMERA_HEIGHT` 4.21. If the CAD is right, every ball the camera
+      places is about 4 in. off. Measure it and fix `PollenConstants` before turning the camera on.
 - [ ] POLLEN camera: check `Pickup` camera areas and `PollenConstants.PICKUP_TIMEOUT_MS` on the field before turning
       it on in a match.
 - [ ] Intake current: calibrate `AMPS_WITH_BALLS` with the Intake Current Test, then run an auto and watch
@@ -322,8 +377,9 @@ Drawing a leg by hand instead:
 - [ ] POLLEN camera count: watch "POLLEN on board" while feeding balls in by hand at different speeds. Tune
       `PollenMap.INTAKE_MOUTH_IN` (where the rollers grab a ball) and `AutoBlocks.FULL_STOP_MS` (how long the intake
       runs after the 4th goes in).
-- [ ] `GARDEN_GRAB` stops 1 in. short of the red wall and runs along the audience wall; in the simulator the robot
-      still touches the red wall at ~17 in/s. If it bangs, move `GARDEN_GRAB` out another inch.
+- [ ] `GARDEN_GRAB` stops the front plates 0.5 in. short of the red wall and runs the left side 0.6 in. off the
+      audience wall; in the simulator the robot touches at up to 12 in/s. If it bangs, move `GARDEN_GRAB` out another
+      inch.
 - [ ] `PARK` (13.5, 91.7) only reaches ~4 in into the LOADING ZONE (y 96-120); the old auto used (12, 108).
 - [ ] The `need(...)` / `rest(...)` values in `Routine.java` come from the simulator: rerun `run.sh` once the
       model matches the real robot.

@@ -15,6 +15,7 @@ Each run checks every volley's counted number against what was really in the rob
     ./build.sh     # compiles the sim from the repo's current code into .build
     ./run.sh       # regenerates Leg.java (travel legs), Routine.java (the menu) and menu/data.json (~2 min)
     ./verify.sh    # every routine x red/blue x shooting on/off x camera on/off, one line each
+    ./verify.sh > verify.txt && python3 check_verify.py verify.txt   # pass/fail, as CI runs it
     SIM_OPTS=-Dshooter=real ./verify.sh   # the same, with the turret and flywheel taking real time
 
 One run, from `.build`:
@@ -40,6 +41,21 @@ volleys, retries, and for each volley how long it waited for the turret, the fly
 `time:` line (drive / turn / pickup / count / shoot / wait, with the shoot time split into waiting for the turret,
 the flywheel, other, the feed itself, and the rest of the leg after it), and with `x` every step with its time and
 pose (`##` lines show what each pickup really gave; the trace adds turret and flywheel values with `-Dshooter=real`).
+
+The robot in the sim has the CAD's shape (`auto/RobotShape`): its footprint and the dropdown (down, and every 8 deg
+of its swing) are what touch the walls. Each run prints a `geometry:` line:
+
+- `dropdown swings near a wall=N`: loops where the dropdown was moving within 5 in. of a wall (must be 0), and the
+  closest it came;
+- `widest turn at a FLOWER`: the most the robot was turned off square to a FLOWER's wall while close enough that a
+  corner or the down dropdown could sweep into it (`RobotShape.FLOWER_HOLD_IN`);
+- `at a FLOWER: front, dropdown`: how close the front plates and the down dropdown got to the wall at a FLOWER;
+- `passing a FLOWER`: how close the footprint came to a FLOWER it wasn't taking. The FLOWER's size is assumed
+  (`RobotShape.FLOWER_DEPTH` / `HALF_WIDTH`): measure one and correct it.
+
+`check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, ends holding a
+load, miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, or comes within
+0.5 in. of a FLOWER it is passing.
 
 `-Dshooter=real`: the turret swings at `TurretConstants.SERVO_MAX_DEG_PER_SEC` within its limits and is on target
 inside `ON_TARGET_TOLERANCE_DEG`; the flywheel runs the real control law against a motor with a 0.6 s time constant

@@ -6,15 +6,18 @@ BUILD = os.path.join(HERE, ".build")
 AUTO = os.path.join(HERE, "..", "..", "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto") + "/"
 import json, re
 
+# the robot's footprint from the CAD (RobotShape): in. from the center of the wheels
+shape = open(AUTO + "RobotShape.java").read()
+robot = {k.lower(): float(v) for k, v in re.findall(r"\b(FRONT|BACK|LEFT|RIGHT) = ([\d.]+)", shape)}
+assert set(robot) == {"front", "back", "left", "right"}, robot
+
 fp = open(AUTO + "FieldPoses.java").read()
 poses = {}
 for m in re.finditer(r"public static final Pose (\w+) = pose\(([\d.\-+ /*A-Z_]+),\s*([\d.\-]+),\s*([\d.\-]+)\)", fp):
-    x = m.group(2)
-    if "START_SEAM_X" in x:
-        x = "32"
-    poses[m.group(1)] = [round(eval(x), 3), float(m.group(3)), float(m.group(4))]
-poses["START"] = [32, 8, 90]
-poses["START"][1] = 8.0
+    poses[m.group(1)] = [round(eval(m.group(2)), 3), float(m.group(3)), float(m.group(4))]
+# START = pose(START_SEAM_X + RobotShape.LEFT, RobotShape.BACK, 90)
+seam = float(re.search(r"START_SEAM_X = ([\d.]+)", fp).group(1))
+poses["START"] = [round(seam + robot["left"], 3), robot["back"], 90.0]
 
 legs = []
 for m in re.finditer(r"^\s+([A-Z_]+)\((Heading\.\w+\([^)]*\)),\s*(.*?)\),?;?\s*(//.*)?$", open(AUTO + "Leg.java").read(), re.M):
@@ -65,6 +68,6 @@ orders.sort(key=lambda o: (o["status"] != "in the menu", -len(o["order"]), o["do
 
 cat = [{k: p[k] for k in ("id", "label", "where", "order", "tipsLo", "tipsHi", "shots", "done", "stillDone", "spare", "last", "park")}
        for p in picked]
-json.dump({"poses": poses, "legs": legs, "catalog": cat, "runs": runs, "orders": orders}, open(os.path.join(HERE, "menu", "data.json"), "w"),
+json.dump({"robot": robot, "poses": poses, "legs": legs, "catalog": cat, "runs": runs, "orders": orders}, open(os.path.join(HERE, "menu", "data.json"), "w"),
           separators=(",", ":"))
 print(len(legs), "legs", len(cat), "routines", len(runs), "runs", len(orders), "orders")

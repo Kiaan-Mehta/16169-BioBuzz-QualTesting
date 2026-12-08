@@ -24,6 +24,13 @@ public final class Router {
     public static double WALL_CLEAR = 9;
     /** How far from each end the wall rule is relaxed (in. along the path). */
     public static double END_ZONE_IN = 10;
+    /**
+     * Robot center to a FLOWER's footprint (RobotShape), for legs that pass one: outside the heading hold
+     * (RobotShape.flowerHold, which keeps a robot square to the FLOWER so its corners and dropdown don't sweep into
+     * it), plus 2.5 in. for the robot cutting inside a curve at speed. Not checked near an end that is at that
+     * FLOWER (backing out of it, or lining up for it).
+     */
+    public static double FLOWER_CLEAR = RobotShape.FLOWER_HOLD_IN + RobotShape.FLOWER_BLEND_IN + 2.5;
     /** Robot center this close to a wall: it may only be heading into the wall this fast (in/s). */
     public static double WALL_APPROACH_IN = 14, WALL_APPROACH_SPEED = 25;
 
@@ -120,10 +127,14 @@ public final class Router {
         if (total < 1e-6) return Double.POSITIVE_INFINITY;
         double along = 0;
         double startGap = wallGap(s[0][0], s[0][1]), endGap = wallGap(s[N][0], s[N][1]);
+        boolean startAtFlower = RobotShape.flowerGap(s[0][0], s[0][1]) < FLOWER_CLEAR + 12;
+        boolean endAtFlower = RobotShape.flowerGap(s[N][0], s[N][1]) < FLOWER_CLEAR + 12;
         for (int i = 0; i <= N; i++) {
             along += ds[i];
             double x = s[i][0], y = s[i][1];
             if (x > MAX_X || hiveGap(x, y) < HIVE_CLEAR) return Double.POSITIVE_INFINITY;
+            if (RobotShape.flowerGap(x, y) < FLOWER_CLEAR && !(startAtFlower && along < END_ZONE_IN)
+                    && !(endAtFlower && total - along < END_ZONE_IN)) return Double.POSITIVE_INFINITY;
             double gap = wallGap(x, y);
             double need = WALL_CLEAR;
             if (along < END_ZONE_IN) need = Math.min(need, startGap - 0.5);
