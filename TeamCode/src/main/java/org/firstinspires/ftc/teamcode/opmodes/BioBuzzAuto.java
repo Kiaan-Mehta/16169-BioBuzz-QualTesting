@@ -26,7 +26,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * {@link Alliance#fromRed}.
  *
  * During init, gamepad 1 picks the routine ({@link Routine}), a start delay, PATHS ONLY (drives the paths and nothing
- * else; see {@link AutoBlocks#PATHS_ONLY}), SHOOTING (OFF = test mode: drives and picks up, never shoots; see
+ * else; see {@link AutoBlocks#PATHS_ONLY}) and how long it stops at the end of each path, SHOOTING (OFF = test mode: drives and picks up, never shoots; see
  * {@link AutoBlocks#SHOOTING}), whether to shoot on the move and the POLLEN camera:
  * D-pad up/down chooses a line, D-pad left/right changes it. The choice is remembered until the app restarts.
  * All paths are built in init, so nothing heavy runs when the match starts.
@@ -45,7 +45,10 @@ public abstract class BioBuzzAuto extends OpMode {
     public static Routine routine = Routine.HOG_RIDER;
     public static double startDelaySec = 0;
     public static double MAX_DELAY_SEC = 15, DELAY_STEP_SEC = 0.5;
-    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Shooting", "Shoot on the move", "POLLEN camera"};
+    /** PATHS ONLY: stop this long at the end of every path to check the robot is where the code meant it to be. */
+    public static double pauseSec = 0;
+    public static double MAX_PAUSE_SEC = 10, PAUSE_STEP_SEC = 0.5;
+    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "POLLEN camera"};
     private int menuLine = 0;
 
     private Follower follower;
@@ -86,6 +89,7 @@ public abstract class BioBuzzAuto extends OpMode {
                 routine.label,
                 String.format("%.1f s", startDelaySec),
                 AutoBlocks.PATHS_ONLY ? "ON  ** drives the paths only: no intake, dropdown, shooter, turret or camera grabs; load no POLLEN **" : "OFF",
+                AutoBlocks.PATHS_ONLY ? (pauseSec > 0 ? String.format("%.1f s at the end of every path (turn the Driver Station's 30 s timer off)", pauseSec) : "0 s (no stops)") : "(paths only)",
                 AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.SHOOTING ? "ON" : "OFF  ** TEST MODE: no flywheel, turret or feeding; load no POLLEN, stock only the first pickup **",
                 AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
                 AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.USE_POLLEN_CAMERA ? "ON (counts POLLEN in, checks the middle, goes back for left-behind POLLEN)" : "OFF"
@@ -128,12 +132,15 @@ public abstract class BioBuzzAuto extends OpMode {
                 AutoBlocks.PATHS_ONLY = !AutoBlocks.PATHS_ONLY;
                 break;
             case 3:
-                AutoBlocks.SHOOTING = !AutoBlocks.SHOOTING;
+                pauseSec = Math.max(0, Math.min(MAX_PAUSE_SEC, pauseSec + dir * PAUSE_STEP_SEC));
                 break;
             case 4:
-                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                AutoBlocks.SHOOTING = !AutoBlocks.SHOOTING;
                 break;
             case 5:
+                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                break;
+            case 6:
                 AutoBlocks.USE_POLLEN_CAMERA = !AutoBlocks.USE_POLLEN_CAMERA;
                 break;
         }
@@ -141,6 +148,7 @@ public abstract class BioBuzzAuto extends OpMode {
 
     @Override
     public void start() {
+        AutoCommands.PAUSE_AT_END_SEC = AutoBlocks.PATHS_ONLY ? pauseSec : 0; // read when the routine is built, just below
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);
         schedule(sequential(
@@ -160,6 +168,7 @@ public abstract class BioBuzzAuto extends OpMode {
         telemetry.addData("Routine", routine.label + (AutoBlocks.PATHS_ONLY ? "   [PATHS ONLY]"
                 : AutoBlocks.SHOOTING ? "" : "   [SHOOTING OFF: test mode]"));
         telemetry.addData("Step", AutoCommands.currentStep);
+        if (!AutoCommands.pauseInfo.isEmpty()) telemetry.addData("PAUSED", AutoCommands.pauseInfo);
         telemetry.addData("Time left", "%.1f s", clock.secondsLeft());
         if (blocks != null) telemetry.addData("HIVE", blocks.hive().status());
         if (blocks != null) telemetry.addData("POLLEN on board", blocks.countText());
