@@ -75,10 +75,11 @@ public final class RobotShape {
 
     /**
      * A FLOWER's footprint for keeping clear of it: this deep from its wall and this wide either side of its center.
-     * The manual gives no footprint (only its figure does): 4.5 in. is the 3.57 in. deep retrieval opening plus room
-     * for the frame above it. Measure a real FLOWER and correct these, then rerun tools/autosim/run.sh.
+     * From FIRST's field CAD (am-5855 FLOWER assembly): its rings and pipes reach 5.04 in. out from the wall face and
+     * 3.34 in. either side of its center (the pipes; the rings 2.94); only the 0.35 in. lower ring and the retrieval
+     * opening's back (1.43 in.) sit below 3.9 in. Half width keeps a little room over the CAD's 3.34.
      */
-    public static double FLOWER_DEPTH = 4.5, FLOWER_HALF_WIDTH = 3.5;
+    public static double FLOWER_DEPTH = 5.04, FLOWER_HALF_WIDTH = 3.5;
 
     /** Distance (in.) from a field point to the nearest FLOWER's footprint (0 inside it). */
     public static double flowerGap(double x, double y) {
