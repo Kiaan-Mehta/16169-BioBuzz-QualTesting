@@ -95,6 +95,17 @@ public class FastSim {
     static final List<String> stepQueue = new ArrayList<>();
     static String trim(StringBuilder b) { return b.length() == 0 ? "" : b.substring(0, b.length() - 1); }
 
+    /** Points around the robot's outline (RobotShape, robot frame: +x forward, +y left), plus the dropdown's tips. */
+    static List<double[]> footprint(double dropdownReach) {
+        List<double[]> pts = new ArrayList<>();
+        for (int i = 0; i <= 8; i++) { double fa = -RobotShape.BACK + i * (RobotShape.FRONT + RobotShape.BACK) / 8;
+            pts.add(new double[] {fa, RobotShape.LEFT}); pts.add(new double[] {fa, -RobotShape.RIGHT}); }
+        for (int i = 1; i < 6; i++) { double la = -RobotShape.RIGHT + i * (RobotShape.LEFT + RobotShape.RIGHT) / 6;
+            pts.add(new double[] {RobotShape.FRONT, la}); pts.add(new double[] {-RobotShape.BACK, la}); }
+        if (dropdownReach > RobotShape.FRONT) { pts.add(new double[] {dropdownReach, RobotShape.DROPDOWN_HALF_WIDTH}); pts.add(new double[] {dropdownReach, -RobotShape.DROPDOWN_HALF_WIDTH}); }
+        return pts;
+    }
+
     public static void main(String[] a) throws Exception {
         // -Dset.Aim.AIM_REACH_DEG=60 sets a public static in the auto package (or a full class name)
         for (String k : System.getProperties().stringPropertyNames()) if (k.startsWith("set.")) {
@@ -179,6 +190,10 @@ public class FastSim {
         org.firstinspires.ftc.teamcode.subsystems.turret.Turret.distanceIn = () -> { double[] aim = robot.tracker.aimPoint(); return Math.hypot(aim[0] - f.pose().x(), aim[1] - f.pose().y()); };
         double wallMax = 0; String wallAt = "";
         double passGap = 1e9; String passAt = "";
+        double otherSide = -1e9; String otherSideAt = ""; // G402: farthest any part of the robot gets past the middle (x 72)
+        // G409: no catching what a TIPPED HIVE drops until it hits something else: soonest the robot is under our half
+        // of the HIVE frame (HiveSide) with the intake running after a tip
+        double tipAt = -1, underAfterTip = 1e9; String underAt = ""; Object raised0 = robot.tracker.raisedCell();
         double swingGap = 1e9, flowerTurn = 0, flowerFront = 1e9, flowerDrop = 1e9; int swingNear = 0; String swingAt = "", flowerTurnAt = ""; Map<String, Double> cat = new LinkedHashMap<>();
         for (String k : new String[]{"drive", "turn", "pickup", "count", "shoot", "wait"}) cat.put(k, 0.0);
         // "shoot" (a volley's step, until the next step) split: waiting for the turret, the flywheel (or hood), anything
@@ -220,6 +235,23 @@ public class FastSim {
                                 double g = Math.hypot(gx, gy);
                                 if (g < passGap) { passGap = g; passAt = String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, p.x(), p.y(), Math.toDegrees(p.heading())); }
                             }
+                    }
+                }
+                if (robot.tracker.raisedCell() != raised0) { raised0 = robot.tracker.raisedCell(); tipAt = t; }
+                if (tipAt >= 0 && t - tipAt < underAfterTip && robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE) {
+                    double c = Math.cos(p.heading()), sn = Math.sin(p.heading());
+                    for (double[] q : footprint(SimLoc.dropdownReach)) {
+                        double x = p.x() + q[0] * c - q[1] * sn, y = p.y() + q[0] * sn + q[1] * c;
+                        if (!side.equals("RED")) { x = 144 - x; y = 144 - y; }
+                        if (x > 72 - HiveSide.FRAME_HALF_X && x < 72 && Math.abs(y - 72) < HiveSide.FRAME_HALF_Y) {
+                            underAfterTip = t - tipAt; underAt = String.format("%s (%.1f, %.1f)", AutoCommands.currentStep, p.x(), p.y()); break; }
+                    }
+                }
+                { // G402: our side is x < 72 (red; blue mirrored). Corners and the dropdown's tips.
+                    double c = Math.cos(p.heading()), sn = Math.sin(p.heading());
+                    for (double[] q : footprint(SimLoc.dropdownReach)) {
+                        double x = p.x() + q[0] * c - q[1] * sn, over = side.equals("RED") ? x - 72 : 72 - x;
+                        if (over > otherSide) { otherSide = over; otherSideAt = String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, p.x(), p.y(), Math.toDegrees(p.heading())); }
                     }
                 }
                 double[] hold = RobotShape.flowerHold(p.x(), p.y());
@@ -328,6 +360,16 @@ public class FastSim {
         System.out.printf("time: %s| wall hit %.0f in/s at %s%n", cs, SimLoc.impact, SimLoc.impactAt);
         System.out.printf("geometry: dropdown swings near a wall=%d (closest %.1f in at %s) | widest turn at a FLOWER %.0f deg (%s) | at a FLOWER: front %.1f in, dropdown %.1f in from its wall | passing a FLOWER: %.1f in (%s)%n",
             swingNear, swingGap > 1e8 ? -1 : swingGap, swingAt, flowerTurn, flowerTurnAt, flowerFront > 1e8 ? -1 : flowerFront, flowerDrop > 1e8 ? -1 : flowerDrop, passGap > 1e8 ? -1 : passGap, passAt);
+        { // PARK (10.5): any part of the robot in our LOADING ZONE; how deep its deepest point is (negative: outside)
+            double c = Math.cos(end.heading()), sn = Math.sin(end.heading()), deepest = -1e9;
+            for (double[] q : footprint(SimLoc.dropdownReach)) {
+                double x = end.x() + q[0] * c - q[1] * sn, y = end.y() + q[0] * sn + q[1] * c;
+                if (!side.equals("RED")) { x = 144 - x; y = 144 - y; }
+                deepest = Math.max(deepest, Math.min(FieldPoses.LOADING_ZONE_DEPTH - x, Math.min(y - FieldPoses.LOADING_ZONE_Y0, FieldPoses.LOADING_ZONE_Y1 - y)));
+            }
+            System.out.printf("rules: past the middle %.1f in (%s) | in the LOADING ZONE at the end %.1f in | under the HIVE, intake on, %s%n",
+                otherSide, otherSideAt, deepest, underAfterTip > 1e8 ? "never after a tip" : String.format("%.1f s after a tip (%s)", underAfterTip, underAt));
+        }
         if (a.length > 4 && a[4].equals("x")) tl.forEach(System.out::println);
         if (System.getProperty("record") != null) {
             recEv.insert(0, INIT_BALLS);

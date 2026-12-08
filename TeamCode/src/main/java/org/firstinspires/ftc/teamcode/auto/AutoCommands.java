@@ -54,6 +54,7 @@ public final class AutoCommands {
                     s.stalled = false;
                     s.endedNanos = 0;
                     if (s.path == null) return;
+                    Heading.legStartHeading = follower.pose().heading();
                     follower.follow(s.path);
                     s.lastPose = follower.pose();
                     s.lastMoveNanos = System.nanoTime();
@@ -102,6 +103,7 @@ public final class AutoCommands {
                     s.stalled = false;
                     replans[0] = 0;
                     if (s.path == null) return;
+                    Heading.legStartHeading = follower.pose().heading();
                     follower.follow(s.path);
                     s.lastPose = follower.pose();
                     s.lastMoveNanos = System.nanoTime();

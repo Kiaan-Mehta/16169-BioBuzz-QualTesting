@@ -549,11 +549,18 @@ public class AutoBlocks {
     private Command turnInPlace(String label, java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
         return step(label, Commands.lazy(() -> {
             Pose p = at.get();
-            double h = fieldHeading.getAsDouble();
-            follower.hold(new Pose(p.x(), p.y(), h));
+            // G402: near the middle, no part of the robot swings over it (Heading.fitMiddle / middleTurnVia)
+            double h = Heading.fitMiddle(p.x(), fieldHeading.getAsDouble(), Heading.MIDDLE_TURN_MARGIN_IN);
+            double via = Heading.middleTurnVia(p.x(), follower.pose().heading(), h);
             turnGoal = h; // for the turret's pre-aim
-            return sequential(race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), h)) < Math.toRadians(ALIGN_DEG)),
-                    Commands.waitMs(TURN_TIMEOUT_MS)), Commands.instant(() -> turnGoal = Double.NaN));
+            Command first = Double.isNaN(via) ? Commands.instant(() -> {}) : sequential(
+                    Commands.instant(() -> follower.hold(new Pose(p.x(), p.y(), via))),
+                    race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), via)) < Math.toRadians(30)),
+                            Commands.waitMs(TURN_TIMEOUT_MS)));
+            if (Double.isNaN(via)) follower.hold(new Pose(p.x(), p.y(), h));
+            return sequential(first, Commands.instant(() -> follower.hold(new Pose(p.x(), p.y(), h))),
+                    race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), h)) < Math.toRadians(ALIGN_DEG)),
+                            Commands.waitMs(TURN_TIMEOUT_MS)), Commands.instant(() -> turnGoal = Double.NaN));
         }));
     }
 

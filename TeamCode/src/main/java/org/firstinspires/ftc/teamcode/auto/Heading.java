@@ -147,9 +147,73 @@ public final class Heading {
      * there would hit the FLOWER. Out of a FLOWER the robot backs straight away and only then turns to {@code h}.
      */
     static double flowerSafe(Vector2D at, double h) {
+        h = middleSafe(at, h);
         double[] hold = RobotShape.flowerHold(at.x(), at.y());
         if (hold == null) return Angle.normalize(h);
         return Angle.normalize(h + Angle.normalizeSigned(hold[1] - h) * hold[0]);
+    }
+
+    /** The middle of the field (x 72 in.): our side is the half the robot is on. */
+    public static final double MIDDLE_X = 72;
+    /** Room (in.) kept between the robot and the middle, for the robot running wide of its path. */
+    public static double MIDDLE_MARGIN_IN = 5;
+    /** The same for a robot turning where it stands (it may still be rolling, and a turn shifts it a little). */
+    public static double MIDDLE_TURN_MARGIN_IN = 3;
+
+    /**
+     * G402: in AUTO the other side belongs to the other alliance (contact with their robot or POLLEN there is a MAJOR
+     * FOUL). Near the middle, turn {@code h} as little as needed for no part of the robot (RobotShape) to come within
+     * MIDDLE_MARGIN_IN of it.
+     */
+    static double middleSafe(Vector2D at, double h) {
+        double toward = at.x() < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - at.x()) - MIDDLE_MARGIN_IN;
+        if (room >= RobotShape.CORNER_RADIUS) return h;
+        if (!Double.isNaN(legStartHeading)) { // a big turn: the way round that keeps the front off the middle
+            double d = Angle.normalizeSigned(h - legStartHeading);
+            if (Math.abs(d) > Math.PI / 2) {
+                double longWay = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+                if (routeReach(legStartHeading, longWay, toward) < routeReach(legStartHeading, d, toward))
+                    h = legStartHeading + Math.signum(longWay) * Math.PI / 2; // first a quarter turn that way
+            }
+        }
+        return fitMiddle(at.x(), h, MIDDLE_MARGIN_IN);
+    }
+
+    /** {@code h} turned as little as needed for no part of a robot at {@code x} to come within {@code margin} of the middle. */
+    public static double fitMiddle(double x, double h, double margin) {
+        double toward = x < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - x) - margin;
+        if (room >= RobotShape.CORNER_RADIUS || RobotShape.reachAlongX(h, toward) <= room) return h;
+        double best = h, bestReach = Double.POSITIVE_INFINITY;
+        for (int d = 1; d <= 180; d++)
+            for (int sign = -1; sign <= 1; sign += 2) {
+                double a = h + sign * Math.toRadians(d), r = RobotShape.reachAlongX(a, toward);
+                if (r <= room) return Angle.normalize(a);
+                if (r < bestReach) { bestReach = r; best = a; }
+            }
+        return Angle.normalize(best);
+    }
+
+    /**
+     * Turning in place at {@code x} from {@code from} to {@code to}: a heading to turn to first, so the turn goes the
+     * long way round when the short way would swing the robot over the middle; NaN if the short way is fine.
+     */
+    public static double middleTurnVia(double x, double from, double to) {
+        double toward = x < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - x) - MIDDLE_TURN_MARGIN_IN;
+        if (room >= RobotShape.CORNER_RADIUS) return Double.NaN;
+        double d = Angle.normalizeSigned(to - from), longWay = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+        double shortReach = routeReach(from, d, toward);
+        if (shortReach <= room || routeReach(from, longWay, toward) >= shortReach) return Double.NaN;
+        return Angle.normalize(from + longWay / 2);
+    }
+
+    /** The robot's heading when its current leg started (AutoCommands sets it): which way a big turn goes round. */
+    public static double legStartHeading = Double.NaN;
+
+    /** The most the robot reaches along x ({@code toward}) turning from {@code from} by {@code turn} (rad). */
+    private static double routeReach(double from, double turn, double toward) {
+        double most = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i <= 12; i++) most = Math.max(most, RobotShape.reachAlongX(from + turn * i / 12, toward));
+        return most;
     }
 
     /** Half the side of a square with the robot's corner reach (RobotShape.CORNER_RADIUS), for {@link #wallSafe}. */

@@ -53,9 +53,14 @@ of its swing) are what touch the walls. Each run prints a `geometry:` line:
 - `passing a FLOWER`: how close the footprint came to a FLOWER it wasn't taking. The FLOWER's size is assumed
   (`RobotShape.FLOWER_DEPTH` / `HALF_WIDTH`): measure one and correct it.
 
+And a `rules:` line for the game rules (auto/README, "The game rules the autos follow"): how far any part of the
+robot got past the middle (G402, negative: it stayed that far short), how far into the LOADING ZONE it ends (PARK),
+and how soon after a HIVE TIP it was under the HIVE with the intake on (G409).
+
 `check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, ends holding a
-load, miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, or comes within
-0.5 in. of a FLOWER it is passing.
+load, miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
+0.5 in. of a FLOWER it is passing, crosses the middle, ends less than 1 in. into the LOADING ZONE, or is under the
+HIVE with the intake on less than 1 s after a TIP.
 
 `-Dshooter=real`: the turret swings at `TurretConstants.SERVO_MAX_DEG_PER_SEC` within its limits and is on target
 inside `ON_TARGET_TOLERANCE_DEG`; the flywheel runs the real control law against a motor with a 0.6 s time constant
