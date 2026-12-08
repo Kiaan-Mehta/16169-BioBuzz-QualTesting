@@ -17,7 +17,8 @@ import java.util.function.Function;
  * Sorted by HIVE TIPs. Each one is a single line: the pickups in order, built by {@link AutoBlocks#plan}.
  *
  * Shots: near = the CELL on our starting side (up at the start), far = the other one. The preload always tips the
- * HIVE (3 NECTAR + 4), so the next load goes into the far CELL. The tip counts assume HiveSide.TIP_AT = 7.
+ * HIVE (3 NECTAR + 4), so the next load goes into the far CELL. The tip counts use HiveSide.TIP_AT (8 POLLEN; the
+ * staged 3 NECTAR count as 4), as measured on the team's HIVE.
  *
  * rest(moving(...), stopped(...)) = seconds the plan still needs after each pickup: camera grabs and retries only
  * use AUTO time beyond that (checked against the match clock, so a start delay leaves less for them).
