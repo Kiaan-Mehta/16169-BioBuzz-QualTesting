@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIOBUZZ Auto Menu</title>
+<meta name="claude:search" content="An auto menu for an FTC robot in the BIOBUZZ season: every autonomous routine as a card with its time, HIVE tips and shot order, and a field map that replays the robot driving it from a simulator recording. Toggles switch alliance, shooting on the move, the POLLEN camera and a bump test; a table lists every pickup order tried. Like a playbook or a race-strategy sheet for a robotics drive team.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for a robotics drive team: precise, dense, practical
+   IDEA the FTC field mat seen from the drive-team box, with the robot replaying each auto exactly as the code drives it
+   PICTURE the 12 x 12 ft BIOBUZZ field: legs, the robot, its shots and tips, scrubbed along a 30 s run sheet
+   COLOUR white / graphite ground, field-tile grey, alliance red or blue as the accent (switches with alliance), pollen yellow only for pollen
+   TYPE Barlow Condensed (field-signage lettering) + Inter; layout: field left (sticky), routine right; menu, run sheet, every order below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16181c);--ink:light-dark(#15181d,#e9ecf1);--mut:light-dark(#5d6573,#9aa3b2);--line:light-dark(#d9dde4,#2d323b);--panel:light-dark(#f4f6f9,#1e2127);--tile:light-dark(#c9cdd3,#3a3f47);--tile2:light-dark(#c2c6cd,#353a42);--red:#d7263d;--blue:#1f63d8;--acc:var(--red);--pollen:#f2c200;--warn:light-dark(#b45309,#f59e0b);--ok:light-dark(#15803d,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.blue{--acc:var(--blue)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(16px,2.6vw,32px) max(3vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;color:var(--ink)}button{cursor:pointer}
+.scroll{overflow-x:auto;max-width:100%}.hint{font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;border-bottom:4px solid var(--acc)}
+.top h1{font-size:clamp(32px,4.4vw,46px)}.top p{margin:4px 0 0;color:var(--mut);max-width:64ch}
+.ctl{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:0 16px;min-height:44px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}.tog input{width:22px;height:22px;accent-color:var(--acc)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:2px}
+</style>
+<header class="band top"><div class="wrap" style="display:contents">
+  <div>
+    <h1>BIOBUZZ auto menu</h1>
+    <p>Every auto, replayed from the robot's own code running in a simulator. HogRider is our drawn order; the rest are the fastest order for each set of pickups. Times are simulator times: time the real robot before trusting the start delays.</p>
+  </div>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="Alliance"><button id="aRed" aria-pressed="true">Red</button><button id="aBlue" aria-pressed="false">Blue</button></div>
+    <label class="tog"><input type="checkbox" id="tMove" checked> Shoot on the move</label>
+    <label class="tog"><input type="checkbox" id="tCam"> POLLEN camera</label>
+    <label class="tog"><input type="checkbox" id="tBump"> Bump test</label>
+  </div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(16px,2.4vw,32px);align-items:start;max-width:1240px;margin:0 auto}
+.fieldcol{position:sticky;top:12px}
+.fig{position:relative;aspect-ratio:162/163;width:100%;max-height:78vh;margin:0 auto}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.play{display:flex;gap:10px;align-items:center;margin-top:8px}
+.play button{min-width:88px;min-height:44px;border-radius:10px;border:0;background:var(--acc);color:#fff;font-weight:600}
+.play input{flex:1;accent-color:var(--acc);min-height:44px}.play b{font:600 22px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;width:4.2ch;text-align:right}
+.play select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 6px}
+.now{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pill{font-size:13px;border-radius:999px;padding:3px 10px;background:var(--panel);border:1px solid var(--line);white-space:nowrap}
+.pill.on{border-color:var(--acc)}.pill.pol{border-color:var(--pollen);background:color-mix(in srgb,var(--pollen) 22%,transparent)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.fieldcol{position:static}}
+.side h2{font-size:clamp(28px,3.4vw,38px)}.side>p{margin:6px 0 12px;color:var(--mut)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:12px 0}
+.fig2{background:var(--panel);border-radius:12px;padding:10px 12px}.fig2 b{display:block;font:600 clamp(26px,3vw,34px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.fig2 span{font-size:13px;color:var(--mut)}.fig2.bad b{color:var(--red)}
+.shots{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0;font-size:12px;color:var(--mut)}
+.shots i{font-style:normal;font-weight:600;font-size:12px;line-height:18px;padding:0 7px;border-radius:999px;border:1.5px solid var(--acc);color:var(--ink)}
+.shots i.far{border-style:dashed}.shots i.tip{background:var(--acc);color:#fff}
+.steps{list-style:none;padding:0;margin:8px 0;display:grid;gap:2px;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.steps li{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:8px;padding:5px 10px;font-size:14px;cursor:pointer}
+.steps li b{font-variant-numeric:tabular-nums;color:var(--mut);font-weight:500;text-align:right}.steps li.cur{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.steps li.warn{color:var(--warn)}
+.place{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;background:var(--panel);border-radius:14px;padding:12px;margin-top:12px}
+.place svg{width:110px;height:110px}.place ol{margin:4px 0 0;padding-left:20px;font-size:14px}
+.place h3{font-size:20px}
+</style>
+<section class="band"><div class="main">
+  <div class="fieldcol">
+    <div class="fig"><svg id="field" viewBox="-9 -5 162 163" role="img" aria-label="Field map replaying the chosen auto"></svg></div>
+    <div class="play"><button id="playBtn">Play</button><input type="range" id="scrub" min="0" max="30" step="0.05" value="0" aria-label="Time"><b id="clock">0.0</b>
+      <select id="rate" aria-label="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+    <div class="now" id="now"></div>
+  </div>
+  <div class="side">
+    <h2 id="rtitle">Routine</h2><p id="rwhere"></p>
+    <div class="shots" id="shots"></div>
+    <div class="figs" id="figs"></div>
+    <p class="hint" id="note"></p>
+    <ol class="steps" id="steps" aria-label="What the robot does, step by step"></ol>
+    <div class="place" id="place"></div>
+  </div>
+</div></section>
+
+<style>
+.tl{position:relative;padding-left:92px}.lane{position:relative;height:30px;margin:4px 0;background:var(--panel);border-radius:6px}
+.lane i{position:absolute;left:-92px;top:5px;font-style:normal;font-size:13px;color:var(--mut);width:86px}
+.s2{position:absolute;top:3px;bottom:3px;border-radius:5px;background:var(--acc);color:#fff;font-size:11px;overflow:hidden;white-space:nowrap;padding:3px 5px;line-height:18px}
+.s2.y{background:var(--pollen);color:#1a1400}.s2.g{background:var(--mut)}.s2.alt{opacity:.75}
+.endl{position:absolute;top:0;bottom:16px;width:2px;background:var(--red)}.cursor{position:absolute;top:0;bottom:16px;width:2px;background:var(--ink)}
+.ticks{position:relative;height:16px}.ticks span{position:absolute;font-size:11px;color:var(--mut);transform:translateX(-50%)}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 style="font-size:28px">Run sheet, 0 to 30 s</h2><p class="hint">Click to jump. The red line is the end of AUTO.</p>
+  <div class="scroll"><div class="tl" id="tl" style="min-width:560px"></div></div>
+</div></section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left;display:grid;gap:4px;min-height:44px}
+.card[aria-pressed=true]{border:2px solid var(--acc)}.card h3{font-size:22px}.card .nums{font-size:14px;color:var(--mut)}
+.card.clash{opacity:.5}.card .tag{justify-self:start;font-size:12px;font-weight:600;color:#fff;background:var(--acc);border-radius:6px;padding:1px 7px}
+.group{grid-column:1/-1;margin:14px 0 0;font:600 20px "Barlow Condensed",sans-serif;border-bottom:1px solid var(--line);padding-bottom:4px}
+.pf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 14px}.pf button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 14px}
+.pf button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<section class="band"><div class="wrap">
+  <h2 style="font-size:32px">The menu</h2>
+  <div class="pf" id="pf"><span class="hint">Our partner takes:</span></div>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<style>
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}th{font-weight:600;color:var(--mut)}tr.menu td:first-child{font-weight:600}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.why li{margin:6px 0}pre{background:var(--panel);border-radius:12px;padding:12px;font:13px/1.5 "JetBrains Mono",monospace;white-space:pre-wrap;max-height:360px;overflow:auto}
+.copy{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-weight:600}
+</style>
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2 style="font-size:28px">Every order tried</h2>
+    <p class="hint">Every order of the four pickups (plus a second middle sweep at the end) ran in the simulator with the real auto code. These are the fastest good order for each set.</p>
+    <div class="scroll"><table class="stack" id="orders"><thead><tr><th>Order</th><th>On the move</th><th>Stop to shoot</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+    <details style="margin-top:10px"><summary id="restSum" style="min-height:44px;cursor:pointer;font-weight:600"></summary>
+    <div class="scroll"><table class="stack" id="rest"><thead><tr><th>Order</th><th>On the move</th><th>Stop to shoot</th><th>Why it's out</th></tr></thead><tbody></tbody></table></div></details>
+  </div>
+  <div>
+    <h2 style="font-size:28px">Why they're fast</h2>
+    <ul class="why">
+      <li><b>Flywheel never stops.</b> It holds the speed for the up CELL all auto, so a volley only waits for aim and a 0.3 s feed (all 4 POLLEN leave in about 0.2 s).</li>
+      <li><b>No wasted loops.</b> Each step starts in the same loop the last one ended, instead of a loop later. That alone takes about 2.5 s off HogRider.</li>
+      <li><b>Knows what it holds.</b> The intake motor's current counts the POLLEN on board, with the camera as a check. It re-zeros after every volley and measures one ball's step from the preload at the start, so a rough calibration still counts right. A pickup that came up short is taken again if there's time, and an empty one skips its volley.</li>
+      <li><b>Extras only use spare time.</b> Retries and camera grabs check the match clock against what the rest of the auto still needs, so a start delay never costs the park.</li>
+      <li><b>Turret turns ahead.</b> During a big turn the turret goes to where the up CELL will be when the turn ends, so the volley doesn't wait for it.</li>
+      <li><b>Aim, then line up, while driving.</b> The robot keeps the up CELL inside turret reach until the volley is out, then turns to the next pickup's heading on the way, so it rarely stops to turn.</li>
+      <li><b>No standing shots near the middle.</b> If the robot would cross to the other half mid-volley, it slows just enough to finish first.</li>
+      <li><b>Paths made for the pickups.</b> Each leg backs straight out of the last pickup and arrives driving the way the next one goes, clear of the walls and the HIVE frame.</li>
+      <li><b>Works from anywhere.</b> Pushed, or a camera grab went long: the next leg is planned from where the robot really is.</li>
+    </ul>
+    <h2 style="font-size:28px;margin-top:18px">Alliance sheet</h2>
+    <p class="hint">To send to the partner team.</p>
+    <button class="copy" id="copy">Copy as text</button> <span class="hint" id="copied" aria-live="polite"></span>
+    <pre id="sheet"></pre>
+  </div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LBL={AF:'alliance FLOWER',SF:'far FLOWER',MID:'middle',GDN:'GARDEN'},NAME={START:'start',ALLIANCE_FLOWER:'alliance FLOWER',SCORING_FLOWER:'far FLOWER',MIDDLE:'middle',GARDEN:'GARDEN',PARK:'PARK'};
+const KEY={START:'START',AF:'ALLIANCE_FLOWER',SF:'SCORING_FLOWER',MID:'MIDDLE',GDN:'GARDEN'};
+const SH={hives:[[[46,50],[48.6,50],[48.6,91.4],[46,91.4]],[[96.5,91.4],[93.9,91.4],[93.9,50],[96.5,50]]],flowers:[[[43.4,141.5],[50.1,141.5],[50.1,139.4],[46.75,137.7],[43.4,139.4],'r'],[[141.5,98.1],[139.4,98.1],[137.7,94.75],[139.4,91.4],[141.5,91.4],'b'],[[91.15,0],[97.8,0],[97.8,2.1],[94.5,3.8],[91.15,2.1],'b'],[[0,50.35],[2.1,50.35],[3.8,47],[2.1,43.65],[0,43.65],'r']]};
+const ZONE={x0:0,x1:11,y0:96,y1:120};
+const PLACE={RED:{tile:'column B, on the audience wall',steps:['Back bumper against the audience wall','Left side on the seam between TILE columns A and B (24 in. from the red wall)','Facing the far wall, 4 POLLEN preloaded']},
+  BLUE:{tile:'column E, on the far wall',steps:['Back bumper against the far wall (opposite the audience)','Left side on the seam between TILE columns E and F (24 in. from the blue wall)','Facing the audience, 4 POLLEN preloaded']}};
+let D=null,st={al:'RED',move:true,cam:false,bump:false,id:'HOG_RIDER',partner:[]},T=0,playing=false,last=0;
+try{Object.assign(st,JSON.parse(localStorage.getItem('biobuzz-menu')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('biobuzz-menu',JSON.stringify(st))}catch(e){}};
+const flip=(x,y)=>st.al==='BLUE'?[144-x,144-y]:[x,y], Y=y=>144-y, P=([x,y])=>{const q=flip(x,y);return `${q[0].toFixed(2)},${Y(q[1]).toFixed(2)}`};
+const bez=(pts,t)=>{let q=pts.map(p=>p.slice());for(let k=q.length-1;k>0;k--)for(let i=0;i<k;i++)q[i]=[q[i][0]*(1-t)+q[i+1][0]*t,q[i][1]*(1-t)+q[i+1][1]*t];return q[0]};
+const legD=pts=>{let d='';for(let i=0;i<=30;i++)d+=(i?'L':'M')+P(bez(pts,i/30));return d};
+const run=()=>{const k=`${st.id}|${st.bump||st.move?'m':'s'}|${st.cam&&!st.bump?'c':'n'}|${st.bump?'b':'-'}`;return D.runs[k]};
+const cat=()=>D.catalog.find(c=>c.id===st.id)||D.catalog[0];
+const legsOf=c=>{const o=['START',...c.order,'PARK'],out=[];for(let i=0;i+1<o.length;i++){const a=KEY[o[i]]||o[i],b=o[i+1]==='PARK'?'PARK':KEY[o[i+1]];out.push(a+'_TO_'+b);if(o[i+1]!=='PARK')out.push({AF:'ALLIANCE_FLOWER_INTAKE',SF:'SCORING_FLOWER_INTAKE',MID:'MIDDLE_DOWN',GDN:'GARDEN_INTAKE'}[o[i+1]])}return out};
+const pretty=l=>{let s=l.replace(/ \((re-planned|STALLED)\)/g,'').trim(),x='';if(/re-planned/.test(l))x=' (re-planned from here)';if(/STALLED/.test(l))x=' (pinned, gave up on the leg)';
+  const m=s.match(/^([A-Z_]+)_TO_([A-Z_]+)$/);if(m)return `drive: ${NAME[m[1]]} → ${NAME[m[2]]}${x}`;
+  return({ALLIANCE_FLOWER_INTAKE:'pick up: alliance FLOWER',SCORING_FLOWER_INTAKE:'pick up: far FLOWER',MIDDLE_DOWN:'sweep the middle, intake on',GARDEN_INTAKE:'pick up: GARDEN','start delay':'start','done':'done: intake, dropdown and flywheel off','line up':'line up with the pickup','count check':'count check (intake current)','brake':'brake before the wall','pushed: back on the line':'pushed off the line: line up again','no volley from here: park anyway':'no volley from here: park anyway','empty: no volley':'nothing on board (intake current): no volley, drive on','short: take it again':'came up short (intake current): take it again','skip volley: intake current says empty':'nothing on board (intake current): no volley'}[s]||s)+x};
+const frameAt=t=>{const F=run().frames;let lo=0,hi=F.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(F[m][0]<=t)lo=m;else hi=m-1}const a=F[lo],b=F[Math.min(lo+1,F.length-1)],k=b[0]>a[0]?Math.min(1,(t-a[0])/(b[0]-a[0])):0;
+  let dh=((b[3]-a[3]+540)%360)-180;return[a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k,a[3]+dh*k,a[4]]};
+const stepAt=t=>{const S=run().steps;let s=S[0];for(const x of S)if(x[0]<=t)s=x;return s};
+const shotsOf=r=>{const S=r.steps,out=[];S.forEach((s,i)=>{const m=s[1].match(/^shoot (\d+) into the (near|far) CELL/);if(!m)return;
+  const after=S.slice(i+1).find(x=>!/^shoot/.test(x[1]));out.push({t:s[0],n:+m[1],cell:m[2],tip:!!after&&after[2]!==s[2]})});return out};
+
+function draw(){const r=run(),c=cat(),acc=st.al==='RED'?'var(--red)':'var(--blue)',used=new Set(legsOf(c));let g='';
+  g+=`<rect x="-3" y="-3" width="150" height="150" rx="3" fill="var(--ink)" opacity=".85"/>`;
+  for(let i=0;i<6;i++)for(let j=0;j<6;j++)g+=`<rect x="${i*24}" y="${j*24}" width="24" height="24" fill="${(i+j)%2?'var(--tile)':'var(--tile2)'}" stroke="rgba(0,0,0,.18)" stroke-width=".3"/>`;
+  'ABCDEF'.split('').forEach((L,i)=>g+=`<text x="${i*24+12}" y="149" text-anchor="middle" font-size="4" font-weight="700" fill="var(--mut)" font-family="Inter">${L}</text>`);
+  [['RED',ZONE],['BLUE',{x0:133,x1:144,y0:24,y1:48}]].forEach(([a,z])=>g+=`<rect x="${z.x0}" y="${Y(z.y1)}" width="${z.x1-z.x0}" height="${z.y1-z.y0}" fill="${a==='RED'?'var(--red)':'var(--blue)'}" fill-opacity=".14" stroke="${a==='RED'?'var(--red)':'var(--blue)'}" stroke-width=".6" stroke-dasharray="2 1.2"><title>${a.toLowerCase()} LOADING ZONE</title></rect>`);
+  const raw=(x,y)=>`${x},${Y(y)}`;
+  SH.hives.forEach((h,i)=>g+=`<polygon points="${h.map(([x,y])=>raw(x,y)).join(' ')}" fill="${i?'var(--blue)':'var(--red)'}"/>`);
+  SH.flowers.forEach(f=>g+=`<polygon points="${f.slice(0,5).map(([x,y])=>raw(x,y)).join(' ')}" fill="${f[5]==='r'?'var(--red)':'var(--blue)'}" stroke="var(--pollen)" stroke-width=".6"/>`);
+  g+=`<path d="M${P([0,72])}L${P([144,72])}" stroke="var(--ink)" stroke-width=".5" stroke-dasharray="2.5 1.5" opacity=".5"/>`;
+  D.legs.forEach(l=>{if(!used.has(l.name))return;g+=`<path d="${legD(l.pts)}" fill="none" stroke="${acc}" stroke-width="1.1" opacity=".85"><title>${l.name}</title></path>`});
+  const up=stepAt(T)[2],near='AUDIENCE'; // recordings are red-side: the near CELL is AUDIENCE there
+  [[63.2,near],[80.8,near==='AUDIENCE'?'SCORING':'AUDIENCE']].forEach(([y,cell])=>{const q=flip(59.25,y),isUp=cell===up;g+=`<circle cx="${q[0]}" cy="${Y(q[1])}" r="${isUp?3.4:2.4}" fill="${isUp?acc:'none'}" stroke="${acc}" stroke-width=".8"><title>${cell} CELL: ${isUp?'up':'down'}</title></circle>`});
+  const F=r.frames;let tr='';for(let i=0;i<F.length&&F[i][0]<=T;i+=2)tr+=(tr?'L':'M')+P([F[i][1],F[i][2]]);if(tr)g+=`<path d="${tr}" fill="none" stroke="var(--ink)" stroke-width=".7" opacity=".75"/>`;
+  shotsOf(r).filter(s=>s.t<=T).forEach(s=>{const f=frameAt(s.t+.6);g+=`<g><circle cx="${P([f[0],f[1]]).split(',')[0]}" cy="${P([f[0],f[1]]).split(',')[1]}" r="2.6" fill="var(--pollen)" stroke="var(--ink)" stroke-width=".5" ${s.cell==='far'?'stroke-dasharray="1 .6"':''}><title>volley of ${s.n} into the ${s.cell} CELL${s.tip?': tips the HIVE':''}</title></circle></g>`});
+  const live=new Map();r.events.forEach(e=>{const k=e[2]+','+e[3];if(e[1]==='ball'||(e[1]==='knock'&&e[0]<=T))live.set(k,1);if(e[1]==='pick'&&e[0]<=T)live.delete(k)});
+  live.forEach((_,k)=>{const q=flip(...k.split(',').map(Number));g+=`<circle cx="${q[0]}" cy="${Y(q[1])}" r="2.4" fill="var(--pollen)" stroke="#000" stroke-width=".3"><title>loose POLLEN</title></circle>`});
+  r.events.filter(e=>e[1]==='bump'&&e[0]<=T).forEach(e=>{const q=flip(e[2],e[3]);g+=`<g stroke="var(--warn)" stroke-width="1.2" fill="none"><circle cx="${q[0]}" cy="${Y(q[1])}" r="5"/><path d="M${q[0]-3} ${Y(q[1])}h6M${q[0]} ${Y(q[1])-3}v6"/><title>shoved here</title></g>`});
+  const f=frameAt(T),q=flip(f[0],f[1]),h=st.al==='BLUE'?f[2]+180:f[2],cell=flip(59.25,up===near?63.2:80.8),ta=Math.atan2(cell[1]-q[1],cell[0]-q[0])*180/Math.PI;
+  g+=`<g transform="translate(${q[0]} ${Y(q[1])}) rotate(${-h})"><rect x="-8" y="-8" width="16" height="16" rx="1.6" fill="${acc}" stroke="var(--ink)" stroke-width=".6"/><rect x="6" y="-7" width="2.4" height="14" rx=".6" fill="${f[3]===1?'var(--pollen)':'var(--ink)'}"/></g>`;
+  g+=`<g transform="translate(${q[0]} ${Y(q[1])}) rotate(${-ta})"><circle r="3.4" fill="var(--ink)"/><rect x="0" y="-1" width="7" height="2" rx=".6" fill="${f[3]===2?'var(--pollen)':'var(--ink)'}"/></g>`;
+  g+=`<text x="72" y="154" text-anchor="middle" font-size="4.4" fill="var(--mut)" font-family="Inter">audience</text><text x="-4.2" y="72" font-size="4.4" fill="var(--red)" font-family="Inter" transform="rotate(-90 -4.2 72)" text-anchor="middle">red wall</text><text x="148.3" y="72" font-size="4.4" fill="var(--blue)" font-family="Inter" transform="rotate(90 148.3 72)" text-anchor="middle">blue wall</text>`;
+  $('field').innerHTML=g;
+  const s=stepAt(T);$('now').innerHTML=[['Step',pretty(s[1])],['Intake',['off','intake','feeding the shooter','eject'][f[3]]],['Up CELL',s[2]===near?'near':'far']].map(([a,b],i)=>`<span class="pill${i===0||(a==='Intake'&&f[3])?' on':''}${f[3]===2&&a==='Intake'?' pol':''}">${a}: ${esc(b)}</span>`).join('');
+  $('clock').textContent=T.toFixed(1);$('scrub').value=T;
+  document.querySelectorAll('#steps li').forEach(li=>li.classList.toggle('cur',+li.dataset.t<=T&&T<+li.dataset.n));
+  const cur=$('cur');if(cur)cur.style.left=`calc(${Math.min(T,32)/32*100}%)`}
+
+function side(){const c=cat(),r=run(),moving=st.bump||st.move,shots=shotsOf(r),hv=r.hive.match(/(\d+) in it, (\d+) tip/);
+  $('rtitle').textContent=c.label;$('rwhere').textContent=`${c.where[0].toUpperCase()+c.where.slice(1)}, then PARK.`;
+  $('shots').innerHTML=shots.map((s,i)=>`${i?'→':''}<i class="${s.cell}${s.tip?' tip':''}" title="${i?'load '+i:'preload'}: ${s.n} into the ${s.cell} CELL">${s.cell}${s.tip?' · tip':''}</i>`).join('');
+  const done=r.done>0?r.done:null,spare=done?Math.max(0,Math.floor((30-done-1)*2)/2):0;
+  $('figs').innerHTML=[[done?done.toFixed(1)+' s':'over','done (sim)',!done||done>30],[spare+' s','start delay that still fits'],[hv?(+hv[2]+(Math.floor(+hv[1]/7*2)/2)):'?','HIVE tips (7 per tip)'],[r.volleys,'volleys'],[r.parked?'yes':'no','parked',!r.parked]].map(([a,b,bad])=>`<div class="fig2${bad?' bad':''}"><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+  const notes=[];if(!moving)notes.push('Stop to shoot: the time checks skip the last pickup if the clock runs short.');
+  if(st.cam&&!st.bump)notes.push('Camera test: one POLLEN knocked off the alliance FLOWER and one loose in the middle. With spare time the robot backs off, looks, and goes back for it.');
+  if(st.bump)notes.push(`Bump test: shoved 17 in. and turned 35° at ${r.events.find(e=>e[1]==='bump')?.[0]} s (shooting on the move). It re-plans from where it lands.`);
+  if(c.last[0]!=null)notes.push(`Time check: the last pickup runs only with ${moving?c.last[0]:c.last[1]} s left${!moving&&c.last[2]!=null?` (${c.last[2]} s if the robot is empty there)`:''}; parking needs ${moving?c.park[0]:c.park[1]} s.`);
+  $('note').textContent=notes.join(' ');
+  const S=r.steps.filter(s=>!/^start delay/.test(s[1])||s[0]>0.05);
+  $('steps').innerHTML=S.map((s,i)=>`<li data-t="${s[0]}" data-n="${(S[i+1]||[99])[0]}" class="${/STALLED|hold/.test(s[1])?'warn':''}"><b>${s[0].toFixed(1)}</b><span>${esc(pretty(s[1]))}</span></li>`).join('');
+  const P0=PLACE[st.al];$('place').innerHTML=`${placeSvg()}<div><h3>Where to put the robot: ${P0.tile}</h3><ol>${P0.steps.map(x=>`<li>${x}</li>`).join('')}</ol><p class="hint" style="margin:4px 0 0">Same start for every auto.</p></div>`;
+  timeline();draw()}
+
+function placeSvg(){const acc=st.al==='RED'?'var(--red)':'var(--blue)';let g='';
+  for(let i=0;i<6;i++)for(let j=0;j<6;j++)g+=`<rect x="${i*24}" y="${j*24}" width="24" height="24" fill="${(i+j)%2?'var(--tile)':'var(--tile2)'}" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`;
+  'ABCDEF'.split('').forEach((L,i)=>g+=`<text x="${i*24+12}" y="${st.al==='RED'?139:11}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--ink)" font-family="Inter">${L}</text>`);
+  const q=flip(32,8);g+=`<rect x="${q[0]-8}" y="${Y(q[1])-8}" width="16" height="16" fill="${acc}" stroke="var(--ink)"/><path d="M${q[0]} ${Y(q[1])}l0 ${st.al==='RED'?-14:14}" stroke="var(--ink)" stroke-width="2"/>`;
+  return `<svg viewBox="0 0 144 144" role="img" aria-label="Start tile">${g}</svg>`}
+
+function timeline(){const r=run(),span=32,X=t=>(Math.min(t,span)/span*100).toFixed(3)+'%',W=(a,b)=>(Math.max(.2,b-a)/span*100).toFixed(3)+'%',F=r.frames;
+  const runs=(test)=>{const out=[];let s=null;F.forEach((f,i)=>{const on=test(f,i);if(on&&!s)s=[f[0],on];else if(s&&(!on||on!==s[1])){out.push([s[0],f[0],s[1]]);s=on?[f[0],on]:null}});if(s)out.push([s[0],F[F.length-1][0],s[1]]);return out};
+  const sp=(i)=>{const a=F[Math.max(0,i-1)],b=F[Math.min(F.length-1,i+1)];return Math.hypot(b[1]-a[1],b[2]-a[2])/Math.max(.05,b[0]-a[0])};
+  const lane=(n,h)=>`<div class="lane"><i>${n}</i>${h}</div>`;
+  let h=lane('Driving',runs((f,i)=>sp(i)>4?'d':0).map(([a,b])=>`<div class="s2 g" style="left:${X(a)};width:${W(a,b)}"></div>`).join(''));
+  h+=lane('Intake',runs(f=>f[4]===1?'i':f[4]===2?'f':0).map(([a,b,k])=>`<div class="s2 ${k==='i'?'y':''}" style="left:${X(a)};width:${W(a,b)}">${k==='i'?'intake':'feed'}</div>`).join(''));
+  const S=r.steps.filter(s=>!/^(start delay|done)/.test(s[1]));
+  h+=lane('Steps',S.map((s,i)=>{const b=(S[i+1]||r.steps[r.steps.length-1])[0];return `<div class="s2${i%2?' alt':''}" style="left:${X(s[0])};width:${W(s[0],b)}" title="${esc(pretty(s[1]))}">${esc(pretty(s[1]))}</div>`}).join(''));
+  let t='';for(let k=0;k<=30;k+=5)t+=`<span style="left:${(k/span*100).toFixed(2)}%">${k}</span>`;
+  $('tl').innerHTML=`<div style="position:relative">${h}<div class="endl" style="left:${X(30)}"></div><div class="cursor" id="cur"></div></div><div class="ticks">${t}</div>`}
+$('tl').addEventListener('click',e=>{const b=$('tl').firstElementChild.getBoundingClientRect();T=Math.max(0,Math.min(30,(e.clientX-b.left)/b.width*32));draw()});
+
+function cards(){const part=new Set(st.partner),moving=st.move;let out='',grp=null;
+  const list=D.catalog.slice().sort((a,b)=>(a.order.some(p=>part.has(p))-b.order.some(p=>part.has(p)))||0);
+  list.forEach(c=>{const clash=c.order.some(p=>part.has(p)),g=clash?'Clash with the partner':Math.floor(c.tipsLo)+'+ tips';if(g!==grp){grp=g;out+=`<h3 class="group">${g}</h3>`}
+    const d=moving?c.done:c.stillDone,sp=c.spare[moving?0:1];
+    out+=`<button class="card${clash?' clash':''}" aria-pressed="${c.id===st.id}" data-id="${c.id}">${c.id==='HOG_RIDER'?'<span class="tag">our drawn auto</span>':''}<h3>${esc(c.label)}</h3><span class="nums">${d!=null?d.toFixed(1)+' s':'over 30 s'} · start delay up to ${sp} s</span><span class="nums">${esc(c.where)}</span></button>`});
+  $('cards').innerHTML=out;
+  $('pf').innerHTML='<span class="hint">Our partner takes:</span>'+['AF','SF','MID','GDN'].map(p=>`<button aria-pressed="${part.has(p)}" data-p="${p}">${LBL[p]}</button>`).join('')}
+$('cards').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;st.id=b.dataset.id;T=0;save();cards();side()});
+$('pf').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=b.dataset.p;st.partner=st.partner.includes(p)?st.partner.filter(x=>x!==p):[...st.partner,p];save();cards()});
+
+function tables(){const row=o=>`<tr class="${o.status==='in the menu'?'menu':''}"><td>${esc(o.order.length?o.order.join(' > '):'preload, park')}</td><td class="n">${o.done!=null?o.done.toFixed(1)+' s':'–'}</td><td class="n">${o.still!=null?o.still.toFixed(1)+' s':'–'}</td><td>${esc(o.status)}</td></tr>`;
+  const menu=D.orders.filter(o=>o.status==='in the menu'),rest=D.orders.filter(o=>o.status!=='in the menu'),why={};
+  rest.forEach(o=>{const k=o.status.startsWith('slower')?'slower than another order of the same pickups':o.status;why[k]=(why[k]||0)+1});
+  $('orders').tBodies[0].innerHTML=menu.map(row).join('');$('rest').tBodies[0].innerHTML=rest.map(row).join('');
+  $('restSum').textContent=`The other ${rest.length}: `+Object.entries(why).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${n} ${k}`).join(', ');
+  $('sheet').textContent=`16169 Banana Box, BIOBUZZ autos (${st.al.toLowerCase()} side). Start: ${PLACE[st.al].tile}.\n\n`+D.catalog.map(c=>`${c.label}\n  goes to: ${c.where}, then PARK\n  done ~${c.done.toFixed(1)} s (stop to shoot ~${c.stillDone!=null?c.stillDone.toFixed(1):'30+'} s); start delay up to ${c.spare[0]} s`).join('\n\n')}
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('sheet').textContent);$('copied').textContent='Copied'}catch(e){$('copied').textContent='Copy blocked here: select the text below instead'}});
+
+function controls(){document.body.classList.toggle('blue',st.al==='BLUE');$('aRed').setAttribute('aria-pressed',st.al==='RED');$('aBlue').setAttribute('aria-pressed',st.al==='BLUE');
+  $('tMove').checked=st.move||st.bump;$('tMove').disabled=st.bump;$('tCam').checked=st.cam;$('tBump').checked=st.bump}
+const all=()=>{controls();cards();side();tables()};
+$('aRed').onclick=()=>{st.al='RED';save();all()};$('aBlue').onclick=()=>{st.al='BLUE';save();all()};
+$('tMove').onchange=e=>{st.move=e.target.checked;save();cards();side()};$('tCam').onchange=e=>{st.cam=e.target.checked;if(st.cam)st.bump=false;save();controls();side()};
+$('tBump').onchange=e=>{st.bump=e.target.checked;if(st.bump)st.cam=false;save();controls();side()};
+$('scrub').oninput=e=>{T=+e.target.value;playing=false;$('playBtn').textContent='Play';draw()};
+$('steps').addEventListener('click',e=>{const li=e.target.closest('li');if(li){T=+li.dataset.t;draw()}});
+const tick=now=>{if(!playing)return;const dt=Math.min(.1,(now-last)/1000);last=now;const end=Math.min(30,Math.max(run().done+0.5,1));T=Math.min(end,T+dt*+$('rate').value);draw();if(T>=end){playing=false;$('playBtn').textContent='Replay'}else requestAnimationFrame(tick)};
+$('playBtn').onclick=()=>{playing=!playing;if(playing){if(T>=Math.min(30,run().done+0.4))T=0;last=performance.now();requestAnimationFrame(tick)}$('playBtn').textContent=playing?'Pause':'Play'};
+new ResizeObserver(()=>D&&draw()).observe($('field'));
+$('rtitle').textContent='Loading the recordings…';
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;if(!D.catalog.some(c=>c.id===st.id))st.id=D.catalog[0].id;all()})
+  .catch(()=>{$('rtitle').textContent='Could not load data.json';});
+}
+</script>
+</body>
+</html>
