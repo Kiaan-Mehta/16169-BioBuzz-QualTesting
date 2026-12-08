@@ -26,7 +26,8 @@ public final class PollenCommands {
     public static Command collectNearest(Follower follower, PollenTracker pollen, Intake intake) {
         return Commands.lazy(() -> {
             PollenTracker.Sighting target = pollen.nearest();
-            if (target == null) return Command.NOOP;
+            // Not Command.NOOP: in Ivy 1.1.1 its done() is always false, so it would hang the routine forever.
+            if (target == null) return Commands.instant(() -> {});
 
             Pose start = follower.pose();
             double heading = Math.atan2(target.fieldY - start.y(), target.fieldX - start.x());

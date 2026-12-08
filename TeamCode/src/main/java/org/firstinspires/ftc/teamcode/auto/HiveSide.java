@@ -1,0 +1,134 @@
+package org.firstinspires.ftc.teamcode.auto;
+
+import com.pedropathing.math.Pose;
+
+import org.firstinspires.ftc.teamcode.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
+import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker.Cell;
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
+
+/**
+ * Keeps every auto shot going into the raised CELL of our HIVE (manual 10.5.1: launching into the upward-facing CELL
+ * is the only way to TIP it, and launching at the downward-facing one can stop the TIP).
+ *
+ * Our HIVE is a seesaw with a CELL at each end. We start on the side whose CELL is up (the "near" CELL: AUDIENCE for
+ * red, SCORING for blue), and it already holds 3 NECTAR, so the preload tips it and the far CELL comes up. A CELL can
+ * only be reached from the half of the field it faces, so the next volley has to wait until the robot is across the
+ * middle. Never from under the HIVE frame. And the turret only swings MIN/MAX_ANGLE_DEG (+/-90) around the robot's
+ * front, so the robot has to roughly face the HIVE: legs that carry a volley use {@link Heading#faceHive}, and a
+ * standing shot turns the robot first ({@link AutoBlocks#faceHive}).
+ *
+ * Which CELL is up comes from {@link HiveTracker}, whose camera sees tips. This class also counts what auto puts into
+ * the raised CELL and tells the tracker about a tip as soon as a volley should have caused one, so the turret turns
+ * to the new CELL without waiting for the camera. The camera still wins: if it sees a tip we didn't expect (our
+ * partner shooting, a miss), counting restarts from the CELL it reports.
+ */
+public class HiveSide {
+    /** POLLEN on board at the start, and in a full pickup (FLOWER or GARDEN). Manual: 4 each. */
+    public static final int PRELOAD = 4, FULL_LOAD = 4;
+    /**
+     * Elements in the raised CELL that tip the HIVE. A guess that matches "the preload tips it, then two loads per
+     * tip" (3 NECTAR + 4 = 7, then 4 + 4 = 8). Measure it on a real HIVE, change it here, and rerun tools/autosim/run.sh.
+     */
+    public static int TIP_AT = 7;
+    /** NECTAR staged in the raised CELL at the start. */
+    public static int START_COUNT = 3;
+    /** Red-side y (in.) splitting the field into the half each CELL faces: near CELL below it, far CELL above it. */
+    public static double MIDLINE_Y = 72;
+    /** No shooting from under the HIVE frame (49.5 x 39 in. at field center) plus about an inch. */
+    public static double FRAME_HALF_X = 25.7, FRAME_HALF_Y = 20.5;
+    /** Stay this far inside the turret's travel limits, so it isn't aiming at a hard stop. */
+    public static double TURRET_MARGIN_DEG = 5;
+
+    private final HiveTracker tracker;
+    private final Alliance alliance;
+    private Cell known;
+    private int count = START_COUNT;
+    private int tips = 0;
+
+    public HiveSide(HiveTracker tracker) {
+        this.tracker = tracker;
+        this.alliance = tracker.alliance();
+        this.known = tracker.raisedCell();
+    }
+
+    /** The CELL on our starting side (up at the start). */
+    public Cell nearCell() {
+        return HiveTracker.startingRaisedCell(alliance);
+    }
+
+    /** True if {@code pose} (field coordinates) is on the half of the field the up CELL faces, not under the HIVE. */
+    public boolean onRaisedSide(Pose pose) {
+        double x = alliance == Alliance.RED ? pose.x() : 144 - pose.x();
+        double y = alliance == Alliance.RED ? pose.y() : 144 - pose.y();
+        if (Math.abs(x - 72) < FRAME_HALF_X && Math.abs(y - 72) < FRAME_HALF_Y) return false;
+        return tracker.raisedCell() == nearCell() ? y < MIDLINE_Y : y > MIDLINE_Y;
+    }
+
+    /** Turret angle (deg, 0 = robot front, + = left) that points at the up CELL from {@code pose}. */
+    public double turretAngleFrom(Pose pose) {
+        double h = pose.heading();
+        double px = pose.x() + TurretConstants.TURRET_OFFSET_X * Math.cos(h) - TurretConstants.TURRET_OFFSET_Y * Math.sin(h);
+        double py = pose.y() + TurretConstants.TURRET_OFFSET_X * Math.sin(h) + TurretConstants.TURRET_OFFSET_Y * Math.cos(h);
+        double[] aim = tracker.aimPoint();
+        double a = Math.atan2(aim[1] - py, aim[0] - px) - h;
+        return Math.toDegrees(Math.atan2(Math.sin(a), Math.cos(a)));
+    }
+
+    /** True if the turret can swing to the up CELL from {@code pose}. */
+    public boolean turretReaches(Pose pose) {
+        double a = turretAngleFrom(pose);
+        return a >= TurretConstants.MIN_ANGLE_DEG + TURRET_MARGIN_DEG && a <= TurretConstants.MAX_ANGLE_DEG - TURRET_MARGIN_DEG;
+    }
+
+    /** True if a volley from {@code pose} can go into the CELL that is up right now: right half and turret reaches. */
+    public boolean canShootFrom(Pose pose) {
+        return onRaisedSide(pose) && turretReaches(pose);
+    }
+
+    /** Field heading (rad) that points the robot's front at the up CELL from {@code pose}. */
+    public double headingToCell(Pose pose) {
+        double[] aim = tracker.aimPoint();
+        return Math.atan2(aim[1] - pose.y(), aim[0] - pose.x());
+    }
+
+    /** Call as a volley starts; returns the CELL it goes into. */
+    public Cell volleyStarts() {
+        sync();
+        return known;
+    }
+
+    /** Call after a volley into {@code target} carrying {@code balls} POLLEN (the planned count). */
+    public void scored(Cell target, int balls) {
+        if (tracker.raisedCell() != target) { // the camera saw it tip during the volley
+            sync();
+            return;
+        }
+        count += balls;
+        if (count >= TIP_AT) {
+            Cell other = target == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
+            tracker.setRaisedCell(other);
+            known = other;
+            count = 0;
+            tips++;
+        }
+    }
+
+    /** If the HIVE tipped without us (camera), count the new raised CELL from empty. */
+    private void sync() {
+        Cell now = tracker.raisedCell();
+        if (now != known) {
+            known = now;
+            count = 0;
+            tips++;
+        }
+    }
+
+    /** For telemetry, e.g. "far CELL (SCORING) up, 4 in it, 1 tip". */
+    public String status() {
+        sync();
+        Cell up = known;
+        return String.format("%s CELL (%s) up, %d in it, %d tip%s",
+                up == nearCell() ? "near" : "far", up, count, tips, tips == 1 ? "" : "s");
+    }
+}

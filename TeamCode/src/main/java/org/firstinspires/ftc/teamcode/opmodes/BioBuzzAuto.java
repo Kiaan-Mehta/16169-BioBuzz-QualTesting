@@ -1,96 +1,70 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
-import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.ivy.Scheduler.schedule;
-import static com.pedropathing.ivy.groups.Groups.deadline;
-import static com.pedropathing.ivy.groups.Groups.race;
-import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import static org.firstinspires.ftc.teamcode.auto.AutoCommands.sequential;
 
-import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
-import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.math.Pose;
-import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.Alliance;
 import org.firstinspires.ftc.teamcode.MatchState;
 import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.auto.AutoBlocks;
+import org.firstinspires.ftc.teamcode.auto.AutoClock;
+import org.firstinspires.ftc.teamcode.auto.AutoCommands;
+import org.firstinspires.ftc.teamcode.auto.AutoPaths;
+import org.firstinspires.ftc.teamcode.auto.FieldPoses;
+import org.firstinspires.ftc.teamcode.auto.Routine;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
-import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
-import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
-import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
 /**
- * BIOBUZZ auto, structured like Pedro's ExampleAuto (Ivy sequential routine, follower + Scheduler in loop).
- * Red and blue share this code; poses are written for RED and rotated for BLUE by {@link Alliance#fromRed}.
+ * BIOBUZZ auto. {@link RedAuto} and {@link BlueAuto} share this code; every pose is written for RED
+ * ({@link FieldPoses}, {@link org.firstinspires.ftc.teamcode.auto.Leg}) and rotated for BLUE by
+ * {@link Alliance#fromRed}.
  *
- * Routine: drive to a shooting spot (pre-spinning the flywheel), shoot the 4 pre-loaded POLLEN at the raised
- * CELL (a TIP is 20 points in AUTO), then park in the LOADING ZONE (LEAVE 3 + PARK 5). Add POLLEN cycles
- * (GARDEN / FLOWERS) between the shot and the park once this works.
+ * During init, gamepad 1 picks the routine ({@link Routine}), a start delay and whether to shoot on the move:
+ * D-pad up/down chooses a line, D-pad left/right changes it. The choice is remembered until the app restarts.
+ * All paths are built in init, so nothing heavy runs when the match starts.
  *
- * The robot pose and the HIVE state (which CELL is raised, camera correction) are saved to {@link MatchState}
- * every loop for {@link BioBuzzTeleOp}.
+ * The robot pose and HIVE state are saved to {@link MatchState} every loop for {@link BioBuzzTeleOp}.
  */
 public abstract class BioBuzzAuto extends OpMode {
     protected abstract Alliance alliance();
 
-    // ---------------- RED poses (inches, degrees) - placeholders, measure on the field ----------------
-    // Red ROBOTS stage along the red wall (x = 0) next to the LOADING ZONE (red LOADING ZONE: x 0-11, y ~96-120).
-    // Heading 0 = facing the blue wall. Robot center = half the robot length off the wall.
-    public static double START_X = 9, START_Y = 84, START_HEADING = 0;
-    /** Shooting spot: > ~4 ft from the raised CELL so the ball comes down into it (see turret notes). */
-    public static double SHOOT_X = 30, SHOOT_Y = 110, SHOOT_HEADING = 0;
-    /** Partly inside the LOADING ZONE counts as PARK. */
-    public static double PARK_X = 12, PARK_Y = 108, PARK_HEADING = 0;
+    /** RED start pose, read by BioBuzzTeleOp when no auto ran. Edit {@link FieldPoses#START}, not these. */
+    public static final double START_X = FieldPoses.START.x();
+    public static final double START_Y = FieldPoses.START.y();
+    public static final double START_HEADING = Math.toDegrees(FieldPoses.START.heading());
 
-    /** Give up on shooting after this long so the robot still parks (waiting for aim and speed included). */
-    public static double SHOOT_TIMEOUT_MS = 8000;
+    // Init-menu choices; static so they carry over between matches.
+    public static Routine routine = Routine.HOG_RIDER;
+    public static double startDelaySec = 0;
+    public static double MAX_DELAY_SEC = 15, DELAY_STEP_SEC = 0.5;
+    private static final String[] MENU = {"Routine", "Start delay", "Shoot on the move", "POLLEN camera"};
+    private int menuLine = 0;
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
     private Follower follower;
     private Robot robot;
-    private Pose startPose, shootPose, parkPose;
-
-    private Path startToShoot() {
-        return line(startPose, shootPose).linear(startPose, shootPose);
-    }
-
-    private Path shootToPark() {
-        return line(shootPose, parkPose).linear(shootPose, parkPose);
-    }
-
-    private Command autoRoutine() {
-        return sequential(
-                TurretCommands.track(robot.turret),
-                // Spin the flywheel up for the current distance while driving.
-                deadline(follow(follower, startToShoot()),
-                        FlywheelCommands.spinForTarget(robot.flywheel, robot.turret)),
-                race(FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake)),
-                        Commands.waitMs(SHOOT_TIMEOUT_MS)),
-                FlywheelCommands.stop(robot.flywheel),
-                // TODO: collect and shoot more POLLEN here once the paths are drawn in the Pedro visualizer:
-                // PollenCommands.collectNearest (floor) and IntakeCommands.deployDropdown (FLOWERS).
-                follow(follower, shootToPark())
-        );
-    }
+    private AutoPaths paths;
+    private final AutoClock clock = new AutoClock();
+    /** The blocks the running routine was built from (null until start). */
+    private AutoBlocks blocks;
+    private final String missingLegs = Routine.missingLegs();
 
     @Override
     public void init() {
         Scheduler.reset();
         Alliance alliance = alliance();
-        startPose = alliance.fromRed(poseFactory.of(START_X, START_Y, START_HEADING));
-        shootPose = alliance.fromRed(poseFactory.of(SHOOT_X, SHOOT_Y, SHOOT_HEADING));
-        parkPose = alliance.fromRed(poseFactory.of(PARK_X, PARK_Y, PARK_HEADING));
 
         follower = Constants.create(hardwareMap);
         if (follower == null) {
             throw new IllegalStateException("Pedro is not configured yet: fill in pedro/Constants.create()");
         }
-        follower.setPose(startPose);
+        paths = new AutoPaths(alliance, follower);
+        follower.setPose(paths.pose(FieldPoses.START));
         follower.update();
 
         // Built in init so the turret camera is already streaming at the start.
@@ -100,15 +74,66 @@ public abstract class BioBuzzAuto extends OpMode {
 
     @Override
     public void init_loop() {
-        telemetry.addData("Alliance", alliance());
-        telemetry.addData("Start pose", startPose);
+        updateMenu();
+
+        telemetry.addLine("===== " + alliance() + " AUTO =====");
+        telemetry.addLine("PLACE ROBOT: " + FieldPoses.placement(alliance()) + ", 4 POLLEN preloaded");
+        String[] values = {
+                routine.label,
+                String.format("%.1f s", startDelaySec),
+                AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
+                AutoBlocks.USE_POLLEN_CAMERA ? "ON (counts POLLEN in, checks the middle, goes back for left-behind POLLEN)" : "OFF"
+        };
+        for (int i = 0; i < MENU.length; i++) {
+            telemetry.addLine((i == menuLine ? ">> " : "   ") + MENU[i] + ": " + values[i]);
+        }
+        telemetry.addLine("   " + routine.description);
+        telemetry.addLine("D-pad up/down: choose   left/right: change");
+        if (!missingLegs.isEmpty()) telemetry.addLine("!! Missing legs: " + missingLegs);
+        telemetry.addData("Start pose", follower.pose());
         telemetry.addData("Raised CELL at start", robot.tracker.raisedCell());
         telemetry.addData("Camera", robot.tracker.cameraState());
+        telemetry.addData("POLLEN count", org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated()
+                ? "intake current" + (AutoBlocks.USE_POLLEN_CAMERA ? ", camera second" : "")
+                : AutoBlocks.USE_POLLEN_CAMERA ? "camera (AMPS_WITH_BALLS not calibrated)" : "none: planned counts (calibrate AMPS_WITH_BALLS)");
+    }
+
+    /** The WasPressed methods clear themselves when read, so each is read exactly once per loop. */
+    private void updateMenu() {
+        boolean up = gamepad1.dpadUpWasPressed();
+        boolean down = gamepad1.dpadDownWasPressed();
+        boolean right = gamepad1.dpadRightWasPressed();
+        boolean left = gamepad1.dpadLeftWasPressed();
+
+        if (up) menuLine = (menuLine + MENU.length - 1) % MENU.length;
+        if (down) menuLine = (menuLine + 1) % MENU.length;
+        int dir = right ? 1 : left ? -1 : 0;
+        if (dir == 0) return;
+
+        switch (menuLine) {
+            case 0:
+                Routine[] all = Routine.values();
+                routine = all[(routine.ordinal() + dir + all.length) % all.length];
+                break;
+            case 1:
+                startDelaySec = Math.max(0, Math.min(MAX_DELAY_SEC, startDelaySec + dir * DELAY_STEP_SEC));
+                break;
+            case 2:
+                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                break;
+            case 3:
+                AutoBlocks.USE_POLLEN_CAMERA = !AutoBlocks.USE_POLLEN_CAMERA;
+                break;
+        }
     }
 
     @Override
     public void start() {
-        schedule(autoRoutine());
+        clock.start();
+        blocks = new AutoBlocks(follower, robot, paths, clock);
+        schedule(sequential(
+                AutoCommands.step("start delay", Commands.waitMs(startDelaySec * 1000)),
+                routine.build(blocks)));
     }
 
     @Override
@@ -116,9 +141,15 @@ public abstract class BioBuzzAuto extends OpMode {
         follower.update();
         Scheduler.execute();
         robot.update();
+        if (blocks != null) blocks.update();
         MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
 
         Pose pose = follower.pose();
+        telemetry.addData("Routine", routine.label);
+        telemetry.addData("Step", AutoCommands.currentStep);
+        telemetry.addData("Time left", "%.1f s", clock.secondsLeft());
+        if (blocks != null) telemetry.addData("HIVE", blocks.hive().status());
+        if (blocks != null) telemetry.addData("POLLEN on board", blocks.countText());
         telemetry.addData("X / Y / heading", "%.1f / %.1f / %.1f",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         telemetry.addData("Follower mode", follower.mode());

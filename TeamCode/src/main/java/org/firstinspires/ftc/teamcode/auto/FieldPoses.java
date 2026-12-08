@@ -1,0 +1,75 @@
+package org.firstinspires.ftc.teamcode.auto;
+
+import com.pedropathing.math.Pose;
+
+/**
+ * Every important spot for auto, RED side, Pedro coordinates (inches, 0-144, heading 0 = facing the blue wall).
+ * Blue comes from {@link org.firstinspires.ftc.teamcode.Alliance#fromRed}.
+ *
+ * Pickup spots are from HogRiderrrrrr.pp.json (Pedro visualizer, 2026-12-07), with small changes noted beside them.
+ * After moving one, rerun tools/autosim/run.sh: it re-plans every travel leg and re-times every routine.
+ */
+public final class FieldPoses {
+    private FieldPoses() {}
+
+    public static Pose pose(double x, double y, double headingDeg) {
+        return new Pose(x, y, Math.toRadians(headingDeg));
+    }
+
+    /** A path point whose heading doesn't matter (the leg's {@link Heading} decides). */
+    public static Pose p(double x, double y) {
+        return new Pose(x, y, 0);
+    }
+
+    /** Bezier control point. */
+    public static Pose ctrl(double x, double y) {
+        return new Pose(x, y, 0);
+    }
+
+    /** Robot size bumper to bumper, in inches. MEASURE IT: the start pose is worked out from it. */
+    public static final double ROBOT_WIDTH = 16, ROBOT_LENGTH = 16;
+    /** The seam between TILE columns A and B, 24 in. from the red wall (TILES are 24 in. nominal, manual 9.2). */
+    public static final double START_SEAM_X = 24;
+    /**
+     * Start, red: in TILE column B on the audience wall. Back bumper against the audience wall, left side on the
+     * A/B TILE seam, facing the far wall. (Blue is the same turned around: column E on the far wall, left side on
+     * the E/F seam, facing the audience.) Two hard references, so it's the same spot every match. The visualizer
+     * file had (30.684, 6.983), about 1 in. inside the wall; every other pose is unchanged.
+     */
+    public static final Pose START = pose(START_SEAM_X + ROBOT_WIDTH / 2, ROBOT_LENGTH / 2, 90);
+
+    /** Where to put the robot, in words, for the init screen and the menu page. */
+    public static String placement(org.firstinspires.ftc.teamcode.Alliance alliance) {
+        return alliance == org.firstinspires.ftc.teamcode.Alliance.RED
+                ? "TILE column B on the audience wall: back against the audience wall, left side on the A/B seam, facing the far wall"
+                : "TILE column E on the far wall: back against the far wall, left side on the E/F seam, facing the audience";
+    }
+
+    // ---- red alliance FLOWER (red wall, y ~ 47): dropdown pickup, then back straight out (+x)
+    public static final Pose ALLIANCE_FLOWER_LINEUP = pose(22.513, 46.830, 180);
+    public static final Pose ALLIANCE_FLOWER_GRAB = pose(13.004, 46.813, 180);
+
+    // ---- scoring-side FLOWER (far wall, x ~ 47): dropdown pickup, then back straight out (-y)
+    public static final Pose SCORING_FLOWER_LINEUP = pose(46.541, 118.995, 90);
+    public static final Pose SCORING_FLOWER_GRAB = pose(46.662, 127.278, 90);
+
+    // ---- sweep down x = 58.75, under our side of the HIVE frame: floor pickup of loose POLLEN. Only where loose
+    //      POLLEN can be (a tip spills it under the HIVE, y 50-91), plus 20 in. each way; the drawing went wall to
+    //      wall (118.75 to 10.75). The robot leaves the bottom still moving, straight into the next leg.
+    public static final Pose MIDDLE_TOP = pose(58.75, 112, -90);
+    public static final Pose MIDDLE_END = pose(58.75, 32, -90);
+
+    // ---- audience-side corner: floor pickup, then back straight out (+x)
+    //      y = 7.4 runs the robot along the audience wall (0.6 in. into it on paper); the stall guard ends the leg if
+    //      it is pinned.
+    public static final Pose GARDEN_LINEUP = pose(23.163, 7.390, 180);
+    public static final Pose GARDEN_GRAB = pose(9.0, 7.404, 180); // front 1 in. off the red wall (drawn: 7.772)
+
+    // ---- end of auto                                                         visualizer Path 12
+    //      Only ~4 in of the robot reaches the red LOADING ZONE (y 96-120) here; the old auto parked at (12, 108).
+    public static final Pose PARK = pose(13.5, 91.715, 113.5); // drawn x = 12.127: 1.4 in. more room from the wall
+
+    /** Middle of our HIVE (TurretConstants: 12.75 in. toward our wall from field center). Legs that carry a volley
+     *  point the robot's front here so the turret, which only swings +/-90 deg, can reach the up CELL. */
+    public static final Pose HIVE_AIM = p(59.25, 72);
+}

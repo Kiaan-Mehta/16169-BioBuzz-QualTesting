@@ -184,6 +184,9 @@ public class PollenTracker {
     private final VisionPortal portal;
     private final PoseHistory history = new PoseHistory(32);
     private final List<Track> tracks = new ArrayList<>();
+    /** Confirmed POLLEN in the latest camera frame, and when that frame was handled (for {@link #sightings}). */
+    private List<Sighting> frameSightings = new ArrayList<>();
+    private long frameHandledNanos = 0;
     private long lastFrameId = 0;
     private List<Candidate> candidates = Collections.emptyList();
     private Sighting nearest = null;
@@ -294,6 +297,10 @@ public class PollenTracker {
             matchedThisFrame.add(track);
             c.verdict = track.confirmed() ? Verdict.ACCEPTED : Verdict.CONFIRMING;
         }
+        List<Sighting> seen = new ArrayList<>();
+        for (Track t : matchedThisFrame) if (t.confirmed()) seen.add(new Sighting(t.x, t.y, then));
+        frameSightings = seen;
+        frameHandledNanos = now;
         candidates = frame.candidates;
     }
 
@@ -347,6 +354,16 @@ public class PollenTracker {
         if (rayUp >= -1e-6 || drop >= 0) return null;
         double t = drop / rayUp;
         return new double[]{cameraForward + t * rayForward, cameraLeft + t * rayLeft, t};
+    }
+
+    /**
+     * Every confirmed POLLEN in the latest camera frame, not just the nearest (auto's PollenMap counts with these).
+     * Unlike {@link #nearest}, a ball drops out of this list in the first frame that doesn't see it, not
+     * LOST_AFTER_SEC later; empty if no frame came in for LOST_AFTER_SEC.
+     */
+    public List<Sighting> sightings() {
+        if ((System.nanoTime() - frameHandledNanos) / 1e9 > LOST_AFTER_SEC) return new ArrayList<>();
+        return new ArrayList<>(frameSightings);
     }
 
     public boolean hasTarget() {

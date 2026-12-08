@@ -1,0 +1,60 @@
+name: Robot checks
+
+# Builds the robot code and runs every auto in the simulator (tools/autosim).
+# - On a pull request GitHub checks out the PR already merged into the newest master, so code that conflicts with
+#   what landed on master since (a renamed method, a changed constant) fails here before it is merged. After master
+#   moves, press "Update branch" on the PR to run it again.
+# - On every push to master, so master always builds and every auto still finishes and parks.
+# - By hand from the Actions tab (Run workflow).
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: robot-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build TeamCode
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the robot app
+        run: |
+          chmod +x gradlew
+          ./gradlew :TeamCode:assembleDebug --no-daemon
+
+  autos:
+    name: Every auto in the simulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Run every auto, both alliances, both shooting modes, camera on and off
+        working-directory: tools/autosim
+        run: |
+          chmod +x *.sh
+          ./setup.sh
+          ./build.sh
+          ./verify.sh > verify.txt
+          python3 check_verify.py verify.txt
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-results
+          path: tools/autosim/verify.txt
+          if-no-files-found: ignore

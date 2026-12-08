@@ -1,0 +1,291 @@
+import com.pedropathing.algorithm.Foresight;
+import com.pedropathing.algorithm.ForesightConfig;
+import com.pedropathing.controllers.Controller;
+import com.pedropathing.drivetrain.DrivePowers;
+import com.pedropathing.drivetrain.Drivetrain;
+import com.pedropathing.follower.Follower;
+import com.pedropathing.localization.Localizer;
+import com.pedropathing.localization.MotionState;
+import com.pedropathing.math.*;
+import com.pedropathing.ivy.Scheduler;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.auto.*;
+import org.firstinspires.ftc.teamcode.opmodes.*;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+import java.lang.reflect.Field;
+import java.util.*;
+
+public class FastSim {
+    // Foresight tuning from the qual repo (pedro/Constants.foresightConfig, commit 86fdb08).
+    static ForesightConfig cfg = new ForesightConfig(c -> {
+        Controller pf = Controller.proportional(0.30555661928341454), sf = Controller.proportional(0.1128950062019844);
+        Controller pl = Controller.proportional(0.42770946350439965), sl = Controller.proportional(0.15802721815752716);
+        c.forwardTranslational.set(Controller.piecewise(sf).put(2.5, pf));
+        c.strafeTranslational.set(Controller.piecewise(sl).put(2.5, pl));
+        c.coast.set(Controller.proportionalFeedforward(0.01759773276391592));
+        c.brake.set(Controller.proportionalFeedforward(0.014958072849328532));
+        c.headingFeedback.set(Controller.proportional(4.428924285052985));
+        c.headingBrakeCoefficients.set(Vector2D.cartesian(0.03202331164561896, 0.006175732833979333));
+        c.linearBrakeCoefficients.set(Matrix.diag(0.03771155307360848, 0.05082195782842475));
+        c.quadraticBrakeCoefficients.set(Matrix.diag(0.0018087090512024008, 0.001300096378980068));
+        c.maxAchievableForwardVelocity.set(75.52696669027048);
+        c.maxAchievableStrafeVelocity.set(63.7438793435099);
+        c.naturalForwardDeceleration.set(111.95248199583564);
+        c.naturalStrafeDeceleration.set(142.62344322644535);
+    });
+
+    static class SimDrive implements Drivetrain {
+        volatile DrivePowers p = DrivePowers.zero(); volatile boolean coast = true;
+        public void drive(DrivePowers q, boolean manual) {
+            double[] w = w(q); double m = 1; for (double x : w) m = Math.max(m, Math.abs(x));
+            p = new DrivePowers(q.forward()/m, q.strafe()/m, q.turn()/m);
+            coast = Math.abs(p.forward())+Math.abs(p.strafe())+Math.abs(p.turn()) < 1e-6;
+        }
+        double[] w(DrivePowers q){ return new double[]{q.forward()-q.strafe()-q.turn(), q.forward()+q.strafe()+q.turn(), q.forward()+q.strafe()-q.turn(), q.forward()-q.strafe()+q.turn()}; }
+        public double maxScaling(DrivePowers c, DrivePowers d) { double[] a=w(c), b=w(d); double l=1;
+            for (int i=0;i<4;i++){ if (Math.abs(b[i])<1e-9) continue; double t1=(1-a[i])/b[i], t2=(-1-a[i])/b[i];
+                if (t1>=0&&t1<l) l=t1; if (t2>=0&&t2<l) l=t2; } return Math.max(0, Math.min(1, l)); }
+        public void stop(){ p = DrivePowers.zero(); coast = true; } public void stop(boolean b){ stop(); }
+        public Map<String,Object> debug(){ return new HashMap<>(); }
+        public double interpolateVelocity(double x, double y, double t){ return 1.0/(Math.abs(Math.cos(t))/x + Math.abs(Math.sin(t))/y); }
+    }
+    static class SimLoc implements Localizer {
+        final SimDrive d; Pose pose = Pose.zero(); double vf, vs, w; long lastNs = 0;
+        static double VF=75.5, VS=63.7; static final double WMAX=5.5, AF=170, AS=150, AW=25, NF=112.0, NS=142.6, NW=8;
+        SimLoc(SimDrive d){ this.d = d; }
+        public void setPose(Pose p){ pose = p; vf = vs = w = 0; }
+        public MotionState state(){ double c=Math.cos(pose.heading()), s=Math.sin(pose.heading());
+            return MotionState.ofVelocity(pose, new Velocity(vf*c - vs*s, vf*s + vs*c, w)); }
+        static double coast(double v, double a, double dt){ double dv=a*dt; return Math.abs(v)<=dv ? 0 : v-Math.signum(v)*dv; }
+        public void update(){
+            long now = simclock.Clock.nanoTime(); double dt = lastNs == 0 ? 0 : Math.min(0.05, (now-lastNs)/1e9); lastNs = now;
+            if (d.coast) { vf=coast(vf,NF,dt); vs=coast(vs,NS,dt); w=coast(w,NW,dt); }
+            else { vf += AF*(d.p.forward()-vf/VF)*dt; vs += AS*(d.p.strafe()-vs/VS)*dt; w += AW*(d.p.turn()-w/WMAX)*dt; }
+            double c=Math.cos(pose.heading()), s=Math.sin(pose.heading()); double h = pose.heading()+w*dt;
+            pose = new Pose(pose.x()+(vf*c-vs*s)*dt, pose.y()+(vf*s+vs*c)*dt, ((h%(2*Math.PI))+2*Math.PI)%(2*Math.PI));
+            walls();
+        }
+        /** Field walls: the robot (16 in. square) can't go through them; record how fast it hits one. */
+        static double impact = 0; static String impactAt = "";
+        void walls(){
+            double c=Math.cos(pose.heading()), s=Math.sin(pose.heading());
+            double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+            for (int cx=-1;cx<=1;cx+=2) for (int cy=-1;cy<=1;cy+=2){ double x=pose.x()+cx*8*c-cy*8*s, y=pose.y()+cx*8*s+cy*8*c;
+                minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }
+            double dx = minX < 0 ? -minX : maxX > 144 ? 144-maxX : 0, dy = minY < 0 ? -minY : maxY > 144 ? 144-maxY : 0;
+            if (dx == 0 && dy == 0) return;
+            double vx=vf*c-vs*s, vy=vf*s+vs*c;
+            if (dx != 0 && vx*dx < 0) { double hit=Math.abs(vx); if (hit>impact){impact=hit; impactAt=String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, pose.x(), pose.y(), Math.toDegrees(pose.heading()));} vx=0; }
+            if (dy != 0 && vy*dy < 0) { double hit=Math.abs(vy); if (hit>impact){impact=hit; impactAt=String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, pose.x(), pose.y(), Math.toDegrees(pose.heading()));} vy=0; }
+            pose = new Pose(pose.x()+dx, pose.y()+dy, pose.heading());
+            vf = vx*c+vy*s; vs = -vx*s+vy*c;
+        }
+        public void reset(){ setPose(Pose.zero()); }
+    }
+
+    static final StringBuilder INIT_BALLS = new StringBuilder();
+    static final List<String> stepQueue = new ArrayList<>();
+    static String trim(StringBuilder b) { return b.length() == 0 ? "" : b.substring(0, b.length() - 1); }
+
+    public static void main(String[] a) throws Exception {
+        // -Dset.Aim.AIM_REACH_DEG=60 sets a public static in the auto package (or a full class name)
+        for (String k : System.getProperties().stringPropertyNames()) if (k.startsWith("set.")) {
+            String rest = k.substring(4); int dot = rest.lastIndexOf('.'); String cls = rest.substring(0, dot), fld = rest.substring(dot + 1);
+            Class<?> c; try { c = Class.forName("org.firstinspires.ftc.teamcode.auto." + cls); } catch (ClassNotFoundException e) { c = Class.forName(cls); }
+            Field f = c.getField(fld); String v = System.getProperty(k);
+            if (f.getType() == double.class) f.setDouble(null, Double.parseDouble(v)); else if (f.getType() == boolean.class) f.setBoolean(null, Boolean.parseBoolean(v)); else if (f.getType() == int.class) f.setInt(null, Integer.parseInt(v));
+        }
+        // POLLEN count from the intake current: calibrated to the sim intake's current unless -Dnocurrent
+        org.firstinspires.ftc.teamcode.subsystems.intake.Intake I0 = null;
+        if (System.getProperty("nocurrent") == null) { double e = org.firstinspires.ftc.teamcode.subsystems.intake.Intake.AMPS_EMPTY, k = org.firstinspires.ftc.teamcode.subsystems.intake.Intake.AMPS_PER_BALL;
+            org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCountConstants.AMPS_WITH_BALLS = new double[]{e, e + k, e + 2 * k, e + 3 * k, e + 4 * k}; }
+        // -Dvmax=fwd,strafe: what-if top speeds (in/s) for both the robot and Foresight (a re-tune on a full battery, say).
+        // 535 rpm on a 104 mm wheel is 114.7 in/s free; the tuned 75.5 / 63.7 are what this robot measured loaded.
+        if (System.getProperty("vmax") != null) { String[] v = System.getProperty("vmax").split(",");
+            SimLoc.VF = Double.parseDouble(v[0]); SimLoc.VS = Double.parseDouble(v[1]);
+            cfg.maxAchievableForwardVelocity.set(SimLoc.VF); cfg.maxAchievableStrafeVelocity.set(SimLoc.VS); }
+        String side = a[0]; String[] custom = a[1].startsWith("ORDER:") ? a[1].substring(6).split(",") : null;
+        if (custom == null) BioBuzzAuto.routine = Routine.valueOf(a[1]);
+        if (custom != null && custom.length == 1 && custom[0].isEmpty()) custom = new String[0];
+        if (a.length > 2) AutoBlocks.SHOOT_WHILE_DRIVING = Boolean.parseBoolean(a[2]);
+        double limit = a.length > 3 ? Double.parseDouble(a[3]) : 34;
+        SimDrive drive = new SimDrive();
+        Constants.simFollower = new Follower(new SimLoc(drive), drive, new Foresight(cfg));
+        BioBuzzAuto op = side.equals("RED") ? new RedAuto() : new BlueAuto();
+        op.telemetry = new Telemetry(){ public Object addLine(String s){return null;} public Object addData(String c, Object v){return null;} public Object addData(String c, String f, Object... x){return null;} };
+
+        op.init(); for (int i = 0; i < 5; i++) { op.init_loop(); simclock.Clock.advanceMs(20); }
+        Field rf = BioBuzzAuto.class.getDeclaredField("robot"); rf.setAccessible(true); Robot robot = (Robot) rf.get(op);
+        Follower f = Constants.simFollower;
+        // optional 6th arg "camera": POLLEN camera on, with fake loose balls (red side, rotated for blue)
+        int grabbed = 0; boolean cam = a.length > 5 && a[5].equals("camera"); boolean[] knocked = {false};
+        AutoBlocks.USE_POLLEN_CAMERA = cam;
+        if (cam) {
+            double[][] red = a.length > 6 && a[6].equals("mid4") ? new double[][] {{58.5, 98}, {58.5, 84}, {58.5, 62}, {58.5, 46}}
+                    : a.length > 6 && a[6].equals("mid6")
+                    ? new double[][] {{58.5, 112}, {58.5, 98}, {58.5, 84}, {58.5, 62}, {58.5, 46}, {58.5, 32}}   // a full lane
+                    : new double[][] {{58.5, 62}};   // in the middle lane (a ball knocked off the alliance FLOWER is added at its backout)
+            for (double[] b : red) { Pose q = side.equals("RED") ? new Pose(b[0], b[1], 0) : new Pose(144 - b[0], 144 - b[1], 0);
+                INIT_BALLS.append(String.format("[0,\"ball\",%.1f,%.1f],", q.x(), q.y()));
+                org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.add(new double[]{q.x(), q.y()}); }
+            Field ff = BioBuzzAuto.class.getDeclaredField("follower"); ff.setAccessible(true);
+            com.pedropathing.follower.Follower fol = (com.pedropathing.follower.Follower) ff.get(op);
+            org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.pose = fol::pose;
+        }
+        // Real POLLEN: 4 preloaded; each FLOWER / the GARDEN holds 4. -Dshort=AF:1,GDN:2 = the first take of that pickup
+        // misses that many (they stay put, a retry can get them); -Dmid=N = POLLEN found in the middle lane (camera off).
+        org.firstinspires.ftc.teamcode.subsystems.intake.Intake in = robot.intake; in.balls = 4;
+        Map<String, Integer> field = new HashMap<>(), hidden = new HashMap<>(), takes = new HashMap<>();
+        Map<String, String> label = new HashMap<>(); label.put("ALLIANCE_FLOWER_INTAKE", "AF"); label.put("SCORING_FLOWER_INTAKE", "SF"); label.put("GARDEN_INTAKE", "GDN");
+        if (!cam) label.put("MIDDLE_DOWN", "MID");
+        for (String k : new String[]{"AF", "SF", "GDN"}) { field.put(k, 4); hidden.put(k, 0); takes.put(k, 0); }
+        field.put("MID", Integer.parseInt(System.getProperty("mid", "0"))); hidden.put("MID", 0); takes.put("MID", 0);
+        if (System.getProperty("short") != null) for (String kv : System.getProperty("short").split(",")) hidden.put(kv.split(":")[0], Integer.parseInt(kv.split(":")[1]));
+        if (cam) field.put("AF", 3); // one falls off onto the floor (a fake ball, below)
+        String taking = null; double takeStart = 0; int toCome = 0, came = 0; int fedTrue = 0, fedCounted = 0, countOff = 0, skipped = 0, retries = 0; List<String> volleyLog = new ArrayList<>();
+        double endedAt = -1;
+        long t0 = simclock.Clock.nanoTime();
+        AutoCommands.stepListener = stepQueue::add; boolean volleyFed = true; double[] vWait = new double[3];
+        if (custom == null) op.start();
+        else { // an order that isn't in Routine: build it the way Routine does
+            Field cf = BioBuzzAuto.class.getDeclaredField("clock"); cf.setAccessible(true); AutoClock clk = (AutoClock) cf.get(op); clk.start();
+            Field pf = BioBuzzAuto.class.getDeclaredField("paths"); pf.setAccessible(true);
+            Field ff2 = BioBuzzAuto.class.getDeclaredField("follower"); ff2.setAccessible(true);
+            AutoBlocks b = new AutoBlocks((Follower) ff2.get(op), robot, (AutoPaths) pf.get(op), clk);
+            Field bf = BioBuzzAuto.class.getDeclaredField("blocks"); bf.setAccessible(true); bf.set(op, b);
+            Pickup[] order = new Pickup[custom.length]; for (int i = 0; i < custom.length; i++) order[i] = Pickup.valueOf(custom[i]);
+            double[] last = System.getProperty("last") == null ? null : Arrays.stream(System.getProperty("last").split(",")).mapToDouble(Double::parseDouble).toArray();
+            double[] parkN = System.getProperty("park") == null ? null : Arrays.stream(System.getProperty("park").split(",")).mapToDouble(Double::parseDouble).toArray();
+            // -Drest=s1,s2,..: seconds the plan needs after each pickup (both shooting modes); none = no camera grabs or retries
+            double[] rest = System.getProperty("rest") == null ? null : Arrays.stream(System.getProperty("rest").split(",")).mapToDouble(Double::parseDouble).toArray();
+            Scheduler.schedule(com.pedropathing.ivy.groups.Groups.sequential(
+                AutoCommands.step("start delay", com.pedropathing.ivy.commands.Commands.waitMs(BioBuzzAuto.startDelaySec * 1000)),
+                b.plan(last, parkN, rest == null ? null : new double[][] {rest, rest}, order)));
+        }
+        String bump = System.getProperty("bump"); boolean bumped = false;
+        StringBuilder rec = new StringBuilder(), recSteps = new StringBuilder(), recEv = new StringBuilder(); int loopN = 0;
+        String last = ""; List<String> tl = new ArrayList<>(); double doneAt = -1;
+        HiveSide check = new HiveSide(robot.tracker); int badLoops = 0, shootLoops = 0; double worst = 0;
+        // -Dshooter=real: the turret swings to the up CELL from where the robot is, the flywheel spins for the real distance
+        org.firstinspires.ftc.teamcode.subsystems.turret.Turret.desiredDeg = () -> check.turretAngleFrom(f.pose());
+        org.firstinspires.ftc.teamcode.subsystems.turret.Turret.distanceIn = () -> { double[] aim = robot.tracker.aimPoint(); return Math.hypot(aim[0] - f.pose().x(), aim[1] - f.pose().y()); };
+        double wallMax = 0; String wallAt = ""; Map<String, Double> cat = new LinkedHashMap<>();
+        for (String k : new String[]{"drive", "turn", "pickup", "count", "shoot", "wait"}) cat.put(k, 0.0);
+        // "shoot" (a volley's step, until the next step) split: waiting for the turret, the flywheel (or hood), anything
+        // else; feeding; after the volley, standing (driving on after it counts as "drive")
+        Map<String, Double> shot = new LinkedHashMap<>(); for (String k : new String[]{"turret", "flywheel", "other", "feed", "after"}) shot.put(k, 0.0);
+        while (true) {
+            double t = (simclock.Clock.nanoTime()-t0)/1e9; if (t > limit) break;
+            if (bump != null && !bumped && t >= Double.parseDouble(bump.split(",")[0])) { bumped = true; // pushed by another robot
+                Field lf = Follower.class.getDeclaredField("localizer"); lf.setAccessible(true); SimLoc sl = (SimLoc) lf.get(f);
+                sl.pose = new Pose(sl.pose.x() + Double.parseDouble(bump.split(",")[1]), sl.pose.y() + Double.parseDouble(bump.split(",")[2]), sl.pose.heading() + Math.toRadians(bump.split(",").length > 3 ? Double.parseDouble(bump.split(",")[3]) : 0));
+                tl.add(String.format("   ** %5.2fs BUMPED by (%s) to (%.1f, %.1f)", t, bump.substring(bump.indexOf(',') + 1), sl.pose.x(), sl.pose.y()));
+                recEv.append(String.format("[%.2f,\"bump\",%.1f,%.1f],", t, sl.pose.x(), sl.pose.y())); }
+            op.loop();
+            Pose p = f.pose(); if (Double.isNaN(p.x())) { System.out.println("NaN!"); System.exit(1); }
+            // every step label set since the last loop, in order (several can start in one loop)
+            List<String> fresh = new ArrayList<>(stepQueue); stepQueue.clear();
+            for (String cur : fresh) {
+                if (cur.equals(last)) continue;
+                if (taking != null) { // pickup over: the rest roll in if there's room
+                    while (came < toCome && in.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE && in.balls < 4) { in.balls++; came++; field.put(taking, field.get(taking) - 1); }
+                    tl.add(String.format("   ## %5.2fs %s take %d gave %d (robot holds %d)", t, taking, takes.get(taking), came, in.balls)); taking = null; }
+                if (label.containsKey(cur)) {
+                    taking = label.get(cur); takeStart = t; came = 0; endedAt = -1; takes.put(taking, takes.get(taking) + 1);
+                    toCome = Math.max(0, field.get(taking) - (takes.get(taking) == 1 ? hidden.get(taking) : 0)); }
+                if (cur.startsWith("short: take it again")) retries++;
+                if (cur.startsWith("skip volley") || cur.startsWith("empty: no volley")) { skipped++; volleyLog.add(String.format("%.1fs skipped (robot really held %d)", t, in.balls)); }
+                if (cur.startsWith("shoot ") && !cur.endsWith("(re-planned)") && !cur.endsWith("(STALLED)")) {
+                    int n = Integer.parseInt(cur.split(" ")[1]); fedCounted += n; fedTrue += in.balls; if (n != in.balls) countOff++;
+                    volleyLog.add(String.format("%.1fs counted %d, really %d", t, n, in.balls)); volleyFed = false; vWait[0] = vWait[1] = vWait[2] = 0; }
+                recSteps.append(String.format("[%.2f,\"%s\",\"%s\"],", t, cur.replace("\"", "'"), robot.tracker.raisedCell()));
+                last = cur;
+                if (cam && last.equals("ALLIANCE_FLOWER_INTAKE") && !knocked[0]) { knocked[0] = true; // a ball falls off the FLOWER
+                    Pose q = side.equals("RED") ? new Pose(10, 36, 0) : new Pose(134, 108, 0);
+                    org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.add(new double[]{q.x(), q.y()});
+                    tl.add(String.format("   -- %5.2fs a POLLEN falls off the alliance FLOWER onto (%.0f, %.0f)", t, q.x(), q.y()));
+                    recEv.append(String.format("[%.2f,\"knock\",%.1f,%.1f],", t, q.x(), q.y())); }
+                tl.add(String.format("%5.2fs  %-36s (%.1f, %.1f, %.0f deg)  raised=%s", t, last, p.x(), p.y(), Math.toDegrees(p.heading()), robot.tracker.raisedCell()));
+            }
+            // balls coming in during a pickup: the i-th of n comes in at (i/n) x 95% of the pickup drive; any left
+            // come in 0.08 s apart once it stops
+            if (taking != null && !f.following() && endedAt < 0) endedAt = t;
+            if (taking != null) while (came < toCome && in.balls < 4 && in.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE
+                    && (f.following() && t > takeStart + 0.1 ? f.completion() >= 0.95 * (came + 1) / toCome : endedAt >= 0 && t >= endedAt + 0.08 * (came + 1))) {
+                in.balls++; came++; field.put(taking, field.get(taking) - 1); }
+            in.simStep(0.02);
+            if (last.equals("done") && doneAt < 0) { doneAt = t; }
+            if (System.getProperty("trace") != null && t >= Double.parseDouble(System.getProperty("trace").split(",")[0]) && t <= Double.parseDouble(System.getProperty("trace").split(",")[1]) && Math.round(t * 50) % 5 == 0) {
+                Pose cp = null; try { cp = f.closestPose(); } catch (Exception e) {}
+                java.lang.reflect.Field fa = Aim.class.getDeclaredField("aiming"); fa.setAccessible(true);
+                java.lang.reflect.Field fr = Aim.class.getDeclaredField("releasedAt"); fr.setAccessible(true);
+                tl.add(String.format("      %5.2fs (%.1f, %.1f) h=%.0f target=%s aiming=%s rel=%.2f v=%.0f %s", t, p.x(), p.y(), Math.toDegrees(p.heading()),
+                    cp == null ? "-" : String.format("%.0f", Math.toDegrees(cp.heading())), fa.get(null), fr.getDouble(null), f.velocity().toVector2D().magnitude(), robot.intake.mode())
+                    + String.format(" turret %.0f->%.0f fly %.0f/%.0f", robot.turret.angle, check.turretAngleFrom(p), robot.flywheel.rpm, robot.flywheel.targetRpm())); }
+            if (doneAt < 0) {
+                String k = last.startsWith("line up") || last.startsWith("face HIVE") || last.startsWith("turn back") || last.startsWith("pushed") ? "turn"
+                        : last.startsWith("shoot") ? "shoot" : last.startsWith("count check") ? "count"
+                        : last.contains("INTAKE") || last.startsWith("MIDDLE") || last.startsWith("camera") ? "pickup"
+                        : last.startsWith("start delay") || last.startsWith("hold") || last.startsWith("pause") || last.startsWith("brake") ? "wait" : "drive";
+                if (k.equals("shoot")) {
+                    String w;
+                    if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { w = "feed";
+                        if (!volleyFed && !volleyLog.isEmpty()) { int li = volleyLog.size() - 1; // what this volley waited for
+                            volleyLog.set(li, volleyLog.get(li) + String.format(" (waited turret %.2f, flywheel %.2f, other %.2f)", vWait[0], vWait[1], vWait[2])); }
+                        volleyFed = true; }
+                    else if (!volleyFed) { int wi = !robot.turret.isOnTarget() ? 0 : !robot.flywheel.isReady() ? 1 : 2; vWait[wi] += 0.02; w = new String[]{"turret", "flywheel", "other"}[wi]; }
+                    else w = f.velocity().toVector2D().magnitude() > 3 ? null : "after";
+                    if (w == null) k = "drive"; else shot.merge(w, 0.02, Double::sum);
+                }
+                cat.merge(k, 0.02, Double::sum);
+                double c = Math.cos(p.heading()), sn = Math.sin(p.heading());
+                for (int cx = -1; cx <= 1; cx += 2) for (int cy = -1; cy <= 1; cy += 2) {
+                    double x = p.x() + cx * 8 * c - cy * 8 * sn, y = p.y() + cx * 8 * sn + cy * 8 * c;
+                    double pen = Math.max(Math.max(-x, x - 144), Math.max(-y, y - 144));
+                    if (pen > wallMax) { wallMax = pen; wallAt = String.format("%.1fs %s (%.1f, %.1f, %.0f deg)", t, last, p.x(), p.y(), Math.toDegrees(p.heading())); }
+                }
+            }
+            if (cam && robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE) {
+                java.util.Iterator<double[]> it = org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.iterator();
+                while (it.hasNext()) { double[] b = it.next(); double dx = b[0] - p.x(), dy = b[1] - p.y(), c = Math.cos(p.heading()), sn = Math.sin(p.heading());
+                    double fwd = dx * c + dy * sn, lf = -dx * sn + dy * c;
+                    if (fwd > -4 && fwd < 10 && Math.abs(lf) < 7 && in.balls < 4) { it.remove(); grabbed++; in.balls++; tl.add(String.format("   ++ %5.2fs picked up a loose ball at (%.1f, %.1f)", t, b[0], b[1]));
+                        recEv.append(String.format("[%.2f,\"pick\",%.1f,%.1f],", t, b[0], b[1])); } }
+            }
+            if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { shootLoops++; worst = Math.max(worst, Math.abs(check.turretAngleFrom(p)));
+                if (!check.canShootFrom(p)) { badLoops++; if (a.length > 4 && a[4].equals("x")) tl.add(String.format("   !! %5.2fs %s at (%.1f, %.1f, %.0f deg) turret %.0f deg, side ok %b, raised %s",
+                    t, last, p.x(), p.y(), Math.toDegrees(p.heading()), check.turretAngleFrom(p), check.onRaisedSide(p), robot.tracker.raisedCell())); } }
+            if (loopN++ % 5 == 0 && (doneAt < 0 || t <= doneAt + 0.5))
+                rec.append(String.format("[%.1f,%.1f,%.1f,%.0f,%d],", t, p.x(), p.y(), Math.toDegrees(p.heading()), robot.intake.mode().ordinal()));
+            if (doneAt > 0 && t > Math.max(doneAt + 0.3, 30.0)) break;
+            simclock.Clock.advanceMs(20);
+        }
+        op.stop();
+        Pose end = f.pose(); Pose park = new AutoPaths(side.equals("RED") ? org.firstinspires.ftc.teamcode.Alliance.RED : org.firstinspires.ftc.teamcode.Alliance.BLUE, f).pose(FieldPoses.PARK);
+        Field apf = BioBuzzAuto.class.getDeclaredField("paths"); apf.setAccessible(true); int rr = ((AutoPaths) apf.get(op)).reroutes;
+        if (rr > 0) System.out.println("re-planned legs: " + rr);
+        Field bf2 = BioBuzzAuto.class.getDeclaredField("blocks"); bf2.setAccessible(true);
+        System.out.println("hive: " + ((AutoBlocks) bf2.get(op)).hive().status() + " | holds=" + tl.stream().filter(x -> x.contains("hold: up CELL")).count());
+        System.out.printf("%-4s %-13s moving-shots=%-5s finished=%s at %.1fs  volleys=%d  dropdown=%d  distToPark=%.1f in  matchStatePose=%s%n",
+            side, custom == null ? a[1] : String.join(">", custom), AutoBlocks.SHOOT_WHILE_DRIVING, doneAt > 0, doneAt, robot.intake.feeds, robot.dropdown.deploys, end.distance(park),
+            org.firstinspires.ftc.teamcode.MatchState.pose != null);
+        System.out.printf("POLLEN: %s count | shot %d, counted %d, volleys miscounted %d, skipped %d, retries %d | %s%n",
+            org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated() ? "intake-current" : cam ? "camera" : "planned",
+            fedTrue, fedCounted, countOff, skipped, retries, String.join("; ", volleyLog));
+        if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
+        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg%n", shootLoops, badLoops, worst);
+        StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
+        cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");
+        System.out.printf("time: %s| wall hit %.0f in/s at %s%n", cs, SimLoc.impact, SimLoc.impactAt);
+        if (a.length > 4 && a[4].equals("x")) tl.forEach(System.out::println);
+        if (System.getProperty("record") != null) {
+            recEv.insert(0, INIT_BALLS);
+            String hv = ((AutoBlocks) bf2.get(op)).hive().status();
+            try (java.io.PrintWriter w = new java.io.PrintWriter(System.getProperty("record"))) {
+                w.printf("{\"done\":%.2f,\"parked\":%b,\"volleys\":%d,\"hive\":\"%s\",\"replans\":%d,\"frames\":[%s],\"steps\":[%s],\"events\":[%s]}",
+                    doneAt, end.distance(park) < 2, robot.intake.feeds, hv, rr, trim(rec), trim(recSteps), trim(recEv));
+            }
+        }
+    }
+}
