@@ -155,6 +155,18 @@ public class AutoBlocks {
      * Switch this in the init menu if moving shots miss.
      */
     public static boolean SHOOT_WHILE_DRIVING = true;
+    /**
+     * false = TEST MODE (init menu SHOOTING OFF): the auto drives and picks up exactly as it would, but never spins the
+     * flywheel, turns the turret or feeds. Each volley is skipped (it waits FEED_SEC, so the timing stays close) and
+     * the robot carries on as if it had fired; the intake current isn't used for counting (planned counts), so a robot
+     * run with no POLLEN in it doesn't take every pickup for a miss. Run it with no POLLEN loaded.
+     */
+    public static boolean SHOOTING = true;
+
+    /** Counting POLLEN by the intake current: calibrated, and not in TEST MODE (SHOOTING off). */
+    private static boolean currentCounts() {
+        return SHOOTING && IntakeBallCounter.calibrated();
+    }
     public static double PARK_NEEDS_SEC = 2.0;
 
     private final Follower follower;
@@ -238,7 +250,7 @@ public class AutoBlocks {
         }
         preAimTurret();
         boolean intaking = robot.intake.mode() == Intake.Mode.INTAKE && !robot.intake.unjamming();
-        if (IntakeBallCounter.calibrated())
+        if (currentCounts())
             ballCounter.update(intaking, intaking ? robot.intake.readCurrentA() : Double.NaN, System.nanoTime());
         if (preloadMeasuredFrom != null) {
             if (ballCounter.measuringFull() && follower.pose().distance(preloadMeasuredFrom) > PRELOAD_MEASURE_MAX_IN)
@@ -270,7 +282,7 @@ public class AutoBlocks {
      * knows without measuring (4 preloaded, 0 after a volley).
      */
     public int onBoard() {
-        boolean current = IntakeBallCounter.calibrated();
+        boolean current = currentCounts();
         if (current && ballCounter.measured()) return ballCounter.count() + notYetIn(ballCounter.count());
         if (USE_POLLEN_CAMERA) return cameraCount();
         return current ? ballCounter.count() : -1;
@@ -311,12 +323,12 @@ public class AutoBlocks {
     /** True if the intake current has measured the robot empty: a volley would shoot nothing. */
     private boolean knownEmpty() {
         // (not while a ball is on its way in: the last ball of the middle sweep, say, that the count hasn't caught)
-        return IntakeBallCounter.calibrated() && ballCounter.measured() && onBoard() == 0 && !ballCounter.ballArriving();
+        return currentCounts() && ballCounter.measured() && onBoard() == 0 && !ballCounter.ballArriving();
     }
 
     /** For telemetry, e.g. "3 (intake current), camera says 3". */
     public String countText() {
-        boolean current = IntakeBallCounter.calibrated();
+        boolean current = currentCounts();
         String zero = current ? String.format(java.util.Locale.US, " [zero %+.2f A, step x%.2f%s]", ballCounter.offsetAmps(), ballCounter.scale(), retriesOff ? ", retries off" : "") : "";
         String main = onBoard() < 0 ? "unknown (calibrate AMPS_WITH_BALLS or turn the camera on)"
                 : onBoard() + (current && ballCounter.measured() ? " (intake current)" : USE_POLLEN_CAMERA ? " (camera)" : " (not measured yet)");
@@ -376,7 +388,7 @@ public class AutoBlocks {
         if (p.load <= 0) return Commands.instant(() -> {});
         int[] before = {0};
         int want = Math.min(MAX_HELD, p.load);
-        return Commands.conditional(() -> IntakeBallCounter.calibrated() && spareMs(i) >= RETRY_NEEDS_MS && !retriesOff,
+        return Commands.conditional(() -> currentCounts() && spareMs(i) >= RETRY_NEEDS_MS && !retriesOff,
                 sequential(
                         // a full pickup reads 4 by now and costs nothing; give a short one a moment for the last ball
                         step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= want)),
@@ -424,9 +436,9 @@ public class AutoBlocks {
         // more). Otherwise look, even if the camera's own count says 4: a ball knocked off where the camera couldn't
         // see it only shows up now. Give the current a moment to catch up with the last ball first.
         return sequential(
-                step("count check", countDecides(() -> !IntakeBallCounter.calibrated() || (ballCounter.measured() && liveCount() >= MAX_HELD))),
+                step("count check", countDecides(() -> !currentCounts() || (ballCounter.measured() && liveCount() >= MAX_HELD))),
                 Commands.conditional(() -> spareMs(i) >= CAMERA_RETURN_MS + 500
-                        && !(IntakeBallCounter.calibrated() && ballCounter.measured() && liveCount() >= MAX_HELD),
+                        && !(currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD),
                 sequential(
                         Commands.instant(() -> lookFrom[0] = System.nanoTime()),
                         step("camera look", AutoCommands.follow(follower, () -> paths.fromHere(look, Heading.constant(entryHeading)), false)),
@@ -653,6 +665,7 @@ public class AutoBlocks {
 
     /** Start tracking the raised CELL; the turret keeps tracking for the rest of auto. */
     public Command trackHive() {
+        if (!SHOOTING) return Commands.instant(() -> {}); // TEST MODE: the turret stays where it is
         return sequential(TurretCommands.track(robot.turret), Commands.instant(() -> turretTracks = true));
     }
 
@@ -699,6 +712,7 @@ public class AutoBlocks {
     }
 
     private Command shootVolley() {
+        if (!SHOOTING) return Commands.waitMs(FEED_SEC * 1000); // TEST MODE: no flywheel, turret or feeding
         if (KEEP_FLYWHEEL_SPINNING) // already at speed (see plan): aim, check, feed
             return race(
                     sequential(TurretCommands.track(robot.turret),
@@ -752,12 +766,13 @@ public class AutoBlocks {
                     HiveTracker.Cell target = hive.volleyStarts();
                     int n = onBoard() >= 0 ? onBoard() : balls; // counted (intake current, camera) if we can, else the plan
                     return sequential(
-                            step("shoot " + n + " into the " + (target == hive.nearCell() ? "near" : "far") + " CELL", shootVolley()),
+                            step((SHOOTING ? "shoot " : "SHOOTING OFF: skip ") + n + " into the "
+                                    + (target == hive.nearCell() ? "near" : "far") + " CELL", shootVolley()),
                             Commands.instant(() -> {
                                 hive.scored(target, n);
                                 ballCounter.shot();
                                 cameraIns.clear();
-                                if (INTAKE_ON_AFTER_VOLLEY && IntakeBallCounter.calibrated()) robot.intake.intake();
+                                if (INTAKE_ON_AFTER_VOLLEY && currentCounts()) robot.intake.intake();
                                 fromPickups = 0;
                                 collectedAtShot = pollenMap.collected();
                             }));
@@ -937,7 +952,7 @@ public class AutoBlocks {
     /** See {@link #MEASURE_PRELOAD_CURRENT}. */
     private Command measurePreloadCurrent() {
         return Commands.instant(() -> {
-            if (!MEASURE_PRELOAD_CURRENT || !IntakeBallCounter.calibrated()) return;
+            if (!MEASURE_PRELOAD_CURRENT || !currentCounts()) return;
             ballCounter.measureFull(HiveSide.PRELOAD);
             preloadMeasuredFrom = follower.pose();
             robot.intake.intake();
@@ -947,7 +962,7 @@ public class AutoBlocks {
     /** The routine's steps, with the flywheel kept at speed the whole time (KEEP_FLYWHEEL_SPINNING), then finish. */
     private Command wrap(List<Command> steps) {
         Command main = sequential(steps.toArray(new Command[0]));
-        if (KEEP_FLYWHEEL_SPINNING) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
+        if (KEEP_FLYWHEEL_SPINNING && SHOOTING) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
         return sequential(main, finish());
     }
 

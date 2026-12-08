@@ -25,7 +25,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * ({@link FieldPoses}, {@link org.firstinspires.ftc.teamcode.auto.Leg}) and rotated for BLUE by
  * {@link Alliance#fromRed}.
  *
- * During init, gamepad 1 picks the routine ({@link Routine}), a start delay and whether to shoot on the move:
+ * During init, gamepad 1 picks the routine ({@link Routine}), a start delay, SHOOTING (OFF = test mode: drives and
+ * picks up, never shoots; see {@link AutoBlocks#SHOOTING}), whether to shoot on the move and the POLLEN camera:
  * D-pad up/down chooses a line, D-pad left/right changes it. The choice is remembered until the app restarts.
  * All paths are built in init, so nothing heavy runs when the match starts.
  *
@@ -43,7 +44,7 @@ public abstract class BioBuzzAuto extends OpMode {
     public static Routine routine = Routine.HOG_RIDER;
     public static double startDelaySec = 0;
     public static double MAX_DELAY_SEC = 15, DELAY_STEP_SEC = 0.5;
-    private static final String[] MENU = {"Routine", "Start delay", "Shoot on the move", "POLLEN camera"};
+    private static final String[] MENU = {"Routine", "Start delay", "Shooting", "Shoot on the move", "POLLEN camera"};
     private int menuLine = 0;
 
     private Follower follower;
@@ -77,10 +78,12 @@ public abstract class BioBuzzAuto extends OpMode {
         updateMenu();
 
         telemetry.addLine("===== " + alliance() + " AUTO =====");
-        telemetry.addLine("PLACE ROBOT: " + FieldPoses.placement(alliance()) + ", 4 POLLEN preloaded");
+        telemetry.addLine("PLACE ROBOT: " + FieldPoses.placement(alliance())
+                + (AutoBlocks.SHOOTING ? ", 4 POLLEN preloaded" : ", NO POLLEN (shooting off: test mode)"));
         String[] values = {
                 routine.label,
                 String.format("%.1f s", startDelaySec),
+                AutoBlocks.SHOOTING ? "ON" : "OFF  ** TEST MODE: no flywheel, turret or feeding; load no POLLEN **",
                 AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
                 AutoBlocks.USE_POLLEN_CAMERA ? "ON (counts POLLEN in, checks the middle, goes back for left-behind POLLEN)" : "OFF"
         };
@@ -119,9 +122,12 @@ public abstract class BioBuzzAuto extends OpMode {
                 startDelaySec = Math.max(0, Math.min(MAX_DELAY_SEC, startDelaySec + dir * DELAY_STEP_SEC));
                 break;
             case 2:
-                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                AutoBlocks.SHOOTING = !AutoBlocks.SHOOTING;
                 break;
             case 3:
+                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                break;
+            case 4:
                 AutoBlocks.USE_POLLEN_CAMERA = !AutoBlocks.USE_POLLEN_CAMERA;
                 break;
         }
@@ -145,7 +151,7 @@ public abstract class BioBuzzAuto extends OpMode {
         MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
 
         Pose pose = follower.pose();
-        telemetry.addData("Routine", routine.label);
+        telemetry.addData("Routine", routine.label + (AutoBlocks.SHOOTING ? "" : "   [SHOOTING OFF: test mode]"));
         telemetry.addData("Step", AutoCommands.currentStep);
         telemetry.addData("Time left", "%.1f s", clock.secondsLeft());
         if (blocks != null) telemetry.addData("HIVE", blocks.hive().status());
