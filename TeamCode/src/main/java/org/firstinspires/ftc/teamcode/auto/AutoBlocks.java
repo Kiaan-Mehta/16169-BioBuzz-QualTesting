@@ -172,7 +172,9 @@ public class AutoBlocks {
      * true = PATHS ONLY (init menu): drive the routine's paths, turns and waits and nothing else. No intake, dropdown,
      * flywheel, turret or feeding; no FLOWER hold, count checks, retries or camera grabs, and volleys are skipped
      * without waiting. The robot makes the same decisions as the full routine (the HIVE plan still assumes each volley
-     * went in), so it drives exactly the legs a match would. Load no POLLEN. For checking the paths on the field.
+     * went in), so it drives exactly the legs a match would, all of them: the time checks that would skip the last
+     * pickup or park early are off. Load no POLLEN. For checking the paths on the field; with "Pause at each point"
+     * (AutoCommands.PAUSE_AT_END_SEC) it stops at the end of every path.
      */
     public static boolean PATHS_ONLY = false;
 
@@ -1024,7 +1026,7 @@ public class AutoBlocks {
             Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)),
                     pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i)); // camera grabs floor balls; retry what it can't see
             if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
-                steps.add(Commands.conditional(() -> clock.secondsLeft() >= lastNeeds(lastNeeds),
+                steps.add(Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds),
                         sequential(piece, toPark(p.exit, p.load, parkNeeds)),
                         toPark(at, onBoard, parkNeeds)));
                 return wrap(steps);
@@ -1105,7 +1107,8 @@ public class AutoBlocks {
     }
 
     public Command ifTimeLeft(double seconds, Command then, Command otherwise) {
-        return Commands.conditional(() -> clock.secondsLeft() >= seconds, then, otherwise);
+        // PATHS ONLY drives every path, however long its pauses take
+        return Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= seconds, then, otherwise);
     }
 
     /** Leave everything safe for the AUTO -> TELEOP transition. */

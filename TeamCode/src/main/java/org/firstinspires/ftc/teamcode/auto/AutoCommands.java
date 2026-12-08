@@ -40,6 +40,52 @@ public final class AutoCommands {
     public static double SETTLE_TIMEOUT_MS = 600;
 
     /**
+     * PATHS ONLY (init menu "Pause at each point"): seconds to stop and hold at the end of every path, so the robot's
+     * real position can be checked against the point the code drove it to. 0 = don't stop. Set before the routine is
+     * built (BioBuzzAuto.start).
+     */
+    public static double PAUSE_AT_END_SEC = 0;
+    /** While paused at a point, the point and where Pedro thinks the robot is, for telemetry ("" otherwise). */
+    public static volatile String pauseInfo = "";
+
+    /** Hold {@code target} (the end of the path just driven) for PAUSE_AT_END_SEC, showing it in {@link #pauseInfo}. */
+    private static Command pauseAtEnd(Follower follower, Supplier<Pose> target, String step) {
+        final long[] from = {0};
+        final Pose[] t = {null};
+        return new CommandBuilder()
+                .setStart(() -> {
+                    from[0] = System.nanoTime();
+                    t[0] = target.get();
+                    if (t[0] != null) follower.hold(t[0]);
+                })
+                .setExecute(() -> {
+                    if (t[0] == null) return;
+                    Pose p = follower.pose();
+                    double dh = Math.toDegrees(Math.atan2(Math.sin(p.heading() - t[0].heading()), Math.cos(p.heading() - t[0].heading())));
+                    pauseInfo = String.format(java.util.Locale.US,
+                            "%.1f s left after %s | point (%.1f, %.1f, %.0f deg) | Pedro (%.1f, %.1f, %.0f deg), %.1f in., %.0f deg off",
+                            Math.max(0, PAUSE_AT_END_SEC - (System.nanoTime() - from[0]) / 1e9), step,
+                            t[0].x(), t[0].y(), Math.toDegrees(t[0].heading()),
+                            p.x(), p.y(), Math.toDegrees(p.heading()), p.distance(t[0]), dh);
+                })
+                .setDone(() -> t[0] == null || (System.nanoTime() - from[0]) / 1e9 >= PAUSE_AT_END_SEC)
+                .setEnd(end -> pauseInfo = "");
+    }
+
+    /** End pose of a path, with the heading it ends on (null for no path). */
+    private static Pose endOf(Path path) {
+        return path == null ? null : path.curve.get(1.0).toPose(path.heading(1.0));
+    }
+
+    /** {@code drive}, then the PATHS ONLY pause at the end of {@code path} when one is set. */
+    private static Command withPause(Command drive, Follower follower, Supplier<Path> path) {
+        if (PAUSE_AT_END_SEC <= 0) return drive;
+        final String[] step = {""};
+        return sequential(Commands.instant(() -> step[0] = currentStep), drive,
+                Commands.lazy(() -> pauseAtEnd(follower, () -> endOf(path.get()), step[0])));
+    }
+
+    /**
      * Like {@code PedroCommands.follow}, plus:
      *  - the path can be built when the step starts (e.g. from wherever the robot is now; null = already there),
      *  - the stall guard above,
@@ -48,7 +94,7 @@ public final class AutoCommands {
      */
     public static Command follow(Follower follower, Supplier<Path> pathSupplier, boolean settle) {
         final State s = new State();
-        return new CommandBuilder()
+        return withPause(new CommandBuilder()
                 .setStart(() -> {
                     s.path = pathSupplier.get();
                     s.stalled = false;
@@ -85,7 +131,7 @@ public final class AutoCommands {
                     if (s.path != null && (s.stalled || end != EndCondition.NATURALLY)) {
                         follower.hold(follower.pose());
                     }
-                });
+                }), follower, () -> s.path);
     }
 
     /**
@@ -97,7 +143,7 @@ public final class AutoCommands {
                                     java.util.function.Consumer<Path> current, double offLimit) {
         final State s = new State();
         final int[] replans = {0};
-        return new CommandBuilder()
+        return withPause(new CommandBuilder()
                 .setStart(() -> {
                     s.path = first.get();
                     s.stalled = false;
@@ -142,7 +188,7 @@ public final class AutoCommands {
                     // the next pickup starts (333 deg instead of 90 at the far FLOWER), so the robot swung toward it
                     // until the next step took over. Hold the end with the heading the leg gives now.
                     else follower.hold(s.path.curve.get(1.0).toPose(s.path.heading(1.0)));
-                });
+                }), follower, () -> s.path);
     }
 
     /** Most re-plans in one leg (a robot pinned against us shouldn't make it re-plan forever). */
