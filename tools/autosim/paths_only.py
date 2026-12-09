@@ -4,7 +4,7 @@
 usage: ./paths_only.py OUT_PREFIX [extra -D options...]   (AUTOSIM_BUILD=dir, P=parallel runs)
 Writes OUT_PREFIX.txt (summary, failures, red/blue point mismatches) and OUT_PREFIX.raw (every run, step by step).
 Fails: not finished, an error, not parked, past the middle (G402), a turn over 30 deg at a FLOWER, within 0.5 in. of a
-FLOWER, hitting a FLOWER over 7 in/s, a wall hit over 15 in/s, a stalled leg, legs other than in the routine's other runs
+FLOWER, hitting a FLOWER over 15 in/s (a match meets the alliance FLOWER at ~10), a wall hit over 15 in/s, a stalled leg, legs other than in the routine's other runs
 (every pause / delay, red and blue must drive the same legs); with a pause: a path without its pause, a pause that ends
 over 1 in. / 3 deg from its point (more where the point is inside a FLOWER on purpose: the AF grab, 1.5 in.) or shorter
 than set. Blue pause points must be red's reflected: (144 - x, 144 - y, heading + 180)."""
@@ -55,7 +55,7 @@ for j, o in res.items():
     if mm and int(mm.group(1)) > 15: why.append('wall hit %s in/s at %s' % (mm.group(1), mm.group(2).strip()))
     if 'STALLED' in o: why.append('stalled: ' + ';'.join(re.findall(r'\d+\.\d+s  (\S[^\n]*STALLED)', o))[:150])
     mm = g(r'flowers: solid \| hit one at (\d+) in/s \(([^\n]*)\)')
-    if mm and int(mm.group(1)) > 7: why.append('hit a FLOWER at %s in/s (%s)' % (mm.group(1), mm.group(2)))
+    if mm and int(mm.group(1)) > 15: why.append('hit a FLOWER at %s in/s (%s)' % (mm.group(1), mm.group(2)))
     driven = []
     for name in re.findall(r'^ *\d+\.\d+s  ([A-Z_]+)\b', o, re.M):
         if name in legs and (not driven or driven[-1] != name): driven.append(name)

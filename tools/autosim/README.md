@@ -87,7 +87,7 @@ Every run must drive the same legs as its routine with no pause or delay (red an
 must end in its pause, each pause must end within 1 in. / 3 deg of its point (or as close as the FLOWER lets it, plus
 0.3 in.) and last as long as set (FastSim's `pauses:` line and the `||` lines with `x`), and blue's points must be red's
 reflected. It also fails a stalled leg, a FLOWER turn over 30 deg, a pass within 0.5 in. of a FLOWER, hitting a FLOWER
-over 7 in/s and crossing the middle (G402). Results in OUT.txt, every run in OUT.raw.
+over 15 in/s (a match meets the alliance FLOWER at ~10 in/s) and crossing the middle (G402). Results in OUT.txt, every run in OUT.raw.
 
 `check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, still has
 POLLEN on board when AUTO ends (`end: POLLEN on board at 30 s=..., at the end=...`), miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
