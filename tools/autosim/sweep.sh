@@ -3,7 +3,7 @@
 # (the menu's other settings, the real shooter model, hardware faults). Lines are tagged "camera/CONFIG" for
 # check_verify.py:   ./sweep.sh > sweep.txt && python3 check_verify.py sweep.txt
 # One config only: ./sweep.sh delay15      Runs 4 at a time (P=8 ./sweep.sh for 8).
-cd "$(dirname "$0")/.build"
+cd "$(dirname "$0")/${AUTOSIM_BUILD:-.build}"
 R=$(grep -o '^    [A-Z_]*("' ../../../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto/Routine.java | tr -d ' ("' | grep -v PATH_TEST)
 A=-Dset.BioBuzzAuto
 # name | java options | sim time limit (s)
