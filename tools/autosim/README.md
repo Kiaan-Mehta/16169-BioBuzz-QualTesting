@@ -75,14 +75,16 @@ start delay 5 s and 15 s (the menu's most), PATHS ONLY with and without a 2 s pa
 `-Dshooter=real` (also with a 15 s delay), the intake current uncalibrated (as it ships; also with a 15 s delay),
 and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
 
-`check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, ends holding a
-load, miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
+`check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, still has
+POLLEN on board when AUTO ends (`end: POLLEN on board at 30 s=..., at the end=...`), miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
 0.5 in. of a FLOWER it is passing, crosses the middle, ends less than 1 in. into the LOADING ZONE, or is under the
 HIVE with the intake on less than 1 s after a TIP. Also: less than 1 in. into the LOADING ZONE when AUTO ends,
 a 5th POLLEN offered to a running intake with 4 on board (G407), or a volley skipped while it really holds POLLEN.
 With a shooter fault it can't score, so a held load and the volley counts aren't checked; SHOOTING OFF is a test
 mode that keeps everything it picks up, so neither are they nor G407; PATHS ONLY with a pause runs past 30 s by
-design, so PARK is judged where it ends.
+design, so PARK is judged where it ends. A volley held for a while because the up CELL is out of reach (`holds=1`:
+the HIVE didn't tip as planned, e.g. a FLOWER gave 3) is the right call, not a failure; the summary line counts
+those runs.
 
 `-Dshooter=real`: the turret swings at `TurretConstants.SERVO_MAX_DEG_PER_SEC` within its limits and is on target
 inside `ON_TARGET_TOLERANCE_DEG`; the flywheel runs the real control law against a motor with a 0.6 s time constant
