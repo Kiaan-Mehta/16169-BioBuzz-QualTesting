@@ -902,11 +902,14 @@ public class AutoBlocks {
     }
 
     /**
-     * True if the robot still holds POLLEN a volley didn't fire (or held) and a pickup could take it past 4 (G407):
-     * nothing counts them, or the count says it's full.
+     * True if the robot still holds POLLEN a volley didn't fire (or held) and pickup {@code p} could take it past 4
+     * (G407): nothing counts them, the count says it's full, or what it holds plus what {@code p} brings is more than
+     * 4 (holding 1, the GARDEN's 4 would offer the intake a 5th faster than the guard in {@link #update} can stop it).
      */
-    private boolean mustSkipPickup() {
-        return kept > 0 && (onBoard() < 0 || onBoard() >= MAX_HELD);
+    private boolean mustSkipPickup(Pickup p) {
+        if (kept <= 0) return false;
+        int n = onBoard();
+        return n < 0 || n >= MAX_HELD || n + Math.min(MAX_HELD, p.load) > MAX_HELD;
     }
 
     /**
@@ -1078,8 +1081,8 @@ public class AutoBlocks {
             Pickup p = order[i];
             Command pickup = sequential(Commands.instant(() -> kept = -1),
                     pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i)); // camera grabs floor balls; retry what it can't see
-            Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(this::mustSkipPickup,
-                    step("skip " + p.label + ": still holding POLLEN a volley didn't fire", Commands.instant(() -> {})), pickup));
+            Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
+                    step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
             if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
                 steps.add(Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds),
                         sequential(piece, toPark(p.exit, p.load, parkNeeds)),
