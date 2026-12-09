@@ -150,6 +150,9 @@ public abstract class BioBuzzAuto extends OpMode {
     public void start() {
         AutoCommands.PAUSE_AT_END_SEC = AutoBlocks.PATHS_ONLY ? pauseSec : 0; // read when the routine is built, just below
         robot.tracker.cameraSetsRaised = !AutoBlocks.PATHS_ONLY; // PATHS ONLY: the plan's TIPs, not the camera's HIVE
+        // The robot is where it was placed: START. Set the pose again (init set it too): the Pinpoint counts every
+        // move after INIT, so a robot slid into place after INIT would start off by that much. Clears any camera offset.
+        follower.setPose(paths.pose(FieldPoses.START));
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);
         schedule(sequential(

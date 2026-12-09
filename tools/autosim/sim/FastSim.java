@@ -175,6 +175,10 @@ public class FastSim {
         op.telemetry = new Telemetry(){ public Object addLine(String s){return null;} public Object addData(String c, Object v){return null;} public Object addData(String c, String f, Object... x){return null;} };
 
         op.init(); for (int i = 0; i < 5; i++) { op.init_loop(); simclock.Clock.advanceMs(20); }
+        // -Dinitnudge=dx,dy: the robot is slid into its start spot after INIT; the Pinpoint counts that move, so it
+        // reads (dx, dy) in. off the real pose until something sets the pose again
+        if (System.getProperty("initnudge") != null) { String[] n = System.getProperty("initnudge").split(",");
+            ((org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer) Constants.simFollower.localizer).shift(Double.parseDouble(n[0]), Double.parseDouble(n[1])); }
         Field rf = BioBuzzAuto.class.getDeclaredField("robot"); rf.setAccessible(true); Robot robot = (Robot) rf.get(op);
         Follower f = Constants.simFollower;
         // optional 6th arg "camera": POLLEN camera on, with fake loose balls (red side, rotated for blue)
