@@ -66,7 +66,8 @@ Hardware faults (`-Dfault=a,b@t:dur`, `sim/simclock/Faults.java`): `nospin` (the
 `turretstuck` (never on target), `zerocurrent` (the intake current reads 0 A), `blindcam` (the POLLEN camera sees
 nothing), `nanpose@t:dur` (the Pinpoint reports NaN; the sim, like a REV hub, turns a NaN motor power into 0) and
 `pin@t:dur` (another robot holds ours where it is; with a pause, FastSim's `pauses:` line gives the drive power into
-it once the stall guard has had STALL_MS to see it). `-Dflowers=solid`: the FLOWERs stop the robot like walls
+it once the stall guard has had STALL_MS to see it). `-Dinitnudge=dx,dy`: the robot is slid into its start spot after INIT, so
+the Pinpoint reads (dx, dy) in. off (the pauses' "real" column shows it). `-Dflowers=solid`: the FLOWERs stop the robot like walls
 (`flowers:` line: the fastest hit). `-Dhivecam=untipped`: the HIVE camera keeps seeing the HIVE as it
 was at the start, as in PATHS ONLY on a real field (nothing is scored, so it never tips), and puts that CELL back
 0.1 s after the routine's planned TIP changes it, like the real tracker. `-Dshort=AF:2` is a FLOWER that gives 2 fewer, `-Dpreload=0`
