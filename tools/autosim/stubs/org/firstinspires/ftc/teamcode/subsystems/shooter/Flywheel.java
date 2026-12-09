@@ -6,6 +6,7 @@ import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstant
  * for 6000 rpm x power with time constant TAU_SEC, and coasts down with COAST_TAU_SEC when the power is 0; the shot
  * table for rpm and hood angle, the hood at HOOD_MAX_DEG_PER_SEC, ready after READY_TIME_SEC within READY_TOLERANCE_RPM.
  * TAU_SEC and COAST_TAU_SEC are guesses: measure them on the robot.
+ * -Dfault=nospin: never gets to speed (rpm 0, never ready), whatever it is told.
  */
 public class Flywheel { public static final boolean REAL = "real".equals(System.getProperty("shooter"));
  public static double FREE_RPM = 6000, TAU_SEC = Double.parseDouble(System.getProperty("flyTau", "0.6")), COAST_TAU_SEC = Double.parseDouble(System.getProperty("flyCoast", "4"));
@@ -19,9 +20,9 @@ public class Flywheel { public static final boolean REAL = "real".equals(System.
  public void setTargetForDistance(double d){ if (!REAL) { setTargetRpm(3000 + 10*d); return; } setTargetRpm(interp(TABLE_RPM, d)); hoodWant = interp(TABLE_SHOT_DEG, d); }
  static double interp(double[] v, double d){ double[] x = TABLE_DISTANCE_IN; if (d <= x[0]) return v[0]; for (int i = 1; i < x.length; i++) if (d <= x[i]) return v[i-1] + (v[i]-v[i-1]) * (d - x[i-1]) / (x[i] - x[i-1]); return v[v.length-1]; }
  public void idle(){ target = 0; } public void stop(){ target = 0; }
- public boolean isReady(){ if (!REAL) return target > 0 && (System.nanoTime()-since)/1e9 > 0.8;
+ public boolean isReady(){ if (simclock.Faults.on("nospin")) return false; if (!REAL) return target > 0 && (System.nanoTime()-since)/1e9 > 0.8;
   return readySince >= 0 && (System.nanoTime() - readySince) / 1e9 >= READY_TIME_SEC && Math.abs(hoodDeg - hoodWant) < HOOD_READY_TOLERANCE_DEG; }
  public double targetRpm(){ return target; }
  /** default mode: rises evenly to the target over the 0.8 s it takes to be ready */
- public double rpm(){ if (REAL) return rpm; if (target <= 0) return 0; double t = (System.nanoTime() - since) / 1e9; return target * Math.min(1, t / 0.8); }
+ public double rpm(){ if (simclock.Faults.on("nospin")) return 0; if (REAL) return rpm; if (target <= 0) return 0; double t = (System.nanoTime() - since) / 1e9; return target * Math.min(1, t / 0.8); }
  public static double rpmForDistance(double d){ return interp(TABLE_RPM, d); } }

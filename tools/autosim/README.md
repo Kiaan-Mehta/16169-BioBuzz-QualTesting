@@ -17,6 +17,7 @@ Each run checks every volley's counted number against what was really in the rob
     ./verify.sh    # every routine x red/blue x shooting on/off x camera on/off, one line each
     ./verify.sh > verify.txt && python3 check_verify.py verify.txt   # pass/fail, as CI runs it
     SIM_OPTS=-Dshooter=real ./verify.sh   # the same, with the turret and flywheel taking real time
+    ./sweep.sh > sweep.txt && python3 check_verify.py sweep.txt   # the same matrix under 16 more settings (~15 min)
 
 One run, from `.build`:
 
@@ -34,6 +35,10 @@ One run, from `.build`:
     java -Dshooter=real -cp out FastSim RED HOG_RIDER true 34 x        # turret slews, flywheel spins up and recovers
     java -Dshooter=real -DflyTau=0.4 -DflyCoast=3 ...                  # flywheel time constants (s), once measured
     java -Drest=12,8,4 -cp out FastSim RED ORDER:AF,SF,MID true 34 x   # an order with camera grabs / retries allowed
+    java -Dset.BioBuzzAuto.startDelaySec=15 -cp out FastSim RED HOG_RIDER false 40 x   # init-menu settings too
+    java -Dset.AutoBlocks.PATHS_ONLY=true -Dset.BioBuzzAuto.pauseSec=2 -Dpreload=0 -cp out FastSim RED HOG_RIDER false 300 x
+    java -Dfault=nospin -cp out FastSim RED HOG_RIDER false 40 x       # flywheel never gets to speed
+    java -Dfault=nanpose@6:0.3,pin@10:2 -cp out FastSim RED HOG_RIDER false 34 x   # Pinpoint NaN 6-6.3 s, pinned 10-12 s
 
 Each run prints when it finished, volleys, feeding loops spent off the up CELL's half or out of turret reach (must be
 0), loads held, how hard it hit a wall, a `POLLEN:` line (balls shot vs counted, miscounted volleys, skipped empty
@@ -57,10 +62,27 @@ And a `rules:` line for the game rules (auto/README, "The game rules the autos f
 robot got past the middle (G402, negative: it stayed that far short), how far into the LOADING ZONE it ends (PARK),
 and how soon after a HIVE TIP it was under the HIVE with the intake on (G409).
 
+Hardware faults (`-Dfault=a,b@t:dur`, `sim/simclock/Faults.java`): `nospin` (the flywheel never gets to speed),
+`turretstuck` (never on target), `zerocurrent` (the intake current reads 0 A), `blindcam` (the POLLEN camera sees
+nothing), `nanpose@t:dur` (the Pinpoint reports NaN; the sim, like a REV hub, turns a NaN motor power into 0) and
+`pin@t:dur` (another robot holds ours where it is). `-Dshort=AF:2` is a FLOWER that gives 2 fewer, `-Dpreload=0`
+starts empty (PATHS ONLY and SHOOTING OFF are run that way). The last two lines of every run: `rules:` also gives
+how far into the LOADING ZONE the robot is when AUTO ends, 30 s after START (the start delay counts), and how many
+loops a 5th POLLEN was there for a running intake with 4 on board (G407); `end:` the POLLEN on board at 30 s.
+
+`sweep.sh` runs the verify matrix (every routine, red and blue, shooting on the move on/off, camera off/on) under:
+start delay 5 s and 15 s (the menu's most), PATHS ONLY with and without a 2 s pause, SHOOTING OFF,
+`-Dshooter=real` (also with a 15 s delay), the intake current uncalibrated (as it ships; also with a 15 s delay),
+and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
+
 `check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, ends holding a
 load, miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
 0.5 in. of a FLOWER it is passing, crosses the middle, ends less than 1 in. into the LOADING ZONE, or is under the
-HIVE with the intake on less than 1 s after a TIP.
+HIVE with the intake on less than 1 s after a TIP. Also: less than 1 in. into the LOADING ZONE when AUTO ends,
+a 5th POLLEN offered to a running intake with 4 on board (G407), or a volley skipped while it really holds POLLEN.
+With a shooter fault it can't score, so a held load and the volley counts aren't checked; SHOOTING OFF is a test
+mode that keeps everything it picks up, so neither are they nor G407; PATHS ONLY with a pause runs past 30 s by
+design, so PARK is judged where it ends.
 
 `-Dshooter=real`: the turret swings at `TurretConstants.SERVO_MAX_DEG_PER_SEC` within its limits and is on target
 inside `ON_TARGET_TOLERANCE_DEG`; the flywheel runs the real control law against a motor with a 0.6 s time constant
