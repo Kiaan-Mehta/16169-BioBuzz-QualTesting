@@ -206,6 +206,15 @@ public final class Heading {
         return Angle.normalize(from + longWay / 2);
     }
 
+    /**
+     * True if turning in place at {@code x} from {@code from} to {@code to}, the short way, keeps every part of the
+     * robot at least {@code margin} (in.) off the middle.
+     */
+    public static boolean turnClearOfMiddle(double x, double from, double to, double margin) {
+        double toward = x < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - x) - margin;
+        return room >= RobotShape.CORNER_RADIUS || routeReach(from, Angle.normalizeSigned(to - from), toward) <= room;
+    }
+
     /** The robot's heading when its current leg started (AutoCommands sets it): which way a big turn goes round. */
     public static double legStartHeading = Double.NaN;
 
