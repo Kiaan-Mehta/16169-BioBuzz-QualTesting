@@ -59,31 +59,49 @@ public final class AutoCommands {
 
     /**
      * Hold {@code target} (the end of the path just driven): until the robot gets there (see PAUSE_ARRIVE_IN), then
-     * for PAUSE_AT_END_SEC, showing the point and Pedro's pose in {@link #pauseInfo}.
+     * for PAUSE_AT_END_SEC, showing the point and Pedro's pose in {@link #pauseInfo}. If the stall guard gave up on
+     * the path ({@code stalled}: something, a FLOWER say, stopped the robot more than STALL_FAR_IN short), it holds where the robot is
+     * instead, so it doesn't drive into what stopped it for the whole pause; the PAUSED line still shows the point.
+     * The same stall guard runs during the pause: stuck more than STALL_FAR_IN from what it holds for STALL_MS (held
+     * back by hand, say), it holds where it is from then on, and the pause counts from then.
      */
-    private static Command pauseAtEnd(Follower follower, Supplier<Pose> target, String step) {
+    private static Command pauseAtEnd(Follower follower, Supplier<Pose> target, java.util.function.BooleanSupplier stalled, String step) {
         final long[] from = {0, 0}; // pause started, robot got to the point (0 = not yet)
-        final Pose[] t = {null};
+        final Pose[] t = {null, null, null}; // the path's end, what is held, where the robot last moved
+        final long[] moved = {0};
         return new CommandBuilder()
                 .setStart(() -> {
-                    from[0] = System.nanoTime();
+                    from[0] = moved[0] = System.nanoTime();
                     from[1] = 0;
                     t[0] = target.get();
-                    if (t[0] != null) follower.hold(t[0]);
+                    t[1] = t[0] == null ? null : stalled.getAsBoolean() ? follower.pose() : t[0];
+                    t[2] = follower.pose();
+                    if (t[1] != null) follower.hold(t[1]);
                 })
                 .setExecute(() -> {
                     if (t[0] == null) return;
                     Pose p = follower.pose();
-                    double dh = Math.toDegrees(Math.atan2(Math.sin(p.heading() - t[0].heading()), Math.cos(p.heading() - t[0].heading())));
                     long now = System.nanoTime();
-                    if (from[1] == 0 && ((p.distance(t[0]) <= PAUSE_ARRIVE_IN && Math.abs(dh) <= PAUSE_ARRIVE_DEG
+                    double turned = Math.toDegrees(Math.abs(Math.atan2(Math.sin(p.heading() - t[2].heading()), Math.cos(p.heading() - t[2].heading()))));
+                    if (p.distance(t[1]) <= STALL_FAR_IN || p.distance(t[2]) > STALL_MOVE_IN || turned > STALL_TURN_DEG) {
+                        t[2] = p;
+                        moved[0] = now;
+                    } else if ((now - moved[0]) / 1e6 > STALL_MS) { // stuck short of it: stop pushing
+                        t[1] = t[2] = p;
+                        moved[0] = now;
+                        follower.hold(p);
+                        if (from[1] == 0) from[1] = now;
+                    }
+                    double dh = Math.toDegrees(Math.atan2(Math.sin(p.heading() - t[0].heading()), Math.cos(p.heading() - t[0].heading())));
+                    double dhHeld = Math.toDegrees(Math.atan2(Math.sin(p.heading() - t[1].heading()), Math.cos(p.heading() - t[1].heading())));
+                    if (from[1] == 0 && ((p.distance(t[1]) <= PAUSE_ARRIVE_IN && Math.abs(dhHeld) <= PAUSE_ARRIVE_DEG
                             && follower.velocity().toVector2D().magnitude() < PAUSE_STILL_SPEED)
                             || (now - from[0]) / 1e6 >= PAUSE_ARRIVE_MAX_MS)) from[1] = now;
                     String left = from[1] == 0 ? "getting there"
                             : String.format(java.util.Locale.US, "%.1f s left", Math.max(0, PAUSE_AT_END_SEC - (now - from[1]) / 1e9));
                     pauseInfo = String.format(java.util.Locale.US,
                             "%s after %s | point (%.1f, %.1f, %.0f deg) | Pedro (%.1f, %.1f, %.0f deg), %.1f in., %.0f deg off",
-                            left, step, t[0].x(), t[0].y(), Math.toDegrees(t[0].heading()),
+                            left, t[1] == t[0] ? step : step + " (STALLED: holding where it stopped)", t[0].x(), t[0].y(), Math.toDegrees(t[0].heading()),
                             p.x(), p.y(), Math.toDegrees(p.heading()), p.distance(t[0]), dh);
                 })
                 .setDone(() -> t[0] == null || (from[1] != 0 && (System.nanoTime() - from[1]) / 1e9 >= PAUSE_AT_END_SEC))
@@ -95,12 +113,12 @@ public final class AutoCommands {
         return path == null ? null : path.curve.get(1.0).toPose(path.heading(1.0));
     }
 
-    /** {@code drive}, then the PATHS ONLY pause at the end of {@code path} when one is set. */
-    private static Command withPause(Command drive, Follower follower, Supplier<Path> path) {
+    /** {@code drive}, then the PATHS ONLY pause at the end of {@code path} when one is set ({@code stalled}: see pauseAtEnd). */
+    private static Command withPause(Command drive, Follower follower, Supplier<Path> path, java.util.function.BooleanSupplier stalled) {
         if (PAUSE_AT_END_SEC <= 0) return drive;
         final String[] step = {""};
         return sequential(Commands.instant(() -> step[0] = currentStep), drive,
-                Commands.lazy(() -> pauseAtEnd(follower, () -> endOf(path.get()), step[0])));
+                Commands.lazy(() -> pauseAtEnd(follower, () -> endOf(path.get()), stalled, step[0])));
     }
 
     /**
@@ -116,6 +134,7 @@ public final class AutoCommands {
                 .setStart(() -> {
                     s.path = pathSupplier.get();
                     s.stalled = false;
+                    s.gaveUp = false;
                     s.endedNanos = 0;
                     if (s.path == null) return;
                     Heading.legStartHeading = follower.pose().heading();
@@ -134,7 +153,8 @@ public final class AutoCommands {
                         s.lastMoveNanos = System.nanoTime();
                     } else if ((System.nanoTime() - s.lastMoveNanos) / 1e6 > STALL_MS) {
                         s.stalled = true; // pinned: give up on the leg (or, within STALL_FAR_IN of its end, call it done)
-                        if (follower.distanceToEndpoint() > STALL_FAR_IN) setStep(currentStep + " (STALLED)");
+                        s.gaveUp = follower.distanceToEndpoint() > STALL_FAR_IN;
+                        if (s.gaveUp) setStep(currentStep + " (STALLED)");
                     }
                 })
                 .setDone(() -> {
@@ -149,7 +169,7 @@ public final class AutoCommands {
                     if (s.path != null && (s.stalled || end != EndCondition.NATURALLY)) {
                         follower.hold(follower.pose());
                     }
-                }), follower, () -> s.path);
+                }), follower, () -> s.path, () -> s.gaveUp);
     }
 
     /**
@@ -165,6 +185,7 @@ public final class AutoCommands {
                 .setStart(() -> {
                     s.path = first.get();
                     s.stalled = false;
+                    s.gaveUp = false;
                     replans[0] = 0;
                     if (s.path == null) return;
                     Heading.legStartHeading = follower.pose().heading();
@@ -194,7 +215,8 @@ public final class AutoCommands {
                         s.lastMoveNanos = System.nanoTime();
                     } else if ((System.nanoTime() - s.lastMoveNanos) / 1e6 > STALL_MS) {
                         s.stalled = true; // pinned: give up on the leg (or, within STALL_FAR_IN of its end, call it done)
-                        if (follower.distanceToEndpoint() > STALL_FAR_IN) setStep(currentStep + " (STALLED)");
+                        s.gaveUp = follower.distanceToEndpoint() > STALL_FAR_IN;
+                        if (s.gaveUp) setStep(currentStep + " (STALLED)");
                     }
                 })
                 .setDone(() -> s.path == null || s.stalled || follower.atParametricEnd())
@@ -206,7 +228,7 @@ public final class AutoCommands {
                     // the next pickup starts (333 deg instead of 90 at the far FLOWER), so the robot swung toward it
                     // until the next step took over. Hold the end with the heading the leg gives now.
                     else follower.hold(s.path.curve.get(1.0).toPose(s.path.heading(1.0)));
-                }), follower, () -> s.path);
+                }), follower, () -> s.path, () -> s.gaveUp);
     }
 
     /** Most re-plans in one leg (a robot pinned against us shouldn't make it re-plan forever). */
@@ -340,7 +362,7 @@ public final class AutoCommands {
         Path path;
         Pose lastPose;
         long lastMoveNanos, endedNanos;
-        boolean stalled;
+        boolean stalled, gaveUp; // gaveUp: stalled more than STALL_FAR_IN from the end (STALLED)
         int checks;
     }
 }
