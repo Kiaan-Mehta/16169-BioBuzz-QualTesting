@@ -266,7 +266,16 @@ public class HiveTracker {
         updateCorrection(measuredX, measuredY, priorPosition(cell, isRaised), d.percentClusterFound);
     }
 
+    /**
+     * False: what the camera sees no longer changes which CELL is raised; only {@link #setRaisedCell} does. Auto's
+     * PATHS ONLY turns it off at the start: nothing is scored, so the HIVE the camera sees never tips, and after the
+     * routine's planned TIP the camera put the old CELL back within FRAMES_TO_CONFIRM_TIP frames; the robot then
+     * turned and aimed for a different CELL than in a match (other turns, other points). Pose correction still runs.
+     */
+    public boolean cameraSetsRaised = true;
+
     private void updateRaised(Cell observedRaised) {
+        if (!cameraSetsRaised) return;
         if (!raisedConfirmedByCamera) {
             raised = observedRaised;
             raisedConfirmedByCamera = true;

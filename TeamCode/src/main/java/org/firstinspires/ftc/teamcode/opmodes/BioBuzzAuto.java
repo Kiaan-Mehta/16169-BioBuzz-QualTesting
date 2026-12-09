@@ -149,6 +149,7 @@ public abstract class BioBuzzAuto extends OpMode {
     @Override
     public void start() {
         AutoCommands.PAUSE_AT_END_SEC = AutoBlocks.PATHS_ONLY ? pauseSec : 0; // read when the routine is built, just below
+        robot.tracker.cameraSetsRaised = !AutoBlocks.PATHS_ONLY; // PATHS ONLY: the plan's TIPs, not the camera's HIVE
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);
         schedule(sequential(
