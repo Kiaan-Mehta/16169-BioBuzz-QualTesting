@@ -41,6 +41,11 @@ public class Robot {
     private final Supplier<Pose> pose;
     /** Null if Constants.create() doesn't wrap its localizer: then the camera only corrects the aim. */
     private final CorrectedLocalizer localizer;
+    /**
+     * False: the turret camera's correction is not moved into the Pedro pose (it still corrects the aim). Auto's
+     * PATHS ONLY turns it off at START, so the paths are checked on odometry alone (see BioBuzzAuto.start).
+     */
+    public boolean correctPose = true;
 
     public Robot(HardwareMap hardwareMap, Alliance alliance, Follower follower) {
         this.pose = follower::pose;
@@ -65,7 +70,7 @@ public class Robot {
     /** Once per loop, after follower.update() and Scheduler.execute(). */
     public void update() {
         turret.update();
-        if (localizer != null) {
+        if (localizer != null && correctPose) {
             double[] shift = turret.correctPose(localizer);
             if (shift != null) pollen.shiftField(shift[0], shift[1]);
         }
@@ -79,7 +84,8 @@ public class Robot {
             telemetry.addData("Pose correction", "off (Constants.create has no CorrectedLocalizer)");
         } else {
             double[] offset = localizer.offset();
-            telemetry.addData("Pose correction applied", "(%.1f, %.1f) in", offset[0], offset[1]);
+            telemetry.addData("Pose correction applied", "(%.1f, %.1f) in%s", offset[0], offset[1],
+                    correctPose ? "" : " (off: paths only)");
         }
         turret.addTelemetry(telemetry);
         flywheel.addTelemetry(telemetry);
