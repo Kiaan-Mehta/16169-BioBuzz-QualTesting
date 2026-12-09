@@ -686,10 +686,49 @@ public class AutoBlocks {
      * it first backs straight out of the FLOWER's zone (RobotShape): a corner swung round there would hit it.
      */
     public Command turnTo(String label, java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
-        return sequential(leaveFlower(), turnInPlace(label, fieldHeading, () -> {
+        java.util.function.Supplier<Pose> hold = () -> {
             Pose p = at.get();
             return RobotShape.inFlowerZone(p) ? follower.pose() : p;
-        }));
+        };
+        return sequential(settleNearFlower(fieldHeading, hold), leaveFlower(), turnInPlace(label, fieldHeading, hold));
+    }
+
+    /**
+     * A turn in place (more than ALIGN_DEG) that starts while the robot still rolls toward a FLOWER at over
+     * FLOWER_SETTLE_SPEED (in/s), within RobotShape.FLOWER_HOLD_IN + FLOWER_SETTLE_MARGIN_IN of it or coasting to
+     * there, first holds the turn's point until the robot has stopped closing in and is that far out again (or as far
+     * as that point; at most FLOWER_SETTLE_MS). A leg that ends at the far FLOWER's line-up point still doing 15-18
+     * in/s would otherwise slide on while turning (a turn in place also drifts 1-2 in.), close enough for a corner
+     * to sweep into the FLOWER. Elsewhere it turns at once.
+     */
+    public static double FLOWER_SETTLE_SPEED = 4, FLOWER_SETTLE_MARGIN_IN = 3, FLOWER_SETTLE_MS = 600;
+
+    private Command settleNearFlower(java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
+        return Commands.lazy(() -> {
+            Pose p = follower.pose();
+            com.pedropathing.math.Vector2D v = follower.velocity().toVector2D();
+            double speed = v.magnitude(), coast = speed * speed / (2 * Router.ACCEL); // where it would coast to
+            double x = p.x() + coast * Math.cos(v.theta()), y = p.y() + coast * Math.sin(v.theta());
+            double clear = RobotShape.FLOWER_HOLD_IN + FLOWER_SETTLE_MARGIN_IN;
+            if (closingOnFlower() < FLOWER_SETTLE_SPEED
+                    || Math.abs(angleError(p.heading(), fieldHeading.getAsDouble())) < Math.toRadians(ALIGN_DEG)
+                    || Math.min(RobotShape.flowerGap(p.x(), p.y()), RobotShape.flowerGap(x, y)) >= clear)
+                return Commands.instant(() -> {});
+            Pose a = at.get();
+            double out = Math.min(clear, RobotShape.flowerGap(a.x(), a.y()) - 0.5);
+            follower.hold(new Pose(a.x(), a.y(), p.heading()));
+            return step("hold still, then turn", race(Commands.waitUntil(() -> closingOnFlower() < FLOWER_SETTLE_SPEED
+                            && RobotShape.flowerGap(follower.pose().x(), follower.pose().y()) >= out),
+                    Commands.waitMs(FLOWER_SETTLE_MS)));
+        });
+    }
+
+    /** How fast (in/s) the robot is closing in on the nearest FLOWER (negative: moving away). */
+    private double closingOnFlower() {
+        Pose p = follower.pose();
+        Velocity v = follower.velocity();
+        double dt = 0.05;
+        return (RobotShape.flowerGap(p.x(), p.y()) - RobotShape.flowerGap(p.x() + v.vx * dt, p.y() + v.vy * dt)) / dt;
     }
 
     /** At a FLOWER: back straight away from its wall until out of its zone, still square to it. Else nothing. */
