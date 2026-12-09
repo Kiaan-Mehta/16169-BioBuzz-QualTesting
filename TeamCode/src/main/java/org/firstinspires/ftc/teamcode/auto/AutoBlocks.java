@@ -61,6 +61,13 @@ public class AutoBlocks {
     /** Give up on one volley after this long (aim + spin-up + feed) so the routine keeps going. */
     public static double SHOOT_TIMEOUT_MS = 3000;
     /**
+     * A volley counts as fired once the intake has fed for this share of its feed time (FEED_SEC). One that timed
+     * out sooner (flywheel never at speed, turret never on target) didn't empty the robot: it keeps the POLLEN that
+     * can't have left, the HIVE count only gets what can have gone in, and the robot picks up nothing more until a
+     * later volley fires (G407: never more than 4 on board).
+     */
+    public static double VOLLEY_DONE_SHARE = 0.8;
+    /**
      * Keep the flywheel at the speed for the up CELL from the start of auto to the end, so no volley waits for it to
      * spin up (top teams never let it stop in auto). Costs some battery; turn off if the battery sags in TeleOp.
      */
@@ -138,6 +145,15 @@ public class AutoBlocks {
     /** Camera on: when the camera saw each POLLEN go in since the last volley, and the current count right then. */
     private final List<long[]> cameraIns = new ArrayList<>();
     private int cameraSeenIn = 0;
+    /** Seconds the intake has fed since the current volley started ({@link #update}). */
+    private double volleyFedSec = 0;
+    private boolean wasFeeding = false;
+    private long lastUpdateNanos = 0;
+    /**
+     * POLLEN still on board (planned count) from a volley that didn't fire or was held (up CELL out of reach),
+     * -1 = none. Until a volley fires, a pickup that could take the robot past 4 is skipped ({@link #mustSkipPickup}).
+     */
+    private int kept = -1;
     /** On board from pickups since the last volley, beyond what the camera itself saw go in. */
     private int fromPickups = HiveSide.PRELOAD;
     /** pollenMap.collected() at the last volley. */
@@ -268,6 +284,10 @@ public class AutoBlocks {
 
     /** Call every loop, after Robot.update(): keeps the POLLEN counts (intake current, camera) current. */
     public void update() {
+        long now = System.nanoTime();
+        if (wasFeeding && lastUpdateNanos != 0) volleyFedSec += (now - lastUpdateNanos) / 1e9;
+        wasFeeding = robot.intake.mode() == Intake.Mode.FEED;
+        lastUpdateNanos = now;
         Aim.setCell(robot.tracker.aimPoint());
         if (stowWhenClear && dropdownCanSwing()) {
             robot.dropdown.stow();
@@ -838,22 +858,55 @@ public class AutoBlocks {
         Command shoot = Commands.conditional(this::canShootHere,
                 Commands.lazy(() -> {
                     HiveTracker.Cell target = hive.volleyStarts();
-                    int n = onBoard() >= 0 ? onBoard() : balls; // counted (intake current, camera) if we can, else the plan
+                    int n = onBoard() >= 0 ? onBoard() : planned(balls); // counted (intake current, camera) if we can, else the plan
                     return sequential(
+                            Commands.instant(() -> volleyFedSec = 0),
                             step((PATHS_ONLY ? "PATHS ONLY: skip " : SHOOTING ? "shoot " : "SHOOTING OFF: skip ") + n + " into the "
                                     + (target == hive.nearCell() ? "near" : "far") + " CELL", shootVolley()),
-                            Commands.instant(() -> {
-                                hive.scored(target, n);
-                                ballCounter.shot();
-                                cameraIns.clear();
-                                if (INTAKE_ON_AFTER_VOLLEY && currentCounts()) robot.intake.intake();
-                                fromPickups = 0;
-                                collectedAtShot = pollenMap.collected();
-                            }));
+                            Commands.instant(() -> volleyEnded(target, n)));
                 }),
-                step("hold: up CELL out of reach", KEEP_FLYWHEEL_SPINNING ? Commands.instant(() -> {}) : Commands.instant(robot.flywheel::idle)));
+                step("hold: up CELL out of reach", sequential(
+                        Commands.instant(() -> kept = onBoard() >= 0 ? onBoard() : planned(balls)),
+                        KEEP_FLYWHEEL_SPINNING ? Commands.instant(() -> {}) : Commands.instant(robot.flywheel::idle))));
         // The intake current measured the robot empty (a pickup missed): don't spend a volley on nothing.
         return Commands.conditional(this::knownEmpty, step("skip volley: intake current says empty", Commands.instant(() -> {})), shoot);
+    }
+
+    /**
+     * After a volley of {@code n}: if it fed for long enough, the robot is empty (as planned). If it timed out
+     * first, only the share it fed can have gone in: the rest stays on board ({@link #kept}), and the counts aren't
+     * reset (balls only leave in a volley that fires). TEST MODE / PATHS ONLY carry on as if it had fired.
+     */
+    private void volleyEnded(HiveTracker.Cell target, int n) {
+        double full = KEEP_FLYWHEEL_SPINNING ? FEED_SEC : IntakeConstants.FEED_ALL_SEC;
+        double share = !shooting() || full <= 0 ? 1 : Math.min(1, volleyFedSec / full);
+        if (share >= VOLLEY_DONE_SHARE) {
+            hive.scored(target, n);
+            ballCounter.shot();
+            cameraIns.clear();
+            if (INTAKE_ON_AFTER_VOLLEY && currentCounts()) robot.intake.intake();
+            fromPickups = 0;
+            collectedAtShot = pollenMap.collected();
+            kept = -1;
+            return;
+        }
+        int out = (int) Math.floor(n * share);
+        hive.scored(target, out);
+        kept = n - out;
+        AutoCommands.setStep(String.format(java.util.Locale.US, "volley didn't fire (fed %.2f s): keeping %d", volleyFedSec, kept));
+    }
+
+    /** The planned POLLEN on board for a volley planned with {@code balls}: what a volley that didn't fire kept. */
+    private int planned(int balls) {
+        return kept >= 0 ? kept : balls;
+    }
+
+    /**
+     * True if the robot still holds POLLEN a volley didn't fire (or held) and a pickup could take it past 4 (G407):
+     * nothing counts them, or the count says it's full.
+     */
+    private boolean mustSkipPickup() {
+        return kept > 0 && (onBoard() < 0 || onBoard() >= MAX_HELD);
     }
 
     /**
@@ -1023,8 +1076,10 @@ public class AutoBlocks {
         int onBoard = HiveSide.PRELOAD;
         for (int i = 0; i < order.length; i++) {
             Pickup p = order[i];
-            Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)),
+            Command pickup = sequential(Commands.instant(() -> kept = -1),
                     pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i)); // camera grabs floor balls; retry what it can't see
+            Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(this::mustSkipPickup,
+                    step("skip " + p.label + ": still holding POLLEN a volley didn't fire", Commands.instant(() -> {})), pickup));
             if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
                 steps.add(Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds),
                         sequential(piece, toPark(p.exit, p.load, parkNeeds)),
