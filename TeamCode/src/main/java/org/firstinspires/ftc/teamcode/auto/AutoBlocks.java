@@ -125,11 +125,19 @@ public class AutoBlocks {
     public static double RETRY_NEEDS_MS = 2500;
 
     /**
-     * A retry gives up while this much spare time is still left: the time checks after it (the last pickup, PARK)
-     * want at least the same seconds, so giving up at exactly 0 spare fails them by a loop and the robot shoots
-     * instead of parking.
+     * Waiting for more POLLEN (a retry, the hold at a FLOWER) gives up while this much spare time is still left: the
+     * time checks after it (the last pickup, PARK) want at least the same seconds, so giving up at exactly 0 spare
+     * fails them by a loop and the robot shoots instead of parking.
      */
     public static double RETRY_GIVE_UP_MS = 250;
+
+    /** The pickup the plan is at (its index in the order), for the spare-time checks inside a pickup. -1 = none. */
+    private int pickupIndex = -1;
+
+    /** True when the rest of the plan needs the time from here on (see {@link #spareMs}): stop waiting for POLLEN. */
+    private boolean outOfSpare() {
+        return restAfter != null && pickupIndex >= 0 && pickupIndex < restAfter.length && spareMs(pickupIndex) < RETRY_GIVE_UP_MS;
+    }
     /**
      * Intake current counting on: start the roller bed right after each volley. The robot is empty then, so the
      * counter re-measures "empty" for this battery and these rollers (see IntakeBallCounter), and the rollers are
@@ -603,7 +611,11 @@ public class AutoBlocks {
      */
     public static double FLOWER_PUSH_IN = 2.0;
 
-    /** Stay at the FLOWER, pushing in, until the intake reads full or FLOWER_HOLD_SEC is up. */
+    /**
+     * Stay at the FLOWER, pushing in, until the intake reads full or FLOWER_HOLD_SEC is up, or the rest of the plan
+     * needs the time ({@link #outOfSpare}). The plan's times assume a full FLOWER, whose hold ends as soon as the
+     * current reads 4; a short one (or no calibrated current) holds the whole FLOWER_HOLD_SEC.
+     */
     private Command flowerHold() {
         if (FLOWER_HOLD_SEC <= 0) return Commands.instant(() -> {});
         long[] from = {0};
@@ -620,7 +632,8 @@ public class AutoBlocks {
                             follower.hold(new Pose(p0.x() + along * ux, p0.y() + along * uy, h));
                         }),
                         Commands.waitUntil(() -> elapsedMs(from[0]) >= FLOWER_HOLD_SEC * 1000
-                                || (currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD)))));
+                                || (currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD)
+                                || outOfSpare()))));
     }
 
     /** Raise the dropdown as soon as its swing has room ({@link #update}). */
@@ -1111,7 +1124,8 @@ public class AutoBlocks {
         int onBoard = HiveSide.PRELOAD;
         for (int i = 0; i < order.length; i++) {
             Pickup p = order[i];
-            Command pickup = sequential(Commands.instant(() -> kept = -1),
+            int index = i;
+            Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = index; }),
                     pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i)); // camera grabs floor balls; retry what it can't see
             Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
                     step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
