@@ -153,6 +153,10 @@ public abstract class BioBuzzAuto extends OpMode {
         // The robot is where it was placed: START. Set the pose again (init set it too): the Pinpoint counts every
         // move after INIT, so a robot slid into place after INIT would start off by that much. Clears any camera offset.
         follower.setPose(paths.pose(FieldPoses.START));
+        // PATHS ONLY checks the paths on odometry alone: the turret doesn't track then, so the camera would move the
+        // pose only when it happened to glimpse the HIVE, by up to MAX_POSE_CORRECTION_IN from CELL positions that
+        // are still estimates. TeleOp builds its own Robot, so this doesn't carry over.
+        robot.correctPose = !AutoBlocks.PATHS_ONLY;
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);
         schedule(sequential(
