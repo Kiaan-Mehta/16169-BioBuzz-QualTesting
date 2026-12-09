@@ -423,7 +423,8 @@ public class FastSim {
                     t, last, p.x(), p.y(), Math.toDegrees(p.heading()), check.turretAngleFrom(p), check.onRaisedSide(p), robot.tracker.raisedCell())); } }
             if (loopN++ % 5 == 0 && (doneAt < 0 || t <= doneAt + 0.5))
                 rec.append(String.format("[%.1f,%.1f,%.1f,%.0f,%d],", t, p.x(), p.y(), Math.toDegrees(p.heading()), robot.intake.mode().ordinal()));
-            if (doneAt > 0 && t > Math.max(doneAt + 0.3, 30.0)) break;
+            // a match ends at 30 s; PATHS ONLY runs with the Driver Station's 30 s timer off, Pedro holding the last point
+            if (doneAt > 0 && t > (AutoBlocks.PATHS_ONLY ? doneAt + 3.0 : Math.max(doneAt + 0.3, 30.0))) break;
             simclock.Clock.advanceMs(20);
         }
         op.stop();
