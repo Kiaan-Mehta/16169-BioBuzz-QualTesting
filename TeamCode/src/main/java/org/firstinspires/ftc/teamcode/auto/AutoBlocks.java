@@ -583,8 +583,15 @@ public class AutoBlocks {
      */
     public Command flowerIntake(Leg... legs) {
         Path in = paths.slowEnd(paths.get(legs), FLOWER_INTAKE_SPEED, FLOWER_END_IN, FLOWER_END_SPEED, legs[0].heading);
-        if (PATHS_ONLY) return sequential( // the same legs, dropdown up, no intake, no hold
-                lineUp(legs), backOnLine(legs), step(label(legs), AutoCommands.follow(follower, () -> in, false)), driven());
+        // The same legs, dropdown up, no intake, no hold. It still waits at the line-up as long as a match would for
+        // the dropdown to go down (at most TURN_TIMEOUT_MS for the swing to have room: nothing to hang on): without
+        // that the creep started while the robot was still sliding sideways off the leg before, and its corner
+        // passed 0.1 in. from the FLOWER.
+        if (PATHS_ONLY) return sequential(
+                parallel(lineUp(legs), sequential(
+                        race(Commands.waitUntil(this::dropdownCanSwing), Commands.waitMs(TURN_TIMEOUT_MS)),
+                        Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000))),
+                backOnLine(legs), step(label(legs), AutoCommands.follow(follower, () -> in, false)), driven());
         return sequential(
                 IntakeCommands.intake(robot.intake),
                 Commands.instant(() -> stowWhenClear = false),
