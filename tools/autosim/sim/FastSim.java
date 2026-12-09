@@ -36,8 +36,10 @@ public class FastSim {
     });
 
     static class SimDrive implements Drivetrain {
-        volatile DrivePowers p = DrivePowers.zero(); volatile boolean coast = true;
+        volatile DrivePowers p = DrivePowers.zero(); volatile boolean coast = true; static int nanPowers = 0;
         public void drive(DrivePowers q, boolean manual) {
+            // a NaN power (from a NaN pose) reaches the hub as (int) NaN = 0: the wheels stop
+            if (Double.isNaN(q.forward() + q.strafe() + q.turn())) { nanPowers++; stop(); return; }
             double[] w = w(q); double m = 1; for (double x : w) m = Math.max(m, Math.abs(x));
             p = new DrivePowers(q.forward()/m, q.strafe()/m, q.turn()/m);
             coast = Math.abs(p.forward())+Math.abs(p.strafe())+Math.abs(p.turn()) < 1e-6;
@@ -55,11 +57,15 @@ public class FastSim {
         static double VF=75.5, VS=63.7; static final double WMAX=5.5, AF=170, AS=150, AW=25, NF=112.0, NS=142.6, NW=8;
         SimLoc(SimDrive d){ this.d = d; }
         public void setPose(Pose p){ pose = p; vf = vs = w = 0; }
-        public MotionState state(){ double c=Math.cos(pose.heading()), s=Math.sin(pose.heading());
+        /** -Dfault=nanpose@t:dur: the Pinpoint reports NaN meanwhile (the robot itself keeps its real pose). */
+        static int nanReads = 0;
+        public MotionState state(){ if (simclock.Faults.on("nanpose")) { nanReads++; return MotionState.ofVelocity(new Pose(Double.NaN, Double.NaN, Double.NaN), new Velocity(Double.NaN, Double.NaN, Double.NaN)); }
+            double c=Math.cos(pose.heading()), s=Math.sin(pose.heading());
             return MotionState.ofVelocity(pose, new Velocity(vf*c - vs*s, vf*s + vs*c, w)); }
         static double coast(double v, double a, double dt){ double dv=a*dt; return Math.abs(v)<=dv ? 0 : v-Math.signum(v)*dv; }
         public void update(){
             long now = simclock.Clock.nanoTime(); double dt = lastNs == 0 ? 0 : Math.min(0.05, (now-lastNs)/1e9); lastNs = now;
+            if (simclock.Faults.on("pin")) { vf = vs = w = 0; return; } // pinned by another robot
             if (d.coast) { vf=coast(vf,NF,dt); vs=coast(vs,NS,dt); w=coast(w,NW,dt); }
             else { vf += AF*(d.p.forward()-vf/VF)*dt; vs += AS*(d.p.strafe()-vs/VS)*dt; w += AW*(d.p.turn()-w/WMAX)*dt; }
             double c=Math.cos(pose.heading()), s=Math.sin(pose.heading()); double h = pose.heading()+w*dt;
@@ -91,6 +97,7 @@ public class FastSim {
         public void reset(){ setPose(Pose.zero()); }
     }
 
+    static SimLoc SIMLOC;
     static final StringBuilder INIT_BALLS = new StringBuilder();
     static final List<String> stepQueue = new ArrayList<>();
     static String trim(StringBuilder b) { return b.length() == 0 ? "" : b.substring(0, b.length() - 1); }
@@ -110,7 +117,8 @@ public class FastSim {
         // -Dset.Aim.AIM_REACH_DEG=60 sets a public static in the auto package (or a full class name)
         for (String k : System.getProperties().stringPropertyNames()) if (k.startsWith("set.")) {
             String rest = k.substring(4); int dot = rest.lastIndexOf('.'); String cls = rest.substring(0, dot), fld = rest.substring(dot + 1);
-            Class<?> c; try { c = Class.forName("org.firstinspires.ftc.teamcode.auto." + cls); } catch (ClassNotFoundException e) { c = Class.forName(cls); }
+            Class<?> c; try { c = Class.forName("org.firstinspires.ftc.teamcode.auto." + cls); } catch (ClassNotFoundException e) {
+                try { c = Class.forName("org.firstinspires.ftc.teamcode.opmodes." + cls); } catch (ClassNotFoundException e2) { c = Class.forName(cls); } }
             Field f = c.getField(fld); String v = System.getProperty(k);
             if (f.getType() == double.class) f.setDouble(null, Double.parseDouble(v)); else if (f.getType() == boolean.class) f.setBoolean(null, Boolean.parseBoolean(v)); else if (f.getType() == int.class) f.setInt(null, Integer.parseInt(v));
         }
@@ -129,7 +137,9 @@ public class FastSim {
         if (a.length > 2) AutoBlocks.SHOOT_WHILE_DRIVING = Boolean.parseBoolean(a[2]);
         double limit = a.length > 3 ? Double.parseDouble(a[3]) : 34;
         SimDrive drive = new SimDrive();
-        Constants.simFollower = new Follower(new SimLoc(drive), drive, new Foresight(cfg));
+        SIMLOC = new SimLoc(drive);
+        // the robot wraps its Pinpoint in CorrectedLocalizer (pedro/Constants.create): so does the sim
+        Constants.simFollower = new Follower(new org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer(SIMLOC), drive, new Foresight(cfg));
         BioBuzzAuto op = side.equals("RED") ? new RedAuto() : new BlueAuto();
         op.telemetry = new Telemetry(){ public Object addLine(String s){return null;} public Object addData(String c, Object v){return null;} public Object addData(String c, String f, Object... x){return null;} };
 
@@ -153,7 +163,8 @@ public class FastSim {
         }
         // Real POLLEN: 4 preloaded; each FLOWER / the GARDEN holds 4. -Dshort=AF:1,GDN:2 = the first take of that pickup
         // misses that many (they stay put, a retry can get them); -Dmid=N = POLLEN found in the middle lane (camera off).
-        org.firstinspires.ftc.teamcode.subsystems.intake.Intake in = robot.intake; in.balls = 4;
+        // -Dpreload=0: none loaded (PATHS ONLY and SHOOTING OFF say "load no POLLEN")
+        org.firstinspires.ftc.teamcode.subsystems.intake.Intake in = robot.intake; in.balls = Integer.getInteger("preload", 4);
         Map<String, Integer> field = new HashMap<>(), hidden = new HashMap<>(), takes = new HashMap<>();
         Map<String, String> label = new HashMap<>(); label.put("ALLIANCE_FLOWER_INTAKE", "AF"); label.put("SCORING_FLOWER_INTAKE", "SF"); label.put("GARDEN_INTAKE", "GDN");
         if (!cam) label.put("MIDDLE_DOWN", "MID");
@@ -165,6 +176,10 @@ public class FastSim {
         double endedAt = -1;
         long t0 = simclock.Clock.nanoTime();
         AutoCommands.stepListener = stepQueue::add; boolean volleyFed = true; double[] vWait = new double[3];
+        simclock.Faults.startNanos = t0;
+        // G407: loops where a POLLEN was there to take (a pickup, a loose ball in the intake's mouth) with 4 already
+        // on board and the intake running; PARK and the load at the end of AUTO (30 s after START, the delay included)
+        int over4 = 0; String over4At = ""; Pose atEnd = null; int heldAtEnd = -1;
         if (custom == null) op.start();
         else { // an order that isn't in Routine: build it the way Routine does
             Field cf = BioBuzzAuto.class.getDeclaredField("clock"); cf.setAccessible(true); AutoClock clk = (AutoClock) cf.get(op); clk.start();
@@ -202,12 +217,15 @@ public class FastSim {
         while (true) {
             double t = (simclock.Clock.nanoTime()-t0)/1e9; if (t > limit) break;
             if (bump != null && !bumped && t >= Double.parseDouble(bump.split(",")[0])) { bumped = true; // pushed by another robot
-                Field lf = Follower.class.getDeclaredField("localizer"); lf.setAccessible(true); SimLoc sl = (SimLoc) lf.get(f);
+                SimLoc sl = SIMLOC;
                 sl.pose = new Pose(sl.pose.x() + Double.parseDouble(bump.split(",")[1]), sl.pose.y() + Double.parseDouble(bump.split(",")[2]), sl.pose.heading() + Math.toRadians(bump.split(",").length > 3 ? Double.parseDouble(bump.split(",")[3]) : 0));
                 tl.add(String.format("   ** %5.2fs BUMPED by (%s) to (%.1f, %.1f)", t, bump.substring(bump.indexOf(',') + 1), sl.pose.x(), sl.pose.y()));
                 recEv.append(String.format("[%.2f,\"bump\",%.1f,%.1f],", t, sl.pose.x(), sl.pose.y())); }
             op.loop();
-            Pose p = f.pose(); if (Double.isNaN(p.x())) { System.out.println("NaN!"); System.exit(1); }
+            Pose p = SIMLOC.pose; // the real pose (the localizer can report NaN: -Dfault=nanpose)
+            if (Double.isNaN(p.x()) || Double.isNaN(f.pose().x()) && !simclock.Faults.on("nanpose")) {
+                System.out.printf("Error: NaN pose at %.2fs in %s (real %s, follower %s)%n", t, AutoCommands.currentStep, p, f.pose()); System.exit(1); }
+            if (atEnd == null && t >= 30.0) { atEnd = p; heldAtEnd = in.balls; }
             { // geometry: the dropdown's swing, turning at a FLOWER, how close the front gets to a FLOWER's wall
                 org.firstinspires.ftc.teamcode.subsystems.intake.Dropdown dd = robot.dropdown;
                 double fromDown = dd.upness() * RobotShape.DROPDOWN_TRAVEL_DEG;
@@ -291,6 +309,9 @@ public class FastSim {
             // balls coming in during a pickup: the i-th of n comes in at (i/n) x 95% of the pickup drive; any left
             // come in 0.08 s apart once it stops
             if (taking != null && !f.following() && endedAt < 0) endedAt = t;
+            if (taking != null && came < toCome && in.balls >= 4 && in.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE
+                    && (f.following() && t > takeStart + 0.1 ? f.completion() >= 0.95 * (came + 1) / toCome : endedAt >= 0 && t >= endedAt + 0.08 * (came + 1))) {
+                if (over4++ == 0) over4At = String.format("%.2fs %s (%.1f, %.1f)", t, taking, p.x(), p.y()); }
             if (taking != null) while (came < toCome && in.balls < 4 && in.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE
                     && (f.following() && t > takeStart + 0.1 ? f.completion() >= 0.95 * (came + 1) / toCome : endedAt >= 0 && t >= endedAt + 0.08 * (came + 1))) {
                 in.balls++; came++; field.put(taking, field.get(taking) - 1); }
@@ -330,6 +351,7 @@ public class FastSim {
                 java.util.Iterator<double[]> it = org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.iterator();
                 while (it.hasNext()) { double[] b = it.next(); double dx = b[0] - p.x(), dy = b[1] - p.y(), c = Math.cos(p.heading()), sn = Math.sin(p.heading());
                     double fwd = dx * c + dy * sn, lf = -dx * sn + dy * c;
+                    if (fwd > -4 && fwd < 10 && Math.abs(lf) < 7 && in.balls >= 4 && over4++ == 0) over4At = String.format("%.2fs loose ball (%.1f, %.1f)", t, b[0], b[1]);
                     if (fwd > -4 && fwd < 10 && Math.abs(lf) < 7 && in.balls < 4) { it.remove(); grabbed++; in.balls++; tl.add(String.format("   ++ %5.2fs picked up a loose ball at (%.1f, %.1f)", t, b[0], b[1]));
                         recEv.append(String.format("[%.2f,\"pick\",%.1f,%.1f],", t, b[0], b[1])); } }
             }
@@ -367,8 +389,18 @@ public class FastSim {
                 if (!side.equals("RED")) { x = 144 - x; y = 144 - y; }
                 deepest = Math.max(deepest, Math.min(FieldPoses.LOADING_ZONE_DEPTH - x, Math.min(y - FieldPoses.LOADING_ZONE_Y0, FieldPoses.LOADING_ZONE_Y1 - y)));
             }
-            System.out.printf("rules: past the middle %.1f in (%s) | in the LOADING ZONE at the end %.1f in | under the HIVE, intake on, %s%n",
-                otherSide, otherSideAt, deepest, underAfterTip > 1e8 ? "never after a tip" : String.format("%.1f s after a tip (%s)", underAfterTip, underAt));
+            // the same at the end of AUTO, 30 s after START (none: the run ended sooner, it was parked by then)
+            Pose e30 = atEnd != null ? atEnd : end; double deep30 = -1e9; c = Math.cos(e30.heading()); sn = Math.sin(e30.heading());
+            for (double[] q : footprint(SimLoc.dropdownReach)) {
+                double x = e30.x() + q[0] * c - q[1] * sn, y = e30.y() + q[0] * sn + q[1] * c;
+                if (!side.equals("RED")) { x = 144 - x; y = 144 - y; }
+                deep30 = Math.max(deep30, Math.min(FieldPoses.LOADING_ZONE_DEPTH - x, Math.min(y - FieldPoses.LOADING_ZONE_Y0, FieldPoses.LOADING_ZONE_Y1 - y)));
+            }
+            System.out.printf("rules: past the middle %.1f in (%s) | in the LOADING ZONE at the end %.1f in | at 30 s %.1f in | under the HIVE, intake on, %s | G407 offered a 5th=%d%s%n",
+                otherSide, otherSideAt, deepest, deep30, underAfterTip > 1e8 ? "never after a tip" : String.format("%.1f s after a tip (%s)", underAfterTip, underAt),
+                over4, over4 > 0 ? " (first " + over4At + ")" : "");
+            System.out.printf("end: POLLEN on board at 30 s=%d, at the end=%d | faults=%s | localizer NaN reads=%d, NaN drive powers=%d%n",
+                heldAtEnd >= 0 ? heldAtEnd : in.balls, in.balls, System.getProperty("fault", "none"), SimLoc.nanReads, SimDrive.nanPowers);
         }
         if (a.length > 4 && a[4].equals("x")) tl.forEach(System.out::println);
         if (System.getProperty("record") != null) {

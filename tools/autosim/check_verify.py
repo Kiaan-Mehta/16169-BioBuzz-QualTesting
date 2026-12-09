@@ -6,7 +6,13 @@ load, and count every volley right. Robot shape (RobotShape, from the CAD): the 
 5 in. of a wall, the robot never turns more than 30 deg where its corners or dropdown could sweep into a FLOWER, and it
 never comes within 0.5 in. of a FLOWER it is only passing (FLOWER size assumed: RobotShape.FLOWER_DEPTH / HALF_WIDTH).
 Game rules: no part of the robot crosses the middle (G402), it ends at least 1 in. into the LOADING ZONE (PARK), and
-it isn't under the HIVE with the intake on within 1 s of a TIP (G409). Prints a summary line, then each failure.
+it isn't under the HIVE with the intake on within 1 s of a TIP (G409). Also: it is at least 1 in. into the LOADING
+ZONE when AUTO ends, 30 s after START (the start delay counts), never has a 5th POLLEN offered to a running intake
+with 4 on board (G407), and never skips a volley while it really holds POLLEN.
+
+./sweep.sh runs tag each line's 4th word camera/CONFIG (see sweep.sh). A shooter fault (nospin, turretstuck) can't
+score, so holding a load and the volley counts aren't checked; Paths only with a pause runs past 30 s by design
+(the Driver Station timer is off), so PARK is judged where it ends. Prints a summary line, then each failure.
 """
 import re
 import sys
@@ -26,9 +32,15 @@ def main(path):
     bad = []
     worst_wall = 0
     worst_turn, worst_pass = 0.0, 99.0
-    worst_mid, worst_park, worst_tip = -99.0, 99.0, 99.0
+    worst_mid, worst_park, worst_tip, worst_park30 = -99.0, 99.0, 99.0, 99.0
     for l in lines:
         name = l.split(":")[0]
+        config = name.split()[3].split("/", 1)[1] if "/" in name.split()[3] else ""
+        no_shooter = any(f in config for f in ("nospin", "turretstuck"))
+        # SHOOTING OFF is a test mode: it keeps every POLLEN it picks up (nothing is fed), so a second full pickup
+        # always meets a full robot; holding, the counts and G407 mean nothing there
+        test_mode = "shootoff" in config
+        untimed = "pause" in config
         why = []
         if "finished=true" not in l:
             why.append("did not finish")
@@ -37,10 +49,20 @@ def main(path):
             why.append("not parked (" + (m.group(1) if m else "?") + " in.)")
         if not re.search(r"off-side-or-out-of-reach=0 ", l):
             why.append("fed off the up CELL's half or out of turret reach")
-        if "holds=0" not in l:
+        if "holds=0" not in l and not no_shooter and not test_mode:
             why.append("ended holding a load")
-        if not re.search(r"volleys miscounted 0", l):
+        if not re.search(r"volleys miscounted 0", l) and not no_shooter and not test_mode:
             why.append("miscounted a volley")
+        if re.search(r"skipped \(robot really held [1-9]", l):
+            why.append("skipped a volley holding POLLEN")
+        m = re.search(r"G407 offered a 5th=(\d+)", l)
+        if m and int(m.group(1)) > 0 and not test_mode:
+            why.append("4 on board with the intake on and a 5th POLLEN there (G407, %s loops)" % m.group(1))
+        m = re.search(r"at 30 s ([-\d.]+) in", l)
+        if m and not untimed:
+            worst_park30 = min(worst_park30, float(m.group(1)))
+            if float(m.group(1)) < PARK_DEPTH_IN:
+                why.append("only %s in. into the LOADING ZONE when AUTO ends (PARK)" % m.group(1))
         if re.search(r"Exception|Error", l):
             why.append("threw an error")
         m = re.search(r"dropdown swings near a wall=(\d+)", l)
@@ -75,8 +97,8 @@ def main(path):
         if why:
             bad.append(name + ": " + ", ".join(why))
     print("%d runs, %d failed, worst wall hit %d in/s, widest turn by a FLOWER %.0f deg, closest pass %.1f in., "
-          "closest to the middle %.1f in., PARK %.1f in. into the zone, under the HIVE %.1f s after a TIP at the soonest"
-          % (len(lines), len(bad), worst_wall, worst_turn, worst_pass, -worst_mid, worst_park, worst_tip))
+          "closest to the middle %.1f in., PARK %.1f in. into the zone (%.1f in. at 30 s), under the HIVE %.1f s after a TIP at the soonest"
+          % (len(lines), len(bad), worst_wall, worst_turn, worst_pass, -worst_mid, worst_park, worst_park30, worst_tip))
     for b in bad:
         print("  FAIL " + b)
     return 1 if bad else 0
