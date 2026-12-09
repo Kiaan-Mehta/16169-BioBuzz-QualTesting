@@ -71,6 +71,37 @@ public class FastSim {
             double c=Math.cos(pose.heading()), s=Math.sin(pose.heading()); double h = pose.heading()+w*dt;
             pose = new Pose(pose.x()+(vf*c-vs*s)*dt, pose.y()+(vf*s+vs*c)*dt, ((h%(2*Math.PI))+2*Math.PI)%(2*Math.PI));
             walls();
+            if (SOLID_FLOWERS) flowers();
+        }
+        /**
+         * -Dflowers=solid: the four FLOWERs (RobotShape's footprint, FLOWER_DEPTH x 2 FLOWER_HALF_WIDTH on the wall) stop
+         * the robot's outline like a wall. The grab points are inside them on purpose, so a pickup leg ends short.
+         */
+        static final boolean SOLID_FLOWERS = "solid".equals(System.getProperty("flowers"));
+        static double flowerImpact = 0; static String flowerImpactAt = "";
+        void flowers(){
+            double c=Math.cos(pose.heading()), s=Math.sin(pose.heading());
+            Pose af = FieldPoses.ALLIANCE_FLOWER_GRAB, sf = FieldPoses.SCORING_FLOWER_GRAB;
+            double D = RobotShape.FLOWER_DEPTH, W = RobotShape.FLOWER_HALF_WIDTH;
+            // {x0, x1, y0, y1, normal x, normal y}
+            double[][] boxes = {{0, D, af.y()-W, af.y()+W, 1, 0}, {144-D, 144, 144-af.y()-W, 144-af.y()+W, -1, 0},
+                    {sf.x()-W, sf.x()+W, 144-D, 144, 0, -1}, {144-sf.x()-W, 144-sf.x()+W, 0, D, 0, 1}};
+            java.util.List<double[]> pts = new java.util.ArrayList<>();
+            for (double fa = -RobotShape.BACK; fa <= RobotShape.FRONT + 1e-9; fa += (RobotShape.FRONT + RobotShape.BACK) / 16)
+                for (double la = -RobotShape.RIGHT; la <= RobotShape.LEFT + 1e-9; la += (RobotShape.LEFT + RobotShape.RIGHT) / 12)
+                    if (fa <= -RobotShape.BACK + 0.01 || fa >= RobotShape.FRONT - 0.01 || la <= -RobotShape.RIGHT + 0.01 || la >= RobotShape.LEFT - 0.01) pts.add(new double[]{fa, la});
+            pts.add(new double[]{dropdownReach, RobotShape.DROPDOWN_HALF_WIDTH}); pts.add(new double[]{dropdownReach, -RobotShape.DROPDOWN_HALF_WIDTH});
+            for (double[] b : boxes) {
+                double push = 0;
+                for (double[] q : pts) { double x=pose.x()+q[0]*c-q[1]*s, y=pose.y()+q[0]*s+q[1]*c;
+                    if (x > b[0] && x < b[1] && y > b[2] && y < b[3]) push = Math.max(push, b[4] > 0 ? b[1]-x : b[4] < 0 ? x-b[0] : b[5] > 0 ? b[3]-y : y-b[2]); }
+                if (push <= 0) continue;
+                double vx=vf*c-vs*s, vy=vf*s+vs*c, into = -(vx*b[4]+vy*b[5]);
+                if (into > 0) { if (into > flowerImpact) { flowerImpact = into; flowerImpactAt = String.format("%s (%.1f, %.1f, %.0f deg)", AutoCommands.currentStep, pose.x(), pose.y(), Math.toDegrees(pose.heading())); }
+                    vx += into*b[4]; vy += into*b[5]; }
+                pose = new Pose(pose.x()+push*b[4], pose.y()+push*b[5], pose.heading());
+                vf = vx*c+vy*s; vs = -vx*s+vy*c;
+            }
         }
         /**
          * Field walls: the robot (its CAD footprint, RobotShape, plus the dropdown wherever it is in its swing) can't go
@@ -217,7 +248,7 @@ public class FastSim {
         // PATHS ONLY "Pause at each point": every path driven should end in a pause that holds the path's end. Per pause:
         // the point and Pedro's pose the PAUSED telemetry shows at its end, the real pose, how long it lasted
         com.pedropathing.paths.Path lastPath = null; int pathsStarted = 0, pauses = 0; double pauseFrom = -1, pauseWorst = 0, pauseWorstDeg = 0,
-                pauseWorstReal = 0, pauseShortest = 1e9, pausePush = 0; String pauseLast = "", pauseWorstAt = ""; Pose pauseReal = null;
+                pauseWorstReal = 0, pauseShortest = 1e9, pausePush = 0, pinnedPausedFrom = -1; String pauseLast = "", pauseWorstAt = ""; Pose pauseReal = null;
         java.util.regex.Pattern pausePat = java.util.regex.Pattern.compile(
                 "after (.*) \\| point \\(([-\\d.]+), ([-\\d.]+), ([-\\d.]+) deg\\) \\| Pedro \\(([-\\d.]+), ([-\\d.]+), ([-\\d.]+) deg\\), ([-\\d.]+) in\\., ([-\\d.]+) deg off");
         while (true) {
@@ -237,9 +268,14 @@ public class FastSim {
                 if (cp != null && cp != lastPath) { lastPath = cp; pathsStarted++; }
                 String pi = AutoCommands.pauseInfo;
                 if (!pi.isEmpty()) { if (pauseFrom < 0) { pauseFrom = t; pauses++; } pauseLast = pi; pauseReal = p;
-                    // held in place by something (-Dfault=pin): how hard does the pause keep driving into it?
-                    if (simclock.Faults.on("pin")) pausePush = Math.max(pausePush, Math.hypot(SIMLOC.d.p.forward(), SIMLOC.d.p.strafe())); }
+                    // held in place by something (-Dfault=pin): how hard does the pause keep driving into it, once the
+                    // stall guard (STALL_MS) has had time to see it?
+                    if (!simclock.Faults.on("pin")) pinnedPausedFrom = -1;
+                    else if (pinnedPausedFrom < 0) pinnedPausedFrom = t;
+                    else if (t - pinnedPausedFrom > AutoCommands.STALL_MS / 1000 + 0.1)
+                        pausePush = Math.max(pausePush, Math.hypot(SIMLOC.d.p.forward(), SIMLOC.d.p.strafe())); }
                 else if (pauseFrom >= 0) {
+                    pinnedPausedFrom = -1;
                     java.util.regex.Matcher m = pausePat.matcher(pauseLast);
                     if (m.find()) {
                         double px = Double.parseDouble(m.group(2)), py = Double.parseDouble(m.group(3)), miss = Double.parseDouble(m.group(8)),
@@ -429,9 +465,10 @@ public class FastSim {
             System.out.printf("end: POLLEN on board at 30 s=%d, at the end=%d | faults=%s | localizer NaN reads=%d, NaN drive powers=%d%n",
                 heldAtEnd >= 0 ? heldAtEnd : in.balls, in.balls, System.getProperty("fault", "none"), SimLoc.nanReads, SimDrive.nanPowers);
         }
+        if (SimLoc.SOLID_FLOWERS) System.out.printf("flowers: solid | hit one at %.0f in/s (%s)%n", SimLoc.flowerImpact, SimLoc.flowerImpactAt.isEmpty() ? "-" : SimLoc.flowerImpactAt);
         if (AutoCommands.PAUSE_AT_END_SEC > 0) {
             long stalls = tl.stream().filter(x -> x.contains("(STALLED)")).count(), replans = tl.stream().filter(x -> x.contains("(re-planned)")).count();
-            System.out.printf("pauses: %d after %d paths (%d re-planned) | at the end of a pause: Pedro up to %.1f in. / %.0f deg from its point (%s), real up to %.1f in. | shortest %.2f s of %.1f | stalled legs %d | drive power into what pins it in a pause %.2f%n",
+            System.out.printf("pauses: %d after %d paths (%d re-planned) | at the end of a pause: Pedro up to %.1f in. / %.0f deg from its point (%s), real up to %.1f in. | shortest %.2f s of %.1f | stalled legs %d | drive power into what pins it in a pause (after STALL_MS) %.2f%n",
                 pauses, pathsStarted - replans, replans, pauseWorst, pauseWorstDeg, pauseWorstAt.isEmpty() ? "-" : pauseWorstAt, pauseWorstReal,
                 pauses == 0 ? 0 : pauseShortest, AutoCommands.PAUSE_AT_END_SEC, stalls, pausePush);
         }
