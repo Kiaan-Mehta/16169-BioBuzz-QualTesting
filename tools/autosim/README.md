@@ -65,7 +65,11 @@ and how soon after a HIVE TIP it was under the HIVE with the intake on (G409).
 Hardware faults (`-Dfault=a,b@t:dur`, `sim/simclock/Faults.java`): `nospin` (the flywheel never gets to speed),
 `turretstuck` (never on target), `zerocurrent` (the intake current reads 0 A), `blindcam` (the POLLEN camera sees
 nothing), `nanpose@t:dur` (the Pinpoint reports NaN; the sim, like a REV hub, turns a NaN motor power into 0) and
-`pin@t:dur` (another robot holds ours where it is). `-Dshort=AF:2` is a FLOWER that gives 2 fewer, `-Dpreload=0`
+`pin@t:dur` (another robot holds ours where it is; with a pause, FastSim's `pauses:` line gives the drive power into
+it once the stall guard has had STALL_MS to see it). `-Dflowers=solid`: the FLOWERs stop the robot like walls
+(`flowers:` line: the fastest hit). `-Dhivecam=untipped`: the HIVE camera keeps seeing the HIVE as it
+was at the start, as in PATHS ONLY on a real field (nothing is scored, so it never tips), and puts that CELL back
+0.1 s after the routine's planned TIP changes it, like the real tracker. `-Dshort=AF:2` is a FLOWER that gives 2 fewer, `-Dpreload=0`
 starts empty (PATHS ONLY and SHOOTING OFF are run that way). The last two lines of every run: `rules:` also gives
 how far into the LOADING ZONE the robot is when AUTO ends, 30 s after START (the start delay counts), and how many
 loops a 5th POLLEN was there for a running intake with 4 on board (G407); `end:` the POLLEN on board at 30 s.
@@ -76,10 +80,14 @@ start delay 5 s and 15 s (the menu's most), PATHS ONLY with and without a 2 s pa
 and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
 
 `./paths_only.py OUT [options]` checks PATHS ONLY with "Pause at each point" (init menu): every routine, red and blue,
-shoot on the move on and off, pause 0 / 0.5 / 2 / 10 s, camera off, no POLLEN, intake current uncalibrated. Every path
-must end in its pause, each pause must end within 1 in. / 3 deg of its point (FastSim's `pauses:` line and the `||`
-lines with `x`), and blue's points must be red's reflected. It also fails a stalled leg, a FLOWER turn over 30 deg, a
-pass within 0.5 in. of a FLOWER and crossing the middle. Results in OUT.txt, every run in OUT.raw.
+shoot on the move on and off, pause 0 / 3 / 10 s, start delay 0 / 15 s, POLLEN camera off, no POLLEN, intake current
+uncalibrated, the HIVE camera seeing an untipped HIVE (`-Dhivecam=untipped`) and the FLOWERs solid (`-Dflowers=solid`:
+the robot's outline stops at a FLOWER like at a wall; the alliance FLOWER's grab point is 1.5 in. inside it on purpose).
+Every run must drive the same legs as its routine with no pause or delay (red and blue alike) and end parked; every path
+must end in its pause, each pause must end within 1 in. / 3 deg of its point (or as close as the FLOWER lets it, plus
+0.3 in.) and last as long as set (FastSim's `pauses:` line and the `||` lines with `x`), and blue's points must be red's
+reflected. It also fails a stalled leg, a FLOWER turn over 30 deg, a pass within 0.5 in. of a FLOWER, hitting a FLOWER
+over 7 in/s and crossing the middle (G402). Results in OUT.txt, every run in OUT.raw.
 
 `check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, still has
 POLLEN on board when AUTO ends (`end: POLLEN on board at 30 s=..., at the end=...`), miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
