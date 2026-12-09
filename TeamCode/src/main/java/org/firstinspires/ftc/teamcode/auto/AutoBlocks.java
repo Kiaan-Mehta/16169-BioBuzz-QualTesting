@@ -414,6 +414,19 @@ public class AutoBlocks {
     }
 
     /**
+     * Camera on, at a FLOWER: POLLEN the camera now sees on the floor in front of it ({@code p.cameraArea}) that
+     * weren't there when the pickup started, i.e. knocked off, and still there (not grabbed since). Taking the FLOWER
+     * again can't bring them back. 0 with the camera off and for the GARDEN (a ball left there is still on the
+     * GARDEN, where taking it again finds it).
+     */
+    private int knockedOff(Pickup p) {
+        if (!USE_POLLEN_CAMERA || PATHS_ONLY || p.cameraArea == null || (p != Pickup.AF && p != Pickup.SF)) return 0;
+        java.util.Set<Integer> now = pollenMap.idsIn(fieldRect(p.cameraArea));
+        now.removeAll(areaBefore);
+        return now.size();
+    }
+
+    /**
      * G407 fallback when nothing counts the POLLEN (intake current not calibrated, camera off): after a pickup that
      * should have filled the robot (a FLOWER or the GARDEN), stop the intake until the next volley, so it doesn't sweep
      * up a missed POLLEN on the way and hold 5. KilowattSim test (2026-12-08): without it the robot picked up a missed
@@ -440,16 +453,20 @@ public class AutoBlocks {
     /**
      * After a FLOWER or the GARDEN: if the intake current (calibrated) says it gave fewer than 4 and there is spare
      * time, go back to where the pickup starts and take it again, once. Top teams don't leave POLLEN on a FLOWER.
+     * Not for POLLEN the camera saw fall off the FLOWER onto the floor ({@link #knockedOff}): it isn't on the FLOWER
+     * any more, and one the camera grab left there is too close to a wall or the FLOWER to reach.
      */
     public Command retryIfShort(Pickup p, int i) {
         if (p.load <= 0) return Commands.instant(() -> {});
         int[] before = {0};
-        int want = Math.min(MAX_HELD, p.load);
+        int full = Math.min(MAX_HELD, p.load);
+        // what taking it again could still bring: not the POLLEN the camera saw land on the floor (knockedOff)
+        java.util.function.IntSupplier want = () -> full - knockedOff(p);
         return Commands.conditional(() -> currentCounts() && spareMs(i) >= RETRY_NEEDS_MS && !retriesOff,
                 sequential(
                         // a full pickup reads 4 by now and costs nothing; give a short one a moment for the last ball
-                        step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= want)),
-                        Commands.conditional(() -> ballCounter.measured() && liveCount() < want,
+                        step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= want.getAsInt())),
+                        Commands.conditional(() -> ballCounter.measured() && liveCount() < want.getAsInt(),
                                 step("short: take it again", sequential(
                                         Commands.instant(() -> before[0] = onBoard()),
                                         AutoCommands.follow(follower, () -> paths.fromHere(p.entry, Heading.constant(p.entryDeg)), false),
