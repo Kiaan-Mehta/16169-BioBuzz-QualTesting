@@ -75,6 +75,12 @@ start delay 5 s and 15 s (the menu's most), PATHS ONLY with and without a 2 s pa
 `-Dshooter=real` (also with a 15 s delay), the intake current uncalibrated (as it ships; also with a 15 s delay),
 and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
 
+`./paths_only.py OUT [options]` checks PATHS ONLY with "Pause at each point" (init menu): every routine, red and blue,
+shoot on the move on and off, pause 0 / 0.5 / 2 / 10 s, camera off, no POLLEN, intake current uncalibrated. Every path
+must end in its pause, each pause must end within 1 in. / 3 deg of its point (FastSim's `pauses:` line and the `||`
+lines with `x`), and blue's points must be red's reflected. It also fails a stalled leg, a FLOWER turn over 30 deg, a
+pass within 0.5 in. of a FLOWER and crossing the middle. Results in OUT.txt, every run in OUT.raw.
+
 `check_verify.py` fails a run that doesn't finish or park, feeds from the wrong half or out of reach, still has
 POLLEN on board when AUTO ends (`end: POLLEN on board at 30 s=..., at the end=...`), miscounts a volley, moves the dropdown near a wall, turns more than 30 deg next to a FLOWER, comes within
 0.5 in. of a FLOWER it is passing, crosses the middle, ends less than 1 in. into the LOADING ZONE, or is under the

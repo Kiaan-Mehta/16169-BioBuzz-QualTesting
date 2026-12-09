@@ -214,6 +214,12 @@ public class FastSim {
         // "shoot" (a volley's step, until the next step) split: waiting for the turret, the flywheel (or hood), anything
         // else; feeding; after the volley, standing (driving on after it counts as "drive")
         Map<String, Double> shot = new LinkedHashMap<>(); for (String k : new String[]{"turret", "flywheel", "other", "feed", "after"}) shot.put(k, 0.0);
+        // PATHS ONLY "Pause at each point": every path driven should end in a pause that holds the path's end. Per pause:
+        // the point and Pedro's pose the PAUSED telemetry shows at its end, the real pose, how long it lasted
+        com.pedropathing.paths.Path lastPath = null; int pathsStarted = 0, pauses = 0; double pauseFrom = -1, pauseWorst = 0, pauseWorstDeg = 0,
+                pauseWorstReal = 0, pauseShortest = 1e9, pausePush = 0; String pauseLast = "", pauseWorstAt = ""; Pose pauseReal = null;
+        java.util.regex.Pattern pausePat = java.util.regex.Pattern.compile(
+                "after (.*) \\| point \\(([-\\d.]+), ([-\\d.]+), ([-\\d.]+) deg\\) \\| Pedro \\(([-\\d.]+), ([-\\d.]+), ([-\\d.]+) deg\\), ([-\\d.]+) in\\., ([-\\d.]+) deg off");
         while (true) {
             double t = (simclock.Clock.nanoTime()-t0)/1e9; if (t > limit) break;
             if (bump != null && !bumped && t >= Double.parseDouble(bump.split(",")[0])) { bumped = true; // pushed by another robot
@@ -226,6 +232,27 @@ public class FastSim {
             if (Double.isNaN(p.x()) || Double.isNaN(f.pose().x()) && !simclock.Faults.on("nanpose")) {
                 System.out.printf("Error: NaN pose at %.2fs in %s (real %s, follower %s)%n", t, AutoCommands.currentStep, p, f.pose()); System.exit(1); }
             if (atEnd == null && t >= 30.0) { atEnd = p; heldAtEnd = in.balls; }
+            { // pauses (above)
+                com.pedropathing.paths.Path cp = f.following() ? f.currentPath() : null;
+                if (cp != null && cp != lastPath) { lastPath = cp; pathsStarted++; }
+                String pi = AutoCommands.pauseInfo;
+                if (!pi.isEmpty()) { if (pauseFrom < 0) { pauseFrom = t; pauses++; } pauseLast = pi; pauseReal = p;
+                    // held in place by something (-Dfault=pin): how hard does the pause keep driving into it?
+                    if (simclock.Faults.on("pin")) pausePush = Math.max(pausePush, Math.hypot(SIMLOC.d.p.forward(), SIMLOC.d.p.strafe())); }
+                else if (pauseFrom >= 0) {
+                    java.util.regex.Matcher m = pausePat.matcher(pauseLast);
+                    if (m.find()) {
+                        double px = Double.parseDouble(m.group(2)), py = Double.parseDouble(m.group(3)), miss = Double.parseDouble(m.group(8)),
+                                off = Math.abs(Double.parseDouble(m.group(9))), real = Math.hypot(pauseReal.x() - px, pauseReal.y() - py);
+                        if (miss > pauseWorst) { pauseWorst = miss; pauseWorstAt = String.format("%s (%.1f, %.1f)", m.group(1), px, py); }
+                        pauseWorstDeg = Math.max(pauseWorstDeg, off); pauseWorstReal = Math.max(pauseWorstReal, real);
+                        pauseShortest = Math.min(pauseShortest, t - pauseFrom);
+                        tl.add(String.format("   || %5.2fs paused %.2f s after %s: point (%s, %s, %s deg), Pedro %.1f in. / %.0f deg off, real %.1f in. off",
+                                pauseFrom, t - pauseFrom, m.group(1), m.group(2), m.group(3), m.group(4), miss, off, real));
+                    } else tl.add(String.format("   || %5.2fs PAUSED line not understood: %s", pauseFrom, pauseLast));
+                    pauseFrom = -1;
+                }
+            }
             { // geometry: the dropdown's swing, turning at a FLOWER, how close the front gets to a FLOWER's wall
                 org.firstinspires.ftc.teamcode.subsystems.intake.Dropdown dd = robot.dropdown;
                 double fromDown = dd.upness() * RobotShape.DROPDOWN_TRAVEL_DEG;
@@ -401,6 +428,12 @@ public class FastSim {
                 over4, over4 > 0 ? " (first " + over4At + ")" : "");
             System.out.printf("end: POLLEN on board at 30 s=%d, at the end=%d | faults=%s | localizer NaN reads=%d, NaN drive powers=%d%n",
                 heldAtEnd >= 0 ? heldAtEnd : in.balls, in.balls, System.getProperty("fault", "none"), SimLoc.nanReads, SimDrive.nanPowers);
+        }
+        if (AutoCommands.PAUSE_AT_END_SEC > 0) {
+            long stalls = tl.stream().filter(x -> x.contains("(STALLED)")).count(), replans = tl.stream().filter(x -> x.contains("(re-planned)")).count();
+            System.out.printf("pauses: %d after %d paths (%d re-planned) | at the end of a pause: Pedro up to %.1f in. / %.0f deg from its point (%s), real up to %.1f in. | shortest %.2f s of %.1f | stalled legs %d | drive power into what pins it in a pause %.2f%n",
+                pauses, pathsStarted - replans, replans, pauseWorst, pauseWorstDeg, pauseWorstAt.isEmpty() ? "-" : pauseWorstAt, pauseWorstReal,
+                pauses == 0 ? 0 : pauseShortest, AutoCommands.PAUSE_AT_END_SEC, stalls, pausePush);
         }
         if (a.length > 4 && a[4].equals("x")) tl.forEach(System.out::println);
         if (System.getProperty("record") != null) {
