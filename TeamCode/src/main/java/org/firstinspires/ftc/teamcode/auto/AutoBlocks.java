@@ -742,22 +742,44 @@ public class AutoBlocks {
                 Commands.instant(() -> {}));
     }
 
+    /**
+     * G402: a turn in place plans its way round the middle from the turn's point (Heading.fitMiddle / middleTurnVia),
+     * but a leg hands over a few inches early, still moving: started from where the robot is, the turn would swing
+     * a corner within this (in.) of the middle (or over it). Then it first holds the point, heading kept, until a
+     * turn from where it is would keep this clear (at most TURN_TIMEOUT_MS).
+     */
+    public static double MIDDLE_TURN_START_CLEAR_IN = 1.0;
+
     private Command turnInPlace(String label, java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
         return step(label, Commands.lazy(() -> {
             Pose p = at.get();
             // G402: near the middle, no part of the robot swings over it (Heading.fitMiddle / middleTurnVia)
             double h = Heading.fitMiddle(p.x(), fieldHeading.getAsDouble(), Heading.MIDDLE_TURN_MARGIN_IN);
-            double via = Heading.middleTurnVia(p.x(), follower.pose().heading(), h);
-            turnGoal = h; // for the turret's pre-aim
-            Command first = Double.isNaN(via) ? Commands.instant(() -> {}) : sequential(
-                    Commands.instant(() -> follower.hold(new Pose(p.x(), p.y(), via))),
-                    race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), via)) < Math.toRadians(30)),
-                            Commands.waitMs(TURN_TIMEOUT_MS)));
-            if (Double.isNaN(via)) follower.hold(new Pose(p.x(), p.y(), h));
-            return sequential(first, Commands.instant(() -> follower.hold(new Pose(p.x(), p.y(), h))),
-                    race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), h)) < Math.toRadians(ALIGN_DEG)),
-                            Commands.waitMs(TURN_TIMEOUT_MS)), Commands.instant(() -> turnGoal = Double.NaN));
+            Pose now = follower.pose();
+            if (!Heading.turnClearOfMiddle(now.x(), now.heading(), h, MIDDLE_TURN_START_CLEAR_IN)
+                    && Heading.turnClearOfMiddle(p.x(), now.heading(), h, MIDDLE_TURN_START_CLEAR_IN)) {
+                follower.hold(new Pose(p.x(), p.y(), now.heading()));
+                return sequential(race(Commands.waitUntil(() -> Heading.turnClearOfMiddle(follower.pose().x(),
+                                        follower.pose().heading(), h, MIDDLE_TURN_START_CLEAR_IN)),
+                                Commands.waitMs(TURN_TIMEOUT_MS)),
+                        Commands.lazy(() -> turnAt(p, h)));
+            }
+            return turnAt(p, h);
         }));
+    }
+
+    /** Turn in place at {@code p} to {@code h}, the long way round if the short way would swing over the middle. */
+    private Command turnAt(Pose p, double h) {
+        double via = Heading.middleTurnVia(p.x(), follower.pose().heading(), h);
+        turnGoal = h; // for the turret's pre-aim
+        Command first = Double.isNaN(via) ? Commands.instant(() -> {}) : sequential(
+                Commands.instant(() -> follower.hold(new Pose(p.x(), p.y(), via))),
+                race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), via)) < Math.toRadians(30)),
+                        Commands.waitMs(TURN_TIMEOUT_MS)));
+        if (Double.isNaN(via)) follower.hold(new Pose(p.x(), p.y(), h));
+        return sequential(first, Commands.instant(() -> follower.hold(new Pose(p.x(), p.y(), h))),
+                race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), h)) < Math.toRadians(ALIGN_DEG)),
+                        Commands.waitMs(TURN_TIMEOUT_MS)), Commands.instant(() -> turnGoal = Double.NaN));
     }
 
     /**
