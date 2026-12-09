@@ -88,10 +88,13 @@ public abstract class BioBuzzAuto extends OpMode {
         String[] values = {
                 routine.label,
                 String.format("%.1f s", startDelaySec),
-                AutoBlocks.PATHS_ONLY ? "ON  ** drives the paths only: no intake, dropdown, shooter, turret or camera grabs; load no POLLEN **" : "OFF",
-                AutoBlocks.PATHS_ONLY ? (pauseSec > 0 ? String.format("%.1f s at the end of every path (turn the Driver Station's 30 s timer off)", pauseSec) : "0 s (no stops)") : "(paths only)",
+                AutoBlocks.PATHS_ONLY ? "ON  ** drives the paths only: no intake, dropdown, shooter, turret, camera grabs or camera pose correction; load no POLLEN; turn the Driver Station's 30 s timer off **" : "OFF",
+                AutoBlocks.PATHS_ONLY ? (pauseSec > 0 ? String.format("%.1f s at the end of every path", pauseSec) : "0 s (no stops)") : "(paths only)",
                 AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.SHOOTING ? "ON" : "OFF  ** TEST MODE: no flywheel, turret or feeding; load no POLLEN, stock only the first pickup **",
-                AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
+                // still matters in PATHS ONLY: it decides the headings on the legs and the turns to the HIVE
+                AutoBlocks.PATHS_ONLY ? (AutoBlocks.SHOOT_WHILE_DRIVING ? "ON (paths only: drives the moving-shot headings)"
+                        : "OFF (paths only: stops and turns to the HIVE where it would shoot)")
+                        : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
                 AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.USE_POLLEN_CAMERA ? "ON (counts POLLEN in, checks the middle, goes back for left-behind POLLEN)" : "OFF"
         };
         for (int i = 0; i < MENU.length; i++) {
@@ -100,7 +103,9 @@ public abstract class BioBuzzAuto extends OpMode {
         telemetry.addLine("   " + routine.description);
         telemetry.addLine("D-pad up/down: choose   left/right: change");
         if (!missingLegs.isEmpty()) telemetry.addLine("!! Missing legs: " + missingLegs);
-        telemetry.addData("Start pose", follower.pose());
+        Pose start = follower.pose();
+        telemetry.addData("Start pose", "(%.1f, %.1f, %.0f deg), set again at START",
+                start.x(), start.y(), Math.toDegrees(start.heading()));
         telemetry.addData("Raised CELL at start", robot.tracker.raisedCell());
         telemetry.addData("Camera", robot.tracker.cameraState());
         telemetry.addData("POLLEN count", org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated()
