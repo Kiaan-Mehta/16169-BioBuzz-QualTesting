@@ -117,10 +117,19 @@ public class AutoBlocks {
     // ---- POLLEN on board: intake current first (IntakeBallCounter, once calibrated), then the POLLEN camera ----
     private final IntakeBallCounter ballCounter = new IntakeBallCounter();
     /**
-     * Taking a FLOWER or the GARDEN again when the count says it came up short needs this much spare time (a retry
-     * takes 2.0-2.4 s in the sim, which keeps the park and the last volley safe).
+     * Taking a FLOWER or the GARDEN again when the count says it came up short needs this much spare time to start (a
+     * retry that finds the missing POLLEN takes 2.0-2.4 s in the sim). One that finds nothing waits out the whole
+     * FLOWER_HOLD_SEC (~5.3 s at a FLOWER), so a retry also gives up when the spare time runs out
+     * ({@link #retryIfShort}): the rest of the plan and PARK keep the time they need.
      */
     public static double RETRY_NEEDS_MS = 2500;
+
+    /**
+     * A retry gives up while this much spare time is still left: the time checks after it (the last pickup, PARK)
+     * want at least the same seconds, so giving up at exactly 0 spare fails them by a loop and the robot shoots
+     * instead of parking.
+     */
+    public static double RETRY_GIVE_UP_MS = 250;
     /**
      * Intake current counting on: start the roller bed right after each volley. The robot is empty then, so the
      * counter re-measures "empty" for this battery and these rollers (see IntakeBallCounter), and the rollers are
@@ -467,13 +476,19 @@ public class AutoBlocks {
                         // a full pickup reads 4 by now and costs nothing; give a short one a moment for the last ball
                         step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= want.getAsInt())),
                         Commands.conditional(() -> ballCounter.measured() && liveCount() < want.getAsInt(),
-                                step("short: take it again", sequential(
-                                        Commands.instant(() -> before[0] = onBoard()),
-                                        AutoCommands.follow(follower, () -> paths.fromHere(p.entry, Heading.constant(p.entryDeg)), false),
-                                        p.take(this),
-                                        // nothing more came in: the pickup was full and the count reads low (recalibrate)
-                                        step("count check", countDecides(() -> onBoard() > before[0])),
-                                        Commands.instant(() -> { if (onBoard() <= before[0]) retriesOff = true; }))),
+                                sequential(
+                                        race(step("short: take it again", sequential(
+                                                Commands.instant(() -> before[0] = onBoard()),
+                                                AutoCommands.follow(follower, () -> paths.fromHere(p.entry, Heading.constant(p.entryDeg)), false),
+                                                p.take(this),
+                                                // nothing more came in: the pickup was full and the count reads low (recalibrate)
+                                                step("count check", countDecides(() -> onBoard() > before[0])),
+                                                Commands.instant(() -> { if (onBoard() <= before[0]) retriesOff = true; }))),
+                                                // the time the rest of the plan needs isn't the retry's: give up before the spare runs out
+                                                sequential(Commands.waitUntil(() -> spareMs(i) < RETRY_GIVE_UP_MS),
+                                                        step("retry: out of time", Commands.instant(() -> {})))),
+                                        // cut off at a FLOWER: the dropdown goes up once the robot has backed out (update)
+                                        Commands.instant(() -> stowWhenClear = true)),
                                 Commands.instant(() -> {}))),
                 Commands.instant(() -> {}));
     }
