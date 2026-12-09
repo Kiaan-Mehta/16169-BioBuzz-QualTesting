@@ -48,13 +48,26 @@ public final class AutoCommands {
     /** While paused at a point, the point and where Pedro thinks the robot is, for telemetry ("" otherwise). */
     public static volatile String pauseInfo = "";
 
-    /** Hold {@code target} (the end of the path just driven) for PAUSE_AT_END_SEC, showing it in {@link #pauseInfo}. */
+    /**
+     * A path is done at its parametric end while the robot is still rolling in (a leg hands over at speed), so a
+     * pause first waits until the robot is within PAUSE_ARRIVE_IN and PAUSE_ARRIVE_DEG of the point and slower than
+     * PAUSE_STILL_SPEED (in/s), or PAUSE_ARRIVE_MAX_MS has gone by, and only then counts PAUSE_AT_END_SEC. Without
+     * this a 0.5 s pause ended 3-7 in. short of the point (sim), the PAUSED line showed that as an error in the path,
+     * and the next path started from there.
+     */
+    public static double PAUSE_ARRIVE_IN = 1.0, PAUSE_ARRIVE_DEG = 3, PAUSE_STILL_SPEED = 2, PAUSE_ARRIVE_MAX_MS = 2500;
+
+    /**
+     * Hold {@code target} (the end of the path just driven): until the robot gets there (see PAUSE_ARRIVE_IN), then
+     * for PAUSE_AT_END_SEC, showing the point and Pedro's pose in {@link #pauseInfo}.
+     */
     private static Command pauseAtEnd(Follower follower, Supplier<Pose> target, String step) {
-        final long[] from = {0};
+        final long[] from = {0, 0}; // pause started, robot got to the point (0 = not yet)
         final Pose[] t = {null};
         return new CommandBuilder()
                 .setStart(() -> {
                     from[0] = System.nanoTime();
+                    from[1] = 0;
                     t[0] = target.get();
                     if (t[0] != null) follower.hold(t[0]);
                 })
@@ -62,13 +75,18 @@ public final class AutoCommands {
                     if (t[0] == null) return;
                     Pose p = follower.pose();
                     double dh = Math.toDegrees(Math.atan2(Math.sin(p.heading() - t[0].heading()), Math.cos(p.heading() - t[0].heading())));
+                    long now = System.nanoTime();
+                    if (from[1] == 0 && ((p.distance(t[0]) <= PAUSE_ARRIVE_IN && Math.abs(dh) <= PAUSE_ARRIVE_DEG
+                            && follower.velocity().toVector2D().magnitude() < PAUSE_STILL_SPEED)
+                            || (now - from[0]) / 1e6 >= PAUSE_ARRIVE_MAX_MS)) from[1] = now;
+                    String left = from[1] == 0 ? "getting there"
+                            : String.format(java.util.Locale.US, "%.1f s left", Math.max(0, PAUSE_AT_END_SEC - (now - from[1]) / 1e9));
                     pauseInfo = String.format(java.util.Locale.US,
-                            "%.1f s left after %s | point (%.1f, %.1f, %.0f deg) | Pedro (%.1f, %.1f, %.0f deg), %.1f in., %.0f deg off",
-                            Math.max(0, PAUSE_AT_END_SEC - (System.nanoTime() - from[0]) / 1e9), step,
-                            t[0].x(), t[0].y(), Math.toDegrees(t[0].heading()),
+                            "%s after %s | point (%.1f, %.1f, %.0f deg) | Pedro (%.1f, %.1f, %.0f deg), %.1f in., %.0f deg off",
+                            left, step, t[0].x(), t[0].y(), Math.toDegrees(t[0].heading()),
                             p.x(), p.y(), Math.toDegrees(p.heading()), p.distance(t[0]), dh);
                 })
-                .setDone(() -> t[0] == null || (System.nanoTime() - from[0]) / 1e9 >= PAUSE_AT_END_SEC)
+                .setDone(() -> t[0] == null || (from[1] != 0 && (System.nanoTime() - from[1]) / 1e9 >= PAUSE_AT_END_SEC))
                 .setEnd(end -> pauseInfo = "");
     }
 
