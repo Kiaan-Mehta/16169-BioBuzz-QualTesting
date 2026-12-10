@@ -72,8 +72,8 @@ public abstract class BioBuzzAuto extends OpMode {
                 race(FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake)),
                         Commands.waitMs(SHOOT_TIMEOUT_MS)),
                 FlywheelCommands.stop(robot.flywheel),
-                // TODO: collect and shoot more POLLEN here once the paths are drawn in the Pedro visualizer:
-                // PollenCommands.collectNearest (floor) and IntakeCommands.deployDropdown (FLOWERS).
+                // TODO: collect and shoot more POLLEN here once the paths are drawn in the Pedro visualizer
+                // (IntakeCommands.deployDropdown for the FLOWERS).
                 follow(follower, shootToPark())
         );
     }

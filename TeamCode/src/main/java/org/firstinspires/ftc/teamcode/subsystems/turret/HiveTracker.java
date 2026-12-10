@@ -4,6 +4,8 @@ import static org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.*
 
 import android.util.Size;
 
+import com.bylazar.camerastream.PanelsCameraStream;
+
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
@@ -114,6 +116,8 @@ public class HiveTracker {
             builder.enableLiveView(false);
         }
         portal = builder.build();
+        // Panels > Camera Stream shows what the camera sees (the raw image, without tag outlines).
+        if (PANELS_STREAM_FPS > 0) PanelsCameraStream.INSTANCE.startStream(portal, PANELS_STREAM_FPS);
     }
 
     /**
@@ -213,19 +217,34 @@ public class HiveTracker {
      * {@link TurretConstants}). Public so bench tests can check the geometry against a tape measure.
      */
     public static Measurement measure(AprilTagDetection d) {
-        double pitchRad = Math.toRadians(CAMERA_PITCH_DEG);
-        // ftcPose is in the camera frame: x right, y out of the lens, z up. Undo the camera tilt so we get
-        // horizontal-forward and true-vertical components.
-        double forward = d.ftcPose.y * Math.cos(pitchRad) - d.ftcPose.z * Math.sin(pitchRad);
-        double up = d.ftcPose.y * Math.sin(pitchRad) + d.ftcPose.z * Math.cos(pitchRad);
-        double left = -d.ftcPose.x;
+        double[] t = cameraToTurret(d.ftcPose.x, d.ftcPose.y, d.ftcPose.z, CAMERA_FORWARD, CAMERA_LEFT,
+                CAMERA_HEIGHT, CAMERA_PITCH_DEG, CAMERA_YAW_DEG, CAMERA_UPSIDE_DOWN);
+        return new Measurement(t[0], t[1], t[2]);
+    }
+
+    /**
+     * The mount math behind {@link #measure}, with the mount passed in so Turret Camera Calibration can try
+     * other values. (x, y, z) = ftcPose. Returns {forward, left, height} in the turret frame (inches).
+     */
+    public static double[] cameraToTurret(double x, double y, double z, double camForward, double camLeft,
+                                          double camHeight, double pitchDeg, double yawDeg, boolean upsideDown) {
+        double pitchRad = Math.toRadians(pitchDeg);
+        // ftcPose is in the camera frame: x right, y out of the lens, z up, as the IMAGE sees it. Upside down,
+        // the image's right and up are the turret's left and down, so flip them back first.
+        double flip = upsideDown ? -1 : 1;
+        double camRight = flip * x;
+        double camUp = flip * z;
+        // Undo the camera tilt so we get horizontal-forward and true-vertical components.
+        double forward = y * Math.cos(pitchRad) - camUp * Math.sin(pitchRad);
+        double up = y * Math.sin(pitchRad) + camUp * Math.cos(pitchRad);
+        double left = -camRight;
 
         // Camera -> turret frame.
-        double camYaw = Math.toRadians(CAMERA_YAW_DEG);
-        return new Measurement(
-                CAMERA_FORWARD + forward * Math.cos(camYaw) - left * Math.sin(camYaw),
-                CAMERA_LEFT + forward * Math.sin(camYaw) + left * Math.cos(camYaw),
-                CAMERA_HEIGHT + up);
+        double camYaw = Math.toRadians(yawDeg);
+        return new double[]{
+                camForward + forward * Math.cos(camYaw) - left * Math.sin(camYaw),
+                camLeft + forward * Math.sin(camYaw) + left * Math.cos(camYaw),
+                camHeight + up};
     }
 
     /** Raised / lowered from a measured CELL height, or null inside the ambiguous band around the threshold. */
@@ -418,6 +437,7 @@ public class HiveTracker {
     }
 
     public void close() {
+        if (PANELS_STREAM_FPS > 0) PanelsCameraStream.INSTANCE.stopStream();
         portal.close();
     }
 

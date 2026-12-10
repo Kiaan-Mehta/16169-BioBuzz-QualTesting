@@ -85,7 +85,7 @@ public class Turret {
      * Moves part of the camera's odometry correction into the Pedro pose (at most
      * {@link TurretConstants#POSE_CORRECTION_IN_PER_SEC}), so paths use it too, not just the aim. Call right after
      * {@link #update()}. Returns the field shift {dx, dy} applied this loop, or null if none; anything else that
-     * keeps field positions from earlier poses (the POLLEN tracker) should shift by the same amount.
+     * keeps field positions from earlier poses should shift by the same amount.
      */
     public double[] correctPose(CorrectedLocalizer localizer) {
         // Cap dt so a stalled loop can't turn into one big jump.
@@ -169,6 +169,16 @@ public class Turret {
 
     public Mode mode() {
         return mode;
+    }
+
+    /** Turret angle (degrees, + = left) from servo A's feedback wire, or the slew model without it. */
+    public double measuredDegrees() {
+        return Math.toDegrees(measuredRad);
+    }
+
+    /** Turret angle (degrees) last sent to the servos, after trim and travel limits. */
+    public double commandedDegrees() {
+        return Math.toDegrees(commandedRad);
     }
 
     /** Horizontal distance from the turret pivot to the raised CELL opening, for the shot table. */

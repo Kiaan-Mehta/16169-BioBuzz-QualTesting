@@ -27,8 +27,8 @@ public final class IntakeConstants {
     // when the battery sags, or the speed stops being regulated.
     public static double INTAKE_RPM_A = 5000.0;
     public static double INTAKE_RPM_B = 0.0;
-    public static double FEED_RPM_A = 5700.0;
-    public static double FEED_RPM_B = 5700.0;
+    public static double FEED_RPM_A = 4000.0;
+    public static double FEED_RPM_B = 4000.0;
     public static double EJECT_RPM_A = -3600.0;
     public static double EJECT_RPM_B = -3600.0;
 

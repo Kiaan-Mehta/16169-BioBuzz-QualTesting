@@ -8,7 +8,6 @@ import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.Alliance;
 import org.firstinspires.ftc.teamcode.MatchState;
@@ -16,8 +15,6 @@ import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
-import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenConstants;
-import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
@@ -27,8 +24,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
  * otherwise it starts from the auto start pose for the alliance chosen in init.
  *
  * gamepad1 (driver): sticks = field-centric drive, options = re-zero field-centric (point the robot away from
- *   you first), hold right trigger = POLLEN assist (turns toward the nearest POLLEN the front camera sees and
- *   runs the intake; the left stick still drives). In init: X = blue, B = red, back = ignore auto's saved state.
+ *   you first). In init: X = blue, B = red, back = ignore auto's saved state.
  * gamepad2 (operator): left trigger = intake, B = eject, hold right trigger = pre-spin flywheel and set the hood,
  *   right bumper = shoot everything (back to back, once aimed and at speed), X = cancel shooting,
  *   A = turret track, Y = turret forward, dpad left/right = turret trim, dpad up/down = override raised CELL
@@ -45,7 +41,6 @@ public class BioBuzzTeleOp extends OpMode {
     private boolean useAutoState;
     private double driverForwardHeading;
     private Command shooting = Command.NOOP;
-    private boolean pollenAssist;
     private boolean lastRightBumper, lastDpadLeft, lastDpadRight, lastLeftStick;
 
     @Override
@@ -111,18 +106,11 @@ public class BioBuzzTeleOp extends OpMode {
 
     private void drive() {
         if (gamepad1.options) driverForwardHeading = follower.pose().heading();
-        pollenAssist = gamepad1.right_trigger > 0.5;
-        double turn = gamepad1.right_stick_x;
-        PollenTracker.Sighting pollen = robot.pollen.nearest();
-        if (pollenAssist && pollen != null) {
-            // Turn is positive to the right (like the stick); bearing is positive to the left.
-            turn = -Range.clip(PollenConstants.ASSIST_KP * pollen.bearing,
-                    -PollenConstants.ASSIST_MAX_TURN, PollenConstants.ASSIST_MAX_TURN);
-        }
+        // Pedro wants strafe positive to the LEFT and turn positive counterclockwise; stick x is positive right.
         DrivePowers powers = ManualDrive.fieldCentric(
                 -gamepad1.left_stick_y,
-                gamepad1.left_stick_x,
-                turn,
+                -gamepad1.left_stick_x,
+                -gamepad1.right_stick_x,
                 follower.pose().heading() - driverForwardHeading);
         follower.manual(powers);
         follower.update();
@@ -150,7 +138,7 @@ public class BioBuzzTeleOp extends OpMode {
             } else {
                 robot.flywheel.idle();
             }
-            if (gamepad2.left_trigger > 0.5 || pollenAssist) IntakeCommands.intake(robot.intake).schedule();
+            if (gamepad2.left_trigger > 0.5) IntakeCommands.intake(robot.intake).schedule();
             else if (gamepad2.b) IntakeCommands.eject(robot.intake).schedule();
             else if (robot.intake.mode() != Intake.Mode.STOP) IntakeCommands.stop(robot.intake).schedule();
         }

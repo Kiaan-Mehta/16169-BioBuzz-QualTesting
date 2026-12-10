@@ -23,16 +23,16 @@ public final class FlywheelConstants {
     // ---------------- Velocity control (power = kS + kV * target + kP * error, scaled to 12 V) ----------------
     // Tune kV first: with kP = 0, set kV so the measured RPM matches the target, then add kP for recovery
     // after each shot.
-    public static double KS = 0.0;
-    public static double KV = 1.0 / 6000.0;
-    public static double KP = 0.0005;
+    public static double KS = 0.0714;
+    public static double KV = 0.0001875;
+    public static double KP = 0.00200;
     public static double NOMINAL_VOLTAGE = 12.0;
     /**
      * Below target by more than this, ignore the formula and apply full power (spin-up and recovery after a
      * shot). Inside this band the feedforward + P controller settles smoothly without overshoot.
      * Too small = chatter around the setpoint; too large = slower recovery.
      */
-    public static double FULL_POWER_BELOW_RPM = 250.0;
+    public static double FULL_POWER_BELOW_RPM = 100.0;
 
     /** The wheel must be within this of its target... */
     public static double READY_TOLERANCE_RPM = 75.0;
@@ -44,10 +44,10 @@ public final class FlywheelConstants {
      * as a ball going through. Telemetry then shows how far the wheel dropped and how long it took to recover,
      * which shows whether speed loss explains inconsistent shots (later balls in a burst landing short).
      */
-    public static double SHOT_DROP_RPM = 150.0;
+    public static double SHOT_DROP_RPM = 50.0;
 
     // ---------------- Hood ----------------
-    public static String HOOD_SERVO_NAME = "hoodServo";
+    public static String HOOD_SERVO_NAME = "hood";
     /** Analog port with the hood servo's feedback wire. "" = not wired (falls back to a slew-rate model). */
     public static String HOOD_FEEDBACK_NAME = "hoodFeedback";
     /** Servo degrees per hood degree: 80T on the hood / 48T on the servo. */
@@ -56,18 +56,18 @@ public final class FlywheelConstants {
      * Shot angle = launch angle above level, about 90 deg minus how far the hood's top edge sits below the
      * flywheel axle. 90 = straight up. In the CAD pose the edge is 3 deg below the axle (87 deg).
      */
-    public static double HOOD_STEEP_SHOT_DEG = 87.0;
+    public static double HOOD_STEEP_SHOT_DEG = 78.0;
     /** Hood servo position at the steepest shot (HOOD_STEEP_SHOT_DEG). Find it with ServoCalibration. */
-    public static double HOOD_SERVO_STEEP = 0.5;
+    public static double HOOD_SERVO_STEEP = 0.4398;
     /** +1 if increasing servo position makes the shot FLATTER (lowers the hood's top edge), -1 if steeper. */
     public static double HOOD_DIRECTION = 1.0;
     /** Allowed shot angles. MAX is the steep end; find MIN (the flat end) with ServoCalibration. */
-    public static double MIN_SHOT_DEG = 55.0;
-    public static double MAX_SHOT_DEG = 87.0;
-    public static double HOOD_FEEDBACK_VOLTS_AT_ZERO = 0.0;
-    public static double HOOD_FEEDBACK_VOLTS_AT_ONE = 3.3;
+    public static double MIN_SHOT_DEG = 65.0;
+    public static double MAX_SHOT_DEG = 78.0;
+    public static double HOOD_FEEDBACK_VOLTS_AT_ZERO = 0.110;
+    public static double HOOD_FEEDBACK_VOLTS_AT_ONE = 3.150;
     /** Hood slew rate in shot degrees per second (used only without feedback). */
-    public static double HOOD_MAX_DEG_PER_SEC = 200.0;
+    public static double HOOD_MAX_DEG_PER_SEC = 416;
     /** The hood is "there" when within this many degrees of its command. */
     public static double HOOD_READY_TOLERANCE_DEG = 1.0;
 

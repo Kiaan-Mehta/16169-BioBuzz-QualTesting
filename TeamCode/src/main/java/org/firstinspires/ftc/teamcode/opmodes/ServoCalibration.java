@@ -88,7 +88,7 @@ public class ServoCalibration extends OpMode {
     }
 
     /** Which steps to run. Change it here and reinstall. */
-    public static Mode MODE = Mode.INTAKE;
+    public static Mode MODE = Mode.ALL;
     /** Intake test speed at the MOTOR shaft (the encoder is on the motor). Dpad left/right changes it live. */
     public static double INTAKE_TEST_RPM = 6000.0;
     public static double INTAKE_RPM_STEP = 100.0;
@@ -370,9 +370,10 @@ public class ServoCalibration extends OpMode {
     private void addHoodSteps() {
         steps.add(new JogStep("Hood steep end", new Srv[]{hood},
                 new String[]{
-                        "Stick/dpad until the hood's top edge is as HIGH as it goes (steepest shot) without",
-                        "straining, then back off a little. A = save HOOD_SERVO_STEEP (MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG).",
-                        "Then nudge away from the end: X if a HIGHER number lowers the edge, Y if it raises it."},
+                        "Stick up / dpad right should make the shot STEEPER (hood's top edge higher), using",
+                        "HOOD_DIRECTION. If it goes the wrong way, Y = flip HOOD_DIRECTION (X = it's right).",
+                        "Then go until the top edge is as HIGH as it goes without straining, back off a little,",
+                        "A = save HOOD_SERVO_STEEP (MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG)."},
                 JOG_RATE, FINE_STEP, 0, 1, () -> HOOD_SERVO_STEEP,
                 p -> hood.set(p),
                 p -> {
@@ -380,15 +381,14 @@ public class ServoCalibration extends OpMode {
                     MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG;
                     return "HOOD_SERVO_STEEP = " + f4(p) + ", MAX_SHOT_DEG = " + f1(MAX_SHOT_DEG);
                 },
+                () -> "HOOD_DIRECTION = " + f1(HOOD_DIRECTION) + " kept" + hoodDirectionText(),
                 () -> {
-                    HOOD_DIRECTION = 1;
-                    return "HOOD_DIRECTION = 1 (higher number = flatter shot)";
+                    HOOD_DIRECTION = -HOOD_DIRECTION;
+                    return "HOOD_DIRECTION flipped to " + f1(HOOD_DIRECTION) + hoodDirectionText();
                 },
-                () -> {
-                    HOOD_DIRECTION = -1;
-                    return "HOOD_DIRECTION = -1 (higher number = steeper shot)";
-                },
-                p -> "hood servo " + f4(p) + feedbackText(hood)));
+                p -> "hood servo " + f4(p) + ", HOOD_DIRECTION " + f1(HOOD_DIRECTION) + feedbackText(hood))
+                // Higher servo number = flatter when HOOD_DIRECTION is +1, so stick up (steeper) lowers it.
+                .stickSign(() -> -HOOD_DIRECTION));
 
         steps.add(new JogStep("Hood flat limit", new Srv[]{hood},
                 new String[]{
@@ -606,6 +606,10 @@ public class ServoCalibration extends OpMode {
         boolean atEnd = a <= 0 || a >= 1 || (turretB.found() && (b <= 0 || b >= 1));
         return String.format(Locale.US, "turret %+.1f deg, servo A %.3f, B %.3f%s%s", deg, a, b,
                 feedbackText(turretA), atEnd ? "  AT END OF SERVO RANGE" : "");
+    }
+
+    private static String hoodDirectionText() {
+        return HOOD_DIRECTION > 0 ? " (higher number = flatter shot)" : " (higher number = steeper shot)";
     }
 
     private String hoodStatus(double shotDeg) {
@@ -846,8 +850,15 @@ public class ServoCalibration extends OpMode {
         final DoubleFunction<String> save;
         final Supplier<String> onX, onY;
         final DoubleFunction<String> status;
+        /** Multiplies stick and dpad moves; read every loop, so a direction flipped in the step applies at once. */
+        DoubleSupplier stickSign = () -> 1;
         double value;
         boolean powered;
+
+        JogStep stickSign(DoubleSupplier sign) {
+            stickSign = sign;
+            return this;
+        }
 
         JogStep(String title, Srv[] uses, String[] help, double rate, double fine, double min, double max,
                 DoubleSupplier start, DoubleConsumer drive, DoubleFunction<String> save,
@@ -877,7 +888,8 @@ public class ServoCalibration extends OpMode {
             if (moved && !powered) {
                 powered = true;
             } else if (powered) {
-                value += in.stick * rate * dt + (in.right ? fine : 0) - (in.left ? fine : 0);
+                value += Math.signum(stickSign.getAsDouble())
+                        * (in.stick * rate * dt + (in.right ? fine : 0) - (in.left ? fine : 0));
                 value = Range.clip(value, min, max);
             }
             if (powered) drive.accept(value);
