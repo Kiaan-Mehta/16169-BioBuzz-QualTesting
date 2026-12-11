@@ -23,19 +23,19 @@ public final class FlywheelConstants {
     // ---------------- Velocity control (power = kS + kV * target + kP * error, scaled to 12 V) ----------------
     // Tune kV first: with kP = 0, set kV so the measured RPM matches the target, then add kP for recovery
     // after each shot.
-    public static double KS = 0.0714;
-    public static double KV = 0.0001875;
-    public static double KP = 0.00200;
+    public static double KS = 0.0950;
+    public static double KV = 0.0001998;
+    public static double KP = 0.00000;
     public static double NOMINAL_VOLTAGE = 12.0;
     /**
      * Below target by more than this, ignore the formula and apply full power (spin-up and recovery after a
      * shot). Inside this band the feedforward + P controller settles smoothly without overshoot.
      * Too small = chatter around the setpoint; too large = slower recovery.
      */
-    public static double FULL_POWER_BELOW_RPM = 100.0;
+    public static double FULL_POWER_BELOW_RPM = 50.0;
 
     /** The wheel must be within this of its target... */
-    public static double READY_TOLERANCE_RPM = 75.0;
+    public static double READY_TOLERANCE_RPM = 30.0;
     /** ...for this long (and the hood must have arrived) before {@code isReady()} says go. */
     public static double READY_TIME_SEC = 0.1;
 
@@ -76,10 +76,10 @@ public final class FlywheelConstants {
     // Must be sorted by distance; values in between are interpolated, outside the table the end values are used.
     // Steep shots close in, flatter and faster farther out. Tune with TurretTrackingTest, with FEED_RPM_B at its
     // final value (the transfer's launch speed is part of every shot).
-    public static double[] TABLE_DISTANCE_IN = {24, 48, 72, 96, 120};
+    public static double[] TABLE_DISTANCE_IN = {24, 36, 48, 60, 72};
     public static double[] TABLE_RPM = {3200, 3400, 3700, 4100, 4500};
     public static double[] TABLE_SHOT_DEG = {85, 78, 70, 64, 60};
 
     /** Speed to idle at between shots so recovery is faster (0 = coast). */
-    public static double IDLE_RPM = 0.0;
+    public static double IDLE_RPM = 1500.0;
 }
