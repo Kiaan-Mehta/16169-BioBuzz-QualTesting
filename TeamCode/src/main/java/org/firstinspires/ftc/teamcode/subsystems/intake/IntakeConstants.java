@@ -15,6 +15,7 @@ public final class IntakeConstants {
     public static String MOTOR_A_NAME = "intakeFront";
     /** Transfer pair. CAD: 24T -> 62T GT2 (2.58:1), shafts geared 48T:48T so they counter-rotate. */
     public static String MOTOR_B_NAME = "intakeTransfer";
+
     public static boolean MOTOR_A_REVERSED = false;
     public static boolean MOTOR_B_REVERSED = false;
 
@@ -27,8 +28,8 @@ public final class IntakeConstants {
     // when the battery sags, or the speed stops being regulated.
     public static double INTAKE_RPM_A = 5000.0;
     public static double INTAKE_RPM_B = 0.0;
-    public static double FEED_RPM_A = 5700.0;
-    public static double FEED_RPM_B = 5700.0;
+    public static double FEED_RPM_A = 3500.0;
+    public static double FEED_RPM_B = 5500.0;
     public static double EJECT_RPM_A = -3600.0;
     public static double EJECT_RPM_B = -3600.0;
 

@@ -66,26 +66,26 @@ public class PollenMap {
     private int nextId = 1;
     private int collected = 0;
 
-    public void update(Pose pose, List<PollenTracker.Sighting> seen, boolean intaking) {
+    public void update(Pose pose, List<double[]> seen, boolean intaking) {
         long now = System.nanoTime();
         List<Ball> matched = new ArrayList<>();
-        for (PollenTracker.Sighting s : seen) {
+        for (double[] s : seen) {
             Ball best = null;
             double bestD = MERGE_IN;
             for (Ball b : balls) {
                 if (matched.contains(b)) continue;
-                double d = Math.hypot(b.x - s.fieldX, b.y - s.fieldY);
+                double d = Math.hypot(b.x - s[0], b.y - s[1]);
                 if (d <= bestD) {
                     best = b;
                     bestD = d;
                 }
             }
             if (best == null) {
-                best = new Ball(nextId++, s.fieldX, s.fieldY, now);
+                best = new Ball(nextId++, s[0], s[1], now);
                 balls.add(best);
             }
-            best.x = s.fieldX;
-            best.y = s.fieldY;
+            best.x = s[0];
+            best.y = s[1];
             best.lastSeenNanos = now;
             best.inViewSinceNanos = 0;
             matched.add(best);

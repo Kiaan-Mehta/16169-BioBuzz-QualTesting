@@ -18,7 +18,6 @@ import java.util.List;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
-import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import com.pedropathing.ivy.groups.Groups;
 import org.firstinspires.ftc.teamcode.Alliance;
@@ -26,7 +25,6 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCountConstants;
 import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenMap;
-import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
@@ -85,7 +83,8 @@ public class AutoBlocks {
      *   <li>the HIVE tip count uses the counted POLLEN in each volley, not the planned number.</li>
      * </ul>
      */
-    public static boolean USE_POLLEN_CAMERA = false;
+    // The POLLEN camera was taken off the robot (its code removed on main, Dec 2026): always off.
+    public static final boolean USE_POLLEN_CAMERA = false;
     /** Longest one camera grab may take (it also stops at PollenConstants.PICKUP_TIMEOUT_MS). */
     public static double CAMERA_GRAB_MS = 2500;
     /** Kept back from the camera's time for the next leg, which starts from wherever the grabs end (longer). */
@@ -323,7 +322,7 @@ public class AutoBlocks {
             }
         }
         if (USE_POLLEN_CAMERA) {
-            pollenMap.update(follower.pose(), robot.pollen.sightings(), robot.intake.mode() == Intake.Mode.INTAKE);
+            pollenMap.update(follower.pose(), java.util.Collections.<double[]>emptyList(), robot.intake.mode() == Intake.Mode.INTAKE);
             for (; cameraSeenIn < pollenMap.collected(); cameraSeenIn++)
                 cameraIns.add(new long[] {System.nanoTime(), ballCounter.count()});
         }
@@ -516,7 +515,7 @@ public class AutoBlocks {
         int[] tries = {0};
         long[] lookFrom = {0, 0}; // started backing off, got to the look point
         Command grabOne = Commands.lazy(() -> sequential(
-                race(PollenCommands.collectNearest(follower, robot.pollen, robot.intake),
+                race(Commands.instant(() -> {}),
                         Commands.waitMs(Math.max(0, Math.min(CAMERA_GRAB_MS, spareMs(i) - CAMERA_RETURN_MS)))),
                 Commands.instant(() -> tries[0]++)));
         int[] room = {0};
@@ -564,16 +563,10 @@ public class AutoBlocks {
     }
 
     /** The POLLEN the camera reports nearest, if it's inside {@code area} (red side: x0, y0, x1, y1) and close. */
-    private PollenTracker.Sighting seenIn(double[] area, double reach) {
-        PollenTracker.Sighting s = robot.pollen.nearest();
-        if (s == null || s.range > reach) return null;
-        boolean red = robot.tracker.alliance() == Alliance.RED;
-        double x = red ? s.fieldX : 144 - s.fieldX, y = red ? s.fieldY : 144 - s.fieldY;
-        // a ball against a wall can't be reached without driving a corner into the wall
-        if (Math.min(Math.min(x, 144 - x), Math.min(y, 144 - y)) < CAMERA_WALL_MARGIN_IN) return null;
-        if (RobotShape.flowerGap(x, y) < CAMERA_FLOWER_MARGIN_IN) return null;
-        return x >= area[0] && x <= area[2] && y >= area[1] && y <= area[3] ? s : null;
+    private double[] seenIn(double[] area, double reach) {
+        return null; // no POLLEN camera
     }
+
 
     /**
      * Take POLLEN off a FLOWER: intake on; line up with the dropdown going down (only once its swing has room, see
@@ -864,7 +857,7 @@ public class AutoBlocks {
 
     /** Drive at the nearest POLLEN the front camera sees (does nothing if it sees none). */
     public Command grabVisiblePollen() {
-        return step("pollen camera", PollenCommands.collectNearest(follower, robot.pollen, robot.intake));
+        return step("pollen camera", Commands.instant(() -> {})); // no POLLEN camera
     }
 
     // ------------------------------------------------------------------ shooting

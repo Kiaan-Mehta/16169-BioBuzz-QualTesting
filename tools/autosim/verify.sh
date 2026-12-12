@@ -5,6 +5,6 @@
 # Extra sim options go in SIM_OPTS, e.g. SIM_OPTS=-Dshooter=real ./verify.sh (turret and flywheel take real time).
 cd "$(dirname "$0")/${AUTOSIM_BUILD:-.build}"
 R=$(grep -o '^    [A-Z_]*("' ../../../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto/Routine.java | tr -d ' ("' | grep -v PATH_TEST)
-for r in $R; do for s in RED BLUE; do for m in true false; do for c in off camera; do
+for r in $R; do for s in RED BLUE; do for m in true false; do for c in off; do
   echo "$s $r $m $c: $(java $SIM_OPTS -cp out FastSim $s $r $m 34 - $c 2>&1 | grep -v 'Picked up' | tr '\n' ' ')"
 done; done; done; done

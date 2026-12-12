@@ -14,7 +14,7 @@ cp -r stubs/. sim/. $B/src/
 A=$B/src/org/firstinspires/ftc/teamcode
 mkdir -p $A/auto && cp $T/auto/*.java $A/auto/
 for f in Alliance.java MatchState.java pedro/CorrectedLocalizer.java opmodes/BioBuzzAuto.java opmodes/RedAuto.java opmodes/BlueAuto.java \
-  subsystems/intake/IntakeCommands.java subsystems/intake/IntakeConstants.java subsystems/intake/IntakeCountConstants.java subsystems/intake/IntakeBallCounter.java subsystems/pollen/PollenCommands.java \
+  subsystems/intake/IntakeCommands.java subsystems/intake/IntakeConstants.java subsystems/intake/IntakeCountConstants.java subsystems/intake/IntakeBallCounter.java \
   subsystems/pollen/PollenMap.java subsystems/shooter/FlywheelCommands.java subsystems/turret/TurretCommands.java \
   subsystems/turret/TurretConstants.java subsystems/shooter/FlywheelConstants.java; do mkdir -p $(dirname $A/$f); cp $T/$f $A/$f; done
 grep -rl "System.nanoTime()\|System.currentTimeMillis()" $B/src | xargs sed -i \

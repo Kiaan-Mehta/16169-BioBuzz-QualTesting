@@ -35,24 +35,24 @@ public final class TurretConstants {
     /** Servo B position when the turret points straight forward. */
     public static double SERVO_B_ZERO = 0.493;
     /** +1 if increasing servo position turns the turret left (CCW seen from above), -1 if right. */
-    public static double SERVO_A_DIRECTION = 1.0;
-    public static double SERVO_B_DIRECTION = 1.0;
+    public static double SERVO_A_DIRECTION = -1.0;
+    public static double SERVO_B_DIRECTION = -1.0;
 
     // ---------------- Feedback (servo A's analog wire) ----------------
     // Calibrate with TurretTrackingTest: hold the turret at two angles, note "servo A cmd" and "feedback V" for
     // each, and extrapolate the voltage at positions 0 and 1. Equal values = feedback ignored.
-    public static double FEEDBACK_VOLTS_AT_ZERO = 0.0;
-    public static double FEEDBACK_VOLTS_AT_ONE = 3.3;
+    public static double FEEDBACK_VOLTS_AT_ZERO = 0.037;
+    public static double FEEDBACK_VOLTS_AT_ONE = 3.2;
 
     // ---------------- Travel limits ----------------
     // With the 1.345:1 gearing the full 355 deg servo sweep is ~264 deg of turret, i.e. about +/-132 deg around
     // forward if SERVO_A_ZERO is 0.5. Find the real limits (wires, hard stops) with ServoCalibration.
-    public static double MIN_ANGLE_DEG = -90.0;
-    public static double MAX_ANGLE_DEG = 90.0;
+    public static double MIN_ANGLE_DEG = -132.0;
+    public static double MAX_ANGLE_DEG = 132.0;
 
     // ---------------- Servo motion model (used only without feedback) ----------------
     /** Measured turret slew rate under load, with the flywheels mounted. Time a large move to find it. */
-    public static double SERVO_MAX_DEG_PER_SEC = 180.0;
+    public static double SERVO_MAX_DEG_PER_SEC = 383.0;
     /** How far ahead to predict robot motion when aiming, to cancel servo + loop lag. */
     public static double AIM_LOOKAHEAD_SEC = 0.08;
     /**
@@ -73,9 +73,9 @@ public final class TurretConstants {
 
     // ---------------- Turret camera (fixed on the turret, no tilt servo) ----------------
     // Final CAD (RobotV2, 2026-12-06): the camera is fixed to the turret, behind the pivot on the right side,
-    // looking the same way the turret shoots and tilted 55 deg up. At 640x480 (~47 deg vertical view) it sees
-    // 31-79 deg above level, so the tags stay in frame from about 10 to 78 in. (horizontal) from a raised CELL and
-    // 7 to 53 in. from a lowered one. Farther away the CELL drops out of the bottom of the image; the turret then
+    // looking the same way the turret shoots and tilted 55 deg up. At 1280x800 (the full sensor: ~48 deg vertical,
+    // ~70 deg horizontal view) it sees 31-79 deg above level, so the tags stay in frame from about 10 to 78 in.
+    // (horizontal) from a raised CELL and 7 to 53 in. from a lowered one. Farther away the CELL drops out of the bottom of the image; the turret then
     // aims on odometry plus the last correction.
     /** Lens position in the turret frame: ahead of the pivot (negative = behind), left of it, above the floor. */
     public static double CAMERA_FORWARD = -2.97;
@@ -85,22 +85,33 @@ public final class TurretConstants {
     public static double CAMERA_PITCH_DEG = 55.0;
     /** Camera yaw relative to the turret's pointing direction (positive = camera aimed left of the shooter). */
     public static double CAMERA_YAW_DEG = 0.0;
+    /**
+     * True if the camera is mounted upside down (turned 180 deg around its lens axis; it is on the robot as of
+     * 2026-12-08). The image is then upside down, so the camera's "right" is the turret's left and its "up" is
+     * down; {@link HiveTracker#measure} flips them back. The lens calibration doesn't change.
+     */
+    public static boolean CAMERA_UPSIDE_DOWN = true;
 
     // ---------------- Vision ----------------
     // Must be a calibrated size for the goBILDA global shutter camera (3122-0004-0001, calibration in
     // res/xml/teamwebcamcalibrations.xml): 1280x800, 1280x720, 800x600, 640x480 or 480x320.
     // Uncalibrated sizes give wrong distances.
-    public static int CAMERA_WIDTH = 640;
-    public static int CAMERA_HEIGHT_PX = 480;
+    // 1280x800 is the whole sensor; the smaller sizes are cropped and scaled down (640x480 has 0.6x the detail and
+    // a +/-30 deg instead of +/-35 deg horizontal view). Watch the fps in Camera Bench Test: raise decimation if it
+    // drops below ~15.
+    public static int CAMERA_WIDTH = 800;
+    public static int CAMERA_HEIGHT_PX = 600;
     /** AprilTag decimation: higher = faster but shorter detection range. */
     public static float APRILTAG_DECIMATION = 2.0f;
     /**
-     * Manual exposure (ms) so tags still detect while the robot moves. Find it with Camera Bench Test (dpad
-     * up/down). 0 = leave the camera on auto exposure.
+     * Manual exposure (ms) so tags still detect while the robot moves. Find it with Camera Bench Test (Y =
+     * auto-tune, or dpad up/down by hand). 0 = leave the camera on auto exposure.
      */
-    public static int EXPOSURE_MS = 0;
-    /** Manual gain to go with EXPOSURE_MS (Camera Bench Test dpad left/right). -1 = leave it as it is. */
-    public static int GAIN = -1;
+    public static int EXPOSURE_MS = 8;
+    /** Manual gain to go with EXPOSURE_MS (Camera Bench Test auto-tune, or dpad left/right). -1 = leave as is. */
+    public static int GAIN = 0;
+    /** Frames per second sent to the Panels camera stream (Panels > Camera Stream). 0 = off. */
+    public static int PANELS_STREAM_FPS = 10;
     /** Used if the frame timestamp looks wrong. */
     public static double DEFAULT_CAMERA_LATENCY_SEC = 0.05;
     /** Ignore detections farther than this (horizontal); pose noise grows quickly with range. */

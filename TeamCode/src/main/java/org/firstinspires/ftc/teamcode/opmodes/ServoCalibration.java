@@ -11,8 +11,13 @@ import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstant
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_STEEP_SHOT_DEG;
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.MAX_SHOT_DEG;
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.MIN_SHOT_DEG;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.TABLE_DISTANCE_IN;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.TABLE_RPM;
+import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.TABLE_SHOT_DEG;
 import static org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.*;
 
+import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -24,15 +29,25 @@ import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.ServoImplEx;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
+import org.firstinspires.ftc.teamcode.Alliance;
 import org.firstinspires.ftc.teamcode.hardware.AxonServo;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer;
+import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Hood;
+import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
+import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -68,6 +83,9 @@ import java.util.function.Supplier;
  *
  * Steps that are not wired yet (a servo or feedback port missing from the robot configuration) are shown as
  * missing and skipped, so this works with only some servos connected.
+ *
+ * MODE = SHOT_TABLE is different: the robot is on the field (not on a stand) with balls, drives with the sticks,
+ * and each step is one row of the shot table (dpad up/down = previous / next row). See {@code ShotRowStep}.
  */
 @TeleOp(name = "Servo Calibration", group = "Test")
 public class ServoCalibration extends OpMode {
@@ -84,11 +102,16 @@ public class ServoCalibration extends OpMode {
         /** Hood steep end + direction, flat limit, feedback and speed. Saves into the constants like ALL. */
         HOOD,
         /** Every servo step. Saves into the constants as it goes (see the class comment). */
-        ALL
+        ALL,
+        /**
+         * The shot table (FlywheelConstants TABLE_*), one step per row, on the field with balls: drive to the
+         * row's distance, adjust speed and angle until shots go in, A = save the row. Saves like ALL.
+         */
+        SHOT_TABLE
     }
 
     /** Which steps to run. Change it here and reinstall. */
-    public static Mode MODE = Mode.INTAKE;
+    public static Mode MODE = Mode.SHOT_TABLE;
     /** Intake test speed at the MOTOR shaft (the encoder is on the motor). Dpad left/right changes it live. */
     public static double INTAKE_TEST_RPM = 6000.0;
     public static double INTAKE_RPM_STEP = 100.0;
@@ -123,6 +146,13 @@ public class ServoCalibration extends OpMode {
     /** A middle point further than this (deg) from the straight line means the feedback isn't trustworthy. */
     public static double MAX_LINEARITY_ERROR_DEG = 2.0;
     public static double MOVE_TIME_STEP_SEC = 0.01;
+    /** SHOT_TABLE: where the robot starts (as in Turret Tracking Test); the camera correction fixes drift. */
+    public static Pose SHOT_START_POSE = new Pose(72, 24, Math.toRadians(90));
+    public static double SHOT_RPM_STEP = 50;
+    public static double SHOT_DEG_STEP = 1;
+    public static double SHOT_DRIVE_SCALE = 0.6;
+    /** SHOT_TABLE: fire anyway if the turret / shooter aren't ready this long after X. */
+    public static double SHOT_READY_TIMEOUT_SEC = 3.0;
 
     private static final double STICK_DEADBAND = 0.05;
     private static final String FILE_NAME = "ServoCalibration.txt";
@@ -138,6 +168,16 @@ public class ServoCalibration extends OpMode {
     private Srv dropLeft;
     private Srv dropRight;
 
+    // SHOT_TABLE rig
+    private Alliance alliance = Alliance.RED;
+    private Follower follower;
+    private Flywheel flywheel;
+    private Intake intake;
+    private Turret turret;
+    private final double[] originalDistances = TABLE_DISTANCE_IN.clone();
+    private final double[] originalRpm = TABLE_RPM.clone();
+    private final double[] originalShotDeg = TABLE_SHOT_DEG.clone();
+
     private int index = 0;
     private String message = "";
     private long lastNanos = 0;
@@ -145,6 +185,10 @@ public class ServoCalibration extends OpMode {
     @Override
     public void init() {
         hubs = hardwareMap.getAll(LynxModule.class);
+        if (MODE == Mode.SHOT_TABLE) {
+            initShotTable();
+            return;
+        }
         if (MODE == Mode.ALL || MODE == Mode.TURRET) {
             turretA = servo(SERVO_A_NAME, FEEDBACK_NAME);
             turretB = servo(SERVO_B_NAME, "");
@@ -190,6 +234,15 @@ public class ServoCalibration extends OpMode {
 
     @Override
     public void init_loop() {
+        if (MODE == Mode.SHOT_TABLE) {
+            if (gamepad1.x) alliance = Alliance.BLUE;
+            if (gamepad1.b) alliance = Alliance.RED;
+            telemetry.addLine("Shot table: robot on the field at SHOT_START_POSE, balls ready, then press start.");
+            telemetry.addData("Alliance (X blue / B red)", alliance);
+            telemetry.addData("Rows", TABLE_DISTANCE_IN.length);
+            telemetry.addData("Not in robot configuration", missing.isEmpty() ? "none" : missing.toString());
+            return;
+        }
         telemetry.addLine("Put the robot on a stand, then press start.");
         telemetry.addData("Mode", MODE + (saves() ? " (saves as it goes)" : " (nothing is saved)"));
         telemetry.addData("Steps", steps.size());
@@ -199,6 +252,12 @@ public class ServoCalibration extends OpMode {
     @Override
     public void start() {
         lastNanos = System.nanoTime();
+        if (MODE == Mode.SHOT_TABLE && missing.isEmpty()) {
+            // The camera needs the alliance, so the turret is built once the driver has chosen.
+            HiveTracker tracker = new HiveTracker(hardwareMap, alliance, 0);
+            turret = new Turret(hardwareMap, follower::pose, tracker);
+            turret.track();
+        }
         steps.get(index).enter();
     }
 
@@ -256,12 +315,13 @@ public class ServoCalibration extends OpMode {
     public void stop() {
         allOff();
         for (Step step : steps) step.exit();
+        if (turret != null) turret.tracker().close();
         if (saves()) writeFile();
     }
 
-    /** ALL and HOOD save into the constants and the file; the other modes only show numbers. */
+    /** ALL, HOOD and SHOT_TABLE save into the constants and the file; the other modes only show numbers. */
     private static boolean saves() {
-        return MODE == Mode.ALL || MODE == Mode.HOOD;
+        return MODE == Mode.ALL || MODE == Mode.HOOD || MODE == Mode.SHOT_TABLE;
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -370,9 +430,10 @@ public class ServoCalibration extends OpMode {
     private void addHoodSteps() {
         steps.add(new JogStep("Hood steep end", new Srv[]{hood},
                 new String[]{
-                        "Stick/dpad until the hood's top edge is as HIGH as it goes (steepest shot) without",
-                        "straining, then back off a little. A = save HOOD_SERVO_STEEP (MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG).",
-                        "Then nudge away from the end: X if a HIGHER number lowers the edge, Y if it raises it."},
+                        "Stick up / dpad right should make the shot STEEPER (hood's top edge higher), using",
+                        "HOOD_DIRECTION. If it goes the wrong way, Y = flip HOOD_DIRECTION (X = it's right).",
+                        "Then go until the top edge is as HIGH as it goes without straining, back off a little,",
+                        "A = save HOOD_SERVO_STEEP (MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG)."},
                 JOG_RATE, FINE_STEP, 0, 1, () -> HOOD_SERVO_STEEP,
                 p -> hood.set(p),
                 p -> {
@@ -380,15 +441,14 @@ public class ServoCalibration extends OpMode {
                     MAX_SHOT_DEG = HOOD_STEEP_SHOT_DEG;
                     return "HOOD_SERVO_STEEP = " + f4(p) + ", MAX_SHOT_DEG = " + f1(MAX_SHOT_DEG);
                 },
+                () -> "HOOD_DIRECTION = " + f1(HOOD_DIRECTION) + " kept" + hoodDirectionText(),
                 () -> {
-                    HOOD_DIRECTION = 1;
-                    return "HOOD_DIRECTION = 1 (higher number = flatter shot)";
+                    HOOD_DIRECTION = -HOOD_DIRECTION;
+                    return "HOOD_DIRECTION flipped to " + f1(HOOD_DIRECTION) + hoodDirectionText();
                 },
-                () -> {
-                    HOOD_DIRECTION = -1;
-                    return "HOOD_DIRECTION = -1 (higher number = steeper shot)";
-                },
-                p -> "hood servo " + f4(p) + feedbackText(hood)));
+                p -> "hood servo " + f4(p) + ", HOOD_DIRECTION " + f1(HOOD_DIRECTION) + feedbackText(hood))
+                // Higher servo number = flatter when HOOD_DIRECTION is +1, so stick up (steeper) lowers it.
+                .stickSign(() -> -HOOD_DIRECTION));
 
         steps.add(new JogStep("Hood flat limit", new Srv[]{hood},
                 new String[]{
@@ -566,6 +626,30 @@ public class ServoCalibration extends OpMode {
                 (left, trim) -> "left " + f4(left) + ", right " + f4(Range.clip(dropdownRight(left, trim), 0, 1))));
     }
 
+    /** SHOT_TABLE: check the hardware, build the shooter / intake / drive, and add one step per table row. */
+    private void initShotTable() {
+        requireDevice(DcMotorEx.class, FlywheelConstants.MOTOR_NAME);
+        requireDevice(DcMotorEx.class, MOTOR_A_NAME);
+        requireDevice(DcMotorEx.class, MOTOR_B_NAME);
+        requireDevice(ServoImplEx.class, SERVO_A_NAME);
+        requireDevice(ServoImplEx.class, SERVO_B_NAME);
+        requireDevice(ServoImplEx.class, HOOD_SERVO_NAME);
+        requireDevice(WebcamName.class, CAMERA_NAME);
+        if (missing.isEmpty()) {
+            for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
+            flywheel = new Flywheel(hardwareMap);
+            intake = new Intake(hardwareMap);
+            follower = Constants.create(hardwareMap);
+            follower.setPose(SHOT_START_POSE);
+        }
+        for (int row = 0; row < TABLE_DISTANCE_IN.length; row++) steps.add(new ShotRowStep(row));
+        steps.add(new ShotSummaryStep());
+    }
+
+    private void requireDevice(Class<?> type, String name) {
+        if (hardwareMap.tryGet(type, name) == null) missing.add(name);
+    }
+
     private void addDropdownMoveTimeStep() {
         steps.add(new MoveTimeStep("Dropdown move time", new Srv[]{dropLeft, dropRight}, "DROPDOWN_MOVE_SEC",
                 () -> DROPDOWN_MOVE_SEC, sec -> DROPDOWN_MOVE_SEC = sec,
@@ -606,6 +690,10 @@ public class ServoCalibration extends OpMode {
         boolean atEnd = a <= 0 || a >= 1 || (turretB.found() && (b <= 0 || b >= 1));
         return String.format(Locale.US, "turret %+.1f deg, servo A %.3f, B %.3f%s%s", deg, a, b,
                 feedbackText(turretA), atEnd ? "  AT END OF SERVO RANGE" : "");
+    }
+
+    private static String hoodDirectionText() {
+        return HOOD_DIRECTION > 0 ? " (higher number = flatter shot)" : " (higher number = steeper shot)";
     }
 
     private String hoodStatus(double shotDeg) {
@@ -654,7 +742,7 @@ public class ServoCalibration extends OpMode {
     }
 
     private void addEntries() {
-        if (!saves()) return;
+        if (!saves() || MODE == Mode.SHOT_TABLE) return;
         String i = "IntakeConstants";
         String t = "TurretConstants";
         String f = "FlywheelConstants";
@@ -695,12 +783,34 @@ public class ServoCalibration extends OpMode {
             if (entry.changed()) text.append("   // was ").append(entry.format(entry.original));
             text.append('\n');
         }
+        if (MODE == Mode.SHOT_TABLE) {
+            text.append("\n// FlywheelConstants.java\n");
+            text.append(tableLine("TABLE_DISTANCE_IN", TABLE_DISTANCE_IN, "%.0f", originalDistances));
+            text.append(tableLine("TABLE_RPM", TABLE_RPM, "%.0f", originalRpm));
+            text.append(tableLine("TABLE_SHOT_DEG", TABLE_SHOT_DEG, "%.1f", originalShotDeg));
+        }
         File file = new File(AppUtil.FIRST_FOLDER, FILE_NAME);
         try (FileWriter writer = new FileWriter(file)) {
             writer.write(text.toString());
         } catch (IOException e) {
             message = "Could not write " + file + ": " + e.getMessage();
         }
+    }
+
+    private static String tableLine(String name, double[] values, String pattern, double[] original) {
+        StringBuilder line = new StringBuilder("public static double[] ").append(name).append(" = {");
+        for (int i = 0; i < values.length; i++) {
+            line.append(i == 0 ? "" : ", ").append(String.format(Locale.US, pattern, values[i]));
+        }
+        line.append("};");
+        if (!Arrays.equals(values, original)) {
+            line.append("   // was {");
+            for (int i = 0; i < original.length; i++) {
+                line.append(i == 0 ? "" : ", ").append(String.format(Locale.US, pattern, original[i]));
+            }
+            line.append('}');
+        }
+        return line.append('\n').toString();
     }
 
     private void saved(String result) {
@@ -846,8 +956,15 @@ public class ServoCalibration extends OpMode {
         final DoubleFunction<String> save;
         final Supplier<String> onX, onY;
         final DoubleFunction<String> status;
+        /** Multiplies stick and dpad moves; read every loop, so a direction flipped in the step applies at once. */
+        DoubleSupplier stickSign = () -> 1;
         double value;
         boolean powered;
+
+        JogStep stickSign(DoubleSupplier sign) {
+            stickSign = sign;
+            return this;
+        }
 
         JogStep(String title, Srv[] uses, String[] help, double rate, double fine, double min, double max,
                 DoubleSupplier start, DoubleConsumer drive, DoubleFunction<String> save,
@@ -877,7 +994,8 @@ public class ServoCalibration extends OpMode {
             if (moved && !powered) {
                 powered = true;
             } else if (powered) {
-                value += in.stick * rate * dt + (in.right ? fine : 0) - (in.left ? fine : 0);
+                value += Math.signum(stickSign.getAsDouble())
+                        * (in.stick * rate * dt + (in.right ? fine : 0) - (in.left ? fine : 0));
                 value = Range.clip(value, min, max);
             }
             if (powered) drive.accept(value);
@@ -1166,7 +1284,9 @@ public class ServoCalibration extends OpMode {
                     motor.setDirection(reversed ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
                     motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
                     motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-                    motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+                    // The transfer brakes, as in Intake, so stored balls stay put when it stops.
+                    motor.setZeroPowerBehavior(name.equals(MOTOR_B_NAME)
+                            ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
                     motor.setPower(0);
                 }
             }
@@ -1385,6 +1505,232 @@ public class ServoCalibration extends OpMode {
             telemetry.addData("Now", powered ? (atA ? aLabel : yLabel)
                     : "LIMP - A = " + aLabel + ", Y = " + yLabel);
             telemetry.addData("Positions", values.get());
+        }
+    }
+
+    // The row being edited: shared by the row steps, so a row that moves when the table is re-sorted keeps them.
+    private double shotRpm, shotDeg, windowLow = Double.NaN, windowHigh = Double.NaN;
+
+    /**
+     * One shot-table row on the field. Drive to the row's distance (the turret tracks by itself), shoot, adjust
+     * speed and angle until every ball of a burst goes in, then A saves the row at the distance measured now.
+     */
+    private class ShotRowStep extends Step {
+        private static final int IDLE = 0, WAITING = 1, FEEDING = 2, RECOVERING = 3;
+        final int row;
+        int shotState = IDLE;
+        double shotTime;
+
+        ShotRowStep(int row) {
+            super("Shot table row " + (row + 1), new Srv[0], new String[]{
+                    "Drive with the sticks to about the row's distance. The turret tracks the raised CELL itself.",
+                    "Dpad left/right = speed -/+ " + (int) SHOT_RPM_STEP + " rpm, bumpers = flatter/steeper "
+                            + f1(SHOT_DEG_STEP) + " deg.",
+                    "X = shoot a full burst (spins up, waits for aim). Left trigger = load balls,"
+                            + " right trigger = keep the wheel spinning.",
+                    "Y = mark the speed window: the lowest speed where all balls go in, then the highest; it sets"
+                            + " the middle.",
+                    "A = save this row at the distance measured now. B = stop and undo unsaved changes."});
+            this.row = row;
+        }
+
+        @Override
+        String missing() {
+            return missingText();
+        }
+
+        @Override
+        void enter() {
+            shotRpm = TABLE_RPM[row];
+            shotDeg = Range.clip(TABLE_SHOT_DEG[row], MIN_SHOT_DEG, MAX_SHOT_DEG);
+            windowLow = Double.NaN;
+            windowHigh = Double.NaN;
+            shotState = IDLE;
+        }
+
+        @Override
+        void loop(Input in, double dt) {
+            // Pedro wants strafe positive to the LEFT and turn positive counterclockwise; stick x is positive right.
+            follower.manual(-gamepad1.left_stick_y * SHOT_DRIVE_SCALE, -gamepad1.left_stick_x * SHOT_DRIVE_SCALE,
+                    -gamepad1.right_stick_x * SHOT_DRIVE_SCALE);
+            follower.update();
+            turret.update();
+            if (follower.localizer instanceof CorrectedLocalizer) {
+                turret.correctPose((CorrectedLocalizer) follower.localizer);
+            }
+
+            if (in.right) shotRpm += SHOT_RPM_STEP;
+            if (in.left) shotRpm = Math.max(0, shotRpm - SHOT_RPM_STEP);
+            if (in.rb) shotDeg = Math.min(MAX_SHOT_DEG, shotDeg + SHOT_DEG_STEP);
+            if (in.lb) shotDeg = Math.max(MIN_SHOT_DEG, shotDeg - SHOT_DEG_STEP);
+            if (in.y) markWindow();
+            if (in.x && shotState == IDLE) {
+                shotState = WAITING;
+                shotTime = 0;
+            }
+
+            shotTime += dt;
+            switch (shotState) {
+                case WAITING:
+                    boolean ready = flywheel.isReady() && turret.isOnTarget();
+                    if (ready || shotTime > SHOT_READY_TIMEOUT_SEC) {
+                        if (!ready) message = "Shot without waiting: turret or shooter not ready after "
+                                + f1(SHOT_READY_TIMEOUT_SEC) + " s.";
+                        intake.feed();
+                        shotState = FEEDING;
+                        shotTime = 0;
+                    }
+                    break;
+                case FEEDING:
+                    if (shotTime >= FEED_ALL_SEC) {
+                        intake.stop();
+                        shotState = RECOVERING;
+                        shotTime = 0;
+                    }
+                    break;
+                case RECOVERING:
+                    // Keep the wheel up a moment so the drop / recovery telemetry is complete.
+                    if (shotTime >= 1.0) shotState = IDLE;
+                    break;
+                default:
+                    if (gamepad1.left_trigger > 0.3) intake.intake();
+                    else intake.stop();
+            }
+
+            boolean spin = shotState != IDLE || gamepad1.right_trigger > 0.5;
+            flywheel.setTargetRpm(spin ? shotRpm : 0);
+            flywheel.setShotAngle(shotDeg);
+            flywheel.update();
+            intake.update();
+
+            if (in.a) saveRow();
+        }
+
+        private void markWindow() {
+            if (Double.isNaN(windowLow)) {
+                windowLow = shotRpm;
+                message = "Low edge " + (int) shotRpm + " rpm. Raise the speed until balls go long, then Y again.";
+            } else if (Double.isNaN(windowHigh)) {
+                windowHigh = shotRpm;
+                if (windowHigh < windowLow) {
+                    double swap = windowLow;
+                    windowLow = windowHigh;
+                    windowHigh = swap;
+                }
+                shotRpm = Math.round((windowLow + windowHigh) / 20.0) * 10.0;
+                message = String.format(Locale.US, "Window %.0f-%.0f rpm: speed set to the middle, %.0f. Check a"
+                        + " burst, then A to save.", windowLow, windowHigh, shotRpm);
+            } else {
+                windowLow = Double.NaN;
+                windowHigh = Double.NaN;
+                message = "Window cleared.";
+            }
+        }
+
+        private void saveRow() {
+            double distance = Math.round(turret.targetDistance() * 2) / 2.0;
+            TABLE_DISTANCE_IN[row] = distance;
+            TABLE_RPM[row] = shotRpm;
+            TABLE_SHOT_DEG[row] = shotDeg;
+            int newRow = sortTable(row);
+            String note = "";
+            for (int i = 0; i < TABLE_DISTANCE_IN.length; i++) {
+                if (i != newRow && Math.abs(TABLE_DISTANCE_IN[i] - distance) < 3) {
+                    note = " Row " + (i + 1) + " is within 3 in. of it: move one of them.";
+                }
+            }
+            if (newRow != row) {
+                // The table is sorted by distance, so the row moved: follow it.
+                index = newRow;
+                note = " It is now row " + (newRow + 1) + "." + note;
+            }
+            saved(String.format(Locale.US, "Row saved: %.1f in., %.0f rpm, %.1f deg.%s", distance, shotRpm, shotDeg,
+                    note));
+        }
+
+        @Override
+        void addTelemetry() {
+            if (turret == null) return;
+            double distance = turret.targetDistance();
+            telemetry.addData("Row", "%d of %d: table distance %.1f in.", row + 1, TABLE_DISTANCE_IN.length,
+                    TABLE_DISTANCE_IN[row]);
+            telemetry.addData("Distance now", "%.1f in. (%+.1f from the row)", distance,
+                    distance - TABLE_DISTANCE_IN[row]);
+            telemetry.addData("Speed / angle", "%.0f rpm / %.1f deg  (table %.0f / %.1f)", shotRpm, shotDeg,
+                    TABLE_RPM[row], TABLE_SHOT_DEG[row]);
+            telemetry.addData("Speed window", Double.isNaN(windowLow) ? "- (Y = mark the low edge)"
+                    : Double.isNaN(windowHigh) ? String.format(Locale.US, "%.0f - ? (Y = mark the high edge)",
+                    windowLow) : String.format(Locale.US, "%.0f - %.0f", windowLow, windowHigh));
+            String[] states = {"ready (X = shoot)", "waiting for aim + speed", "feeding", "recovering"};
+            telemetry.addData("Shot", states[shotState]);
+            telemetry.addData("Turret on target / camera", "%b / %s", turret.isOnTarget(),
+                    turret.tracker().hasSeenHive() ? String.format(Locale.US, "seen %.1f s ago",
+                            turret.tracker().secondsSinceSeen()) : "not seen yet");
+            flywheel.addTelemetry(telemetry);
+        }
+
+        @Override
+        void exit() {
+            super.exit();
+            shotState = IDLE;
+            if (flywheel == null) return;
+            flywheel.stop();
+            flywheel.update();
+            intake.stop();
+            intake.update();
+            follower.manual(0, 0, 0);
+            follower.update();
+        }
+    }
+
+    /** Sort the table rows by distance; returns where {@code row} ended up. */
+    private static int sortTable(int row) {
+        int n = TABLE_DISTANCE_IN.length;
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        Arrays.sort(order, (a, b) -> Double.compare(TABLE_DISTANCE_IN[a], TABLE_DISTANCE_IN[b]));
+        double[] d = new double[n], r = new double[n], g = new double[n];
+        int moved = row;
+        for (int i = 0; i < n; i++) {
+            d[i] = TABLE_DISTANCE_IN[order[i]];
+            r[i] = TABLE_RPM[order[i]];
+            g[i] = TABLE_SHOT_DEG[order[i]];
+            if (order[i] == row) moved = i;
+        }
+        System.arraycopy(d, 0, TABLE_DISTANCE_IN, 0, n);
+        System.arraycopy(r, 0, TABLE_RPM, 0, n);
+        System.arraycopy(g, 0, TABLE_SHOT_DEG, 0, n);
+        return moved;
+    }
+
+    private String missingText() {
+        StringBuilder names = new StringBuilder();
+        for (String name : missing) names.append(names.length() == 0 ? "" : ", ").append(name);
+        return names.toString();
+    }
+
+    private class ShotSummaryStep extends Step {
+        ShotSummaryStep() {
+            super("Shot table summary", new Srv[0], new String[]{
+                    "Copy the TABLE_* lines from /sdcard/FIRST/" + FILE_NAME + " into FlywheelConstants.java.",
+                    "They only last until the app restarts. * = changed this run."});
+        }
+
+        @Override
+        void loop(Input in, double dt) {}
+
+        @Override
+        void addTelemetry() {
+            telemetry.addLine("   distance    rpm    angle");
+            for (int i = 0; i < TABLE_DISTANCE_IN.length; i++) {
+                boolean changed = i >= originalDistances.length || TABLE_DISTANCE_IN[i] != originalDistances[i]
+                        || TABLE_RPM[i] != originalRpm[i] || TABLE_SHOT_DEG[i] != originalShotDeg[i];
+                telemetry.addLine(String.format(Locale.US, "%s %d: %6.1f  %6.0f  %6.1f", changed ? "*" : " ", i + 1,
+                        TABLE_DISTANCE_IN[i], TABLE_RPM[i], TABLE_SHOT_DEG[i]));
+            }
+            if (TABLE_RPM.length != TABLE_DISTANCE_IN.length || TABLE_SHOT_DEG.length != TABLE_DISTANCE_IN.length) {
+                telemetry.addLine("WARNING: the three TABLE_* arrays have different lengths.");
+            }
         }
     }
 
