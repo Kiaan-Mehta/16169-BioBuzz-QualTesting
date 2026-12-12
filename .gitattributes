@@ -1,0 +1,9 @@
+# Shell scripts keep LF line endings, even when checked out on Windows, so they still run.
+*.sh text eol=lf
+gradlew text eol=lf
+
+# Written by tools/autosim/run.sh, not by hand (shown collapsed in pull requests).
+# On a merge conflict in one of these, keep either side, then rerun tools/autosim/run.sh and commit what it writes.
+TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto/Leg.java linguist-generated=true
+TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto/Routine.java linguist-generated=true
+tools/autosim/menu/data.json linguist-generated=true -diff
