@@ -19,16 +19,21 @@ import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
+import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
+
 /**
  * Match TeleOp. If an auto just ran, it continues from auto's final pose and HIVE state ({@link MatchState});
  * otherwise it starts from the auto start pose for the alliance chosen in init.
  *
- * gamepad1 (driver): sticks = field-centric drive, options = re-zero field-centric (point the robot away from
- *   you first). In init: X = blue, B = red, back = ignore auto's saved state.
+ * Controls are set in {@link TeleOpControls}; change a button there. Defaults:
+ * gamepad1 (driver): left stick = drive and strafe, right stick = turn. Robot-centric (stick up = toward the
+ *   intake) unless {@code TeleOpControls.FIELD_CENTRIC}; then start = re-zero field-centric (point the robot away
+ *   from you first). In init: X = blue, B = red, back = ignore auto's saved state.
  * gamepad2 (operator): left trigger = intake, B = eject, hold right trigger = pre-spin flywheel and set the hood,
  *   right bumper = shoot everything (back to back, once aimed and at speed), X = cancel shooting,
  *   A = turret track, Y = turret forward, dpad left/right = turret trim, dpad up/down = override raised CELL
- *   (up = SCORING / far side, down = AUDIENCE side), left stick button = lower / raise the dropdown.
+ *   (up = SCORING / far side, down = AUDIENCE side), left stick button = lower / raise the dropdown,
+ *   left bumper = balls loaded 4 / 3 / 2 / 1 (shot speed offset; back to 4 after each shot).
  */
 @TeleOp
 public class BioBuzzTeleOp extends OpMode {
@@ -41,7 +46,7 @@ public class BioBuzzTeleOp extends OpMode {
     private boolean useAutoState;
     private double driverForwardHeading;
     private Command shooting = Command.NOOP;
-    private boolean lastRightBumper, lastDpadLeft, lastDpadRight, lastLeftStick;
+    private final TeleOpControls.Reader controls = new TeleOpControls.Reader();
 
     @Override
     public void init() {
@@ -56,11 +61,13 @@ public class BioBuzzTeleOp extends OpMode {
 
     @Override
     public void init_loop() {
-        if (gamepad1.x) alliance = Alliance.BLUE;
-        if (gamepad1.b) alliance = Alliance.RED;
-        if (gamepad1.back) useAutoState = false;
+        controls.update(gamepad1, gamepad2);
+        if (controls.held(SELECT_BLUE)) alliance = Alliance.BLUE;
+        if (controls.held(SELECT_RED)) alliance = Alliance.RED;
+        if (controls.held(IGNORE_AUTO_STATE)) useAutoState = false;
 
-        telemetry.addData("Alliance (X blue / B red)", alliance);
+        telemetry.addData("Alliance", alliance);
+        telemetry.addData("Drive", FIELD_CENTRIC ? "field-centric" : "robot-centric");
         if (useAutoState) {
             telemetry.addData("Using auto state", "pose %s, raised %s, %.0f s old (back = ignore)",
                     MatchState.pose, MatchState.raisedCell, MatchState.ageSeconds());
@@ -92,6 +99,7 @@ public class BioBuzzTeleOp extends OpMode {
 
     @Override
     public void loop() {
+        controls.update(gamepad1, gamepad2);
         drive();
         operate();
 
@@ -105,48 +113,48 @@ public class BioBuzzTeleOp extends OpMode {
     }
 
     private void drive() {
-        if (gamepad1.options) driverForwardHeading = follower.pose().heading();
-        // Pedro wants strafe positive to the LEFT and turn positive counterclockwise; stick x is positive right.
-        DrivePowers powers = ManualDrive.fieldCentric(
-                -gamepad1.left_stick_y,
-                -gamepad1.left_stick_x,
-                -gamepad1.right_stick_x,
-                follower.pose().heading() - driverForwardHeading);
-        follower.manual(powers);
+        // Pedro wants strafe positive to the LEFT and turn positive counterclockwise; the sticks read right positive.
+        double forward = controls.value(DRIVE_FORWARD);
+        double left = -controls.value(DRIVE_STRAFE);
+        double turn = -controls.value(DRIVE_TURN);
+        if (FIELD_CENTRIC) {
+            if (controls.pressed(RESET_FIELD_CENTRIC)) driverForwardHeading = follower.pose().heading();
+            DrivePowers powers = ManualDrive.fieldCentric(forward, left, turn,
+                    follower.pose().heading() - driverForwardHeading);
+            follower.manual(powers);
+        } else {
+            follower.manual(forward, left, turn);
+        }
         follower.update();
     }
 
     private void operate() {
         // Turret
-        if (gamepad2.a) TurretCommands.track(robot.turret).schedule();
-        if (gamepad2.y) TurretCommands.holdAngle(robot.turret, 0).schedule();
-        if (gamepad2.dpad_left && !lastDpadLeft) robot.turret.setTrimDegrees(robot.turret.trimDegrees() + 1);
-        if (gamepad2.dpad_right && !lastDpadRight) robot.turret.setTrimDegrees(robot.turret.trimDegrees() - 1);
-        if (gamepad2.dpad_up) robot.tracker.setRaisedCell(HiveTracker.Cell.SCORING);
-        if (gamepad2.dpad_down) robot.tracker.setRaisedCell(HiveTracker.Cell.AUDIENCE);
+        if (controls.pressed(TURRET_TRACK)) TurretCommands.track(robot.turret).schedule();
+        if (controls.pressed(TURRET_FORWARD)) TurretCommands.holdAngle(robot.turret, 0).schedule();
+        if (controls.pressed(TURRET_TRIM_LEFT)) robot.turret.setTrimDegrees(robot.turret.trimDegrees() + 1);
+        if (controls.pressed(TURRET_TRIM_RIGHT)) robot.turret.setTrimDegrees(robot.turret.trimDegrees() - 1);
+        if (controls.pressed(RAISED_CELL_SCORING)) robot.tracker.setRaisedCell(HiveTracker.Cell.SCORING);
+        if (controls.pressed(RAISED_CELL_AUDIENCE)) robot.tracker.setRaisedCell(HiveTracker.Cell.AUDIENCE);
 
         // Dropdown
-        if (gamepad2.left_stick_button && !lastLeftStick) robot.dropdown.toggle();
+        if (controls.pressed(DROPDOWN_TOGGLE)) robot.dropdown.toggle();
 
         // Shooting
-        if (gamepad2.right_bumper && !lastRightBumper) startShooting();
-        if (gamepad2.x) shooting.cancel();
+        if (controls.pressed(BALL_COUNT)) robot.flywheel.cycleBallCount();
+        if (controls.pressed(SHOOT)) startShooting();
+        if (controls.held(CANCEL_SHOT)) shooting.cancel();
 
         if (!shooting.isScheduled()) {
-            if (gamepad2.right_trigger > 0.5) {
+            if (controls.held(SPIN_UP)) {
                 robot.flywheel.setTargetForDistance(robot.turret.targetDistance());
             } else {
                 robot.flywheel.idle();
             }
-            if (gamepad2.left_trigger > 0.5) IntakeCommands.intake(robot.intake).schedule();
-            else if (gamepad2.b) IntakeCommands.eject(robot.intake).schedule();
+            if (controls.held(INTAKE)) IntakeCommands.intake(robot.intake).schedule();
+            else if (controls.held(EJECT)) IntakeCommands.eject(robot.intake).schedule();
             else if (robot.intake.mode() != Intake.Mode.STOP) IntakeCommands.stop(robot.intake).schedule();
         }
-
-        lastRightBumper = gamepad2.right_bumper;
-        lastDpadLeft = gamepad2.dpad_left;
-        lastDpadRight = gamepad2.dpad_right;
-        lastLeftStick = gamepad2.left_stick_button;
     }
 
     private void startShooting() {

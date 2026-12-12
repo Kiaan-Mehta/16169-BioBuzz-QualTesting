@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
@@ -33,7 +34,7 @@ import java.util.function.Supplier;
  *       "Distance", "Flywheel target" and "Hood shot angle cmd" into the TABLE_* arrays in FlywheelConstants.
  *       Hold left trigger = intake (transfer off), hold B = eject.
  *       X = shoot everything once the shooter is ready, right stick button = feed everything immediately.
- *       Both run the two intake motors for FEED_ALL_SEC.
+ *       Both run the two intake motors for FEED_ALL_SEC, with the flywheel's shot boost.
  *       "Shots seen / rpm drops" shows how much each ball slowed the wheel: if later balls in a burst drop it
  *       much more (or the wheel hasn't recovered), speed loss is what makes them land short.
  *
@@ -125,11 +126,12 @@ public class TurretTrackingTest extends OpMode {
         lastDpadRight = gamepad1.dpad_right;
 
         if (gamepad1.x && !lastX) {
-            feeding = Groups.sequential(Commands.waitUntil(flywheel::isReady), IntakeCommands.feedAll(intake));
+            feeding = Groups.sequential(Commands.waitUntil(flywheel::isReady),
+                    FlywheelCommands.boostedFeed(flywheel, IntakeCommands.feedAll(intake)));
             feeding.schedule();
         }
         if (gamepad1.right_stick_button && !lastStickButton) {
-            feeding = IntakeCommands.feedAll(intake);
+            feeding = FlywheelCommands.boostedFeed(flywheel, IntakeCommands.feedAll(intake));
             feeding.schedule();
         }
         lastX = gamepad1.x;

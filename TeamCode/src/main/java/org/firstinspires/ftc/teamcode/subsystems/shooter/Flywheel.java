@@ -21,6 +21,9 @@ import java.util.Locale;
  * It also watches for shots: a sudden drop below target while at speed is a ball going through. Telemetry shows
  * how far the wheel dropped and how long it took to recover, for diagnosing inconsistent shots.
  *
+ * Shot boost: {@link #startShotBoost()}, called when a shooting feed starts, pushes the wheel harder through the
+ * burst before the speed reading can show any drop (see FlywheelConstants.SHOT_BOOST).
+ *
  * Call {@link #update()} once per loop. Enable bulk caching (LynxModule.BulkCachingMode.AUTO) in the OpMode so the
  * velocity read doesn't cost a separate hub transaction.
  */
@@ -38,6 +41,14 @@ public class Flywheel {
     private double openLoopPower = Double.NaN;
     private double readySinceNanos = -1;
     private long lastNanos = 0;
+
+    // Shot boost window (System.nanoTime); boostEndNanos < 0 = no boost pending
+    private long boostStartNanos = -1;
+    private long boostEndNanos = -1;
+    private boolean boostingNow = false;
+
+    /** Balls loaded, set by hand (1-4); picks the BALL_COUNT_RPM_OFFSET entry. */
+    private int ballCount = DEFAULT_BALL_COUNT;
 
     // Shot detector
     private double lastTargetRpm = 0;
@@ -74,7 +85,10 @@ public class Flywheel {
             motor.setPower(openLoopPower);
             return;
         }
-        motor.setPower(power(targetRpm, rpm, voltageScale));
+        double power = power(targetRpm, rpm, voltageScale);
+        boostingNow = boosting(now);
+        if (boostingNow) power = Math.max(power, Math.min(1, SHOT_BOOST_POWER * voltageScale));
+        motor.setPower(power);
 
         boolean inTolerance = targetRpm > 0 && Math.abs(targetRpm - rpm) < READY_TOLERANCE_RPM;
         if (!inTolerance) readySinceNanos = -1;
@@ -89,6 +103,16 @@ public class Flywheel {
         double power = KS + KV * target + KP * (target - measured);
         // Never drive backwards to slow down; let it coast.
         return Range.clip(power * voltageScale, 0, 1);
+    }
+
+    /** Inside the boost window, and the wheel isn't already too far above target. */
+    private boolean boosting(long now) {
+        if (boostEndNanos < 0) return false;
+        if (now >= boostEndNanos || targetRpm <= 0) {
+            boostEndNanos = -1;
+            return false;
+        }
+        return now >= boostStartNanos && rpm < targetRpm + SHOT_BOOST_MAX_OVER_RPM;
     }
 
     private void detectShots(long now, boolean inTolerance) {
@@ -124,6 +148,17 @@ public class Flywheel {
     }
 
     /**
+     * Call when a feed that shoots starts. The motor runs at SHOT_BOOST_POWER from SHOT_BOOST_DELAY_SEC to
+     * SHOT_BOOST_DELAY_SEC + SHOT_BOOST_SEC later, so it is already pushing when the balls hit the wheel instead of
+     * waiting for the speed reading to show the drop. Does nothing with SHOT_BOOST off.
+     */
+    public void startShotBoost() {
+        if (!SHOT_BOOST || SHOT_BOOST_SEC <= 0) return;
+        boostStartNanos = System.nanoTime() + (long) (SHOT_BOOST_DELAY_SEC * 1e9);
+        boostEndNanos = boostStartNanos + (long) (SHOT_BOOST_SEC * 1e9);
+    }
+
+    /**
      * Drive the motor at a fixed power, ignoring the target (for the Flywheel Tuner's KS/KV sweep).
      * NaN = back to normal velocity control.
      */
@@ -141,9 +176,35 @@ public class Flywheel {
         hood.setShotAngle(shotDeg);
     }
 
-    /** Speed and hood angle for a shot from this horizontal distance (inches), from the shot table. */
+    /** Balls loaded, 1-4 (set by hand). Changes the target through BALL_COUNT_RPM_OFFSET. */
+    public void setBallCount(int balls) {
+        ballCount = Math.max(1, Math.min(BALL_COUNT_RPM_OFFSET.length, balls));
+    }
+
+    /** One fewer ball, wrapping from 1 back to 4 (a single button can pick any count). */
+    public void cycleBallCount() {
+        setBallCount(ballCount <= 1 ? BALL_COUNT_RPM_OFFSET.length : ballCount - 1);
+    }
+
+    public void resetBallCount() {
+        setBallCount(DEFAULT_BALL_COUNT);
+    }
+
+    public int ballCount() {
+        return ballCount;
+    }
+
+    /** Speed added for the current ball count. */
+    public double ballCountRpmOffset() {
+        return BALL_COUNT_RPM_OFFSET[Math.max(0, Math.min(BALL_COUNT_RPM_OFFSET.length, ballCount) - 1)];
+    }
+
+    /**
+     * Speed and hood angle for a shot from this horizontal distance (inches), from the shot table plus the
+     * ball-count offset.
+     */
     public void setTargetForDistance(double distanceInches) {
-        setTargetRpm(rpmForDistance(distanceInches));
+        setTargetRpm(rpmForDistance(distanceInches) + ballCountRpmOffset());
         setShotAngle(shotAngleForDistance(distanceInches));
     }
 
@@ -199,6 +260,11 @@ public class Flywheel {
                 hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts());
         telemetry.addData("Shooter ready (wheel / hood)", "%b (%b / %b)", isReady(),
                 readySinceNanos >= 0, hood.isReady());
+        telemetry.addData("Balls loaded (set by hand)", "%d  (%+.0f rpm)", ballCount, ballCountRpmOffset());
+        telemetry.addData("Shot boost", SHOT_BOOST
+                ? String.format(Locale.US, "%.2f s after feed for %.2f s, power %.2f%s", SHOT_BOOST_DELAY_SEC,
+                        SHOT_BOOST_SEC, SHOT_BOOST_POWER, boostingNow ? "  BOOSTING" : "")
+                : "off");
         StringBuilder drops = new StringBuilder();
         for (int drop : recentDrops) drops.append(drops.length() == 0 ? "" : ", ").append(drop);
         telemetry.addData("Shots seen / rpm drops, newest first / last recovery", "%d / %s / %s", shotsSeen,

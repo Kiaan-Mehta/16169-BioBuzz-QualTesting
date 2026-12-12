@@ -34,7 +34,8 @@ import java.util.Locale;
  * intake motors for IntakeConstants.FEED_ALL_SEC). It measures how far the wheel drops, how long it takes from the
  * bottom of the last drop until it is steady within READY_TOLERANCE_RPM again, and how far it overshoots. The
  * winner is the fastest recovery that doesn't overshoot more than {@link #MAX_OVERSHOOT_RPM} or wobble more than
- * {@link #MAX_RIPPLE_RPM}.
+ * {@link #MAX_RIPPLE_RPM}. The bursts run without the shot boost (FlywheelConstants.SHOT_BOOST), so the numbers show
+ * the feedback alone.
  *
  * Results go live (until the app restarts) and to /sdcard/FIRST/FlywheelTuning.txt as paste-ready lines.
  *

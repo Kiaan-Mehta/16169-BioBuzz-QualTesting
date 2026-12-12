@@ -25,8 +25,8 @@ public final class FlywheelConstants {
     // after each shot.
     public static double KS = 0.0950;
     public static double KV = 0.0001998;
-    public static double KP = 0.00000;
-    public static double NOMINAL_VOLTAGE = 12.0;
+    public static double KP = 0.00400;
+    public static double NOMINAL_VOLTAGE = 13.0;
     /**
      * Below target by more than this, ignore the formula and apply full power (spin-up and recovery after a
      * shot). Inside this band the feedforward + P controller settles smoothly without overshoot.
@@ -35,7 +35,7 @@ public final class FlywheelConstants {
     public static double FULL_POWER_BELOW_RPM = 50.0;
 
     /** The wheel must be within this of its target... */
-    public static double READY_TOLERANCE_RPM = 30.0;
+    public static double READY_TOLERANCE_RPM = 50.0;
     /** ...for this long (and the hood must have arrived) before {@code isReady()} says go. */
     public static double READY_TIME_SEC = 0.1;
 
@@ -45,6 +45,27 @@ public final class FlywheelConstants {
      * which shows whether speed loss explains inconsistent shots (later balls in a burst landing short).
      */
     public static double SHOT_DROP_RPM = 50.0;
+
+    // ---------------- Shot boost (anticipation) ----------------
+    /**
+     * Push the wheel at {@link #SHOT_BOOST_POWER} through a burst, started by the feed instead of by the speed
+     * drop. In the 2026-12-11 slow-motion video the balls left 50-110 ms apart, and the second ball of each close
+     * pair left steeper with about a third less forward speed: the velocity loop can't help it, because the speed
+     * reading (28 counts per turn, read once per loop) hasn't shown the first ball's dip yet when the second one
+     * arrives. The boost starts {@link #SHOT_BOOST_DELAY_SEC} after the feed starts and lasts
+     * {@link #SHOT_BOOST_SEC}. It lets up while the wheel is more than {@link #SHOT_BOOST_MAX_OVER_RPM} above
+     * target (before the first ball arrives, after the last, or with nothing loaded), so it can't run away.
+     * Tune the shot table with the boost set the way it will be in matches: it changes how far every ball goes.
+     */
+    public static boolean SHOT_BOOST = true;
+    /** From the feed starting to the boost starting. Raise it if ball 1 starts going long. */
+    public static double SHOT_BOOST_DELAY_SEC = 0.0;
+    /** How long the boost lasts; cover the whole burst (about 0.23 s from ball 1 to ball 4 in the video). */
+    public static double SHOT_BOOST_SEC = 0.3;
+    /** Motor power during the boost, scaled to the battery like the rest (1 = full power). */
+    public static double SHOT_BOOST_POWER = 1.0;
+    /** The boost pauses while the wheel is more than this above its target. */
+    public static double SHOT_BOOST_MAX_OVER_RPM = 40.0;
 
     // ---------------- Hood ----------------
     public static String HOOD_SERVO_NAME = "hood";
@@ -76,9 +97,19 @@ public final class FlywheelConstants {
     // Must be sorted by distance; values in between are interpolated, outside the table the end values are used.
     // Steep shots close in, flatter and faster farther out. Tune with TurretTrackingTest, with FEED_RPM_B at its
     // final value (the transfer's launch speed is part of every shot).
-    public static double[] TABLE_DISTANCE_IN = {24, 36, 48, 60, 72};
-    public static double[] TABLE_RPM = {3200, 3400, 3700, 4100, 4500};
-    public static double[] TABLE_SHOT_DEG = {85, 78, 70, 64, 60};
+    public static double[] TABLE_DISTANCE_IN = {24, 36, 44, 60, 72};
+    public static double[] TABLE_RPM = {3200, 3350, 3700, 4100, 4500};
+    public static double[] TABLE_SHOT_DEG = {72, 66, 70, 64, 60};
+
+    /**
+     * Speed added to the shot table by how many balls are loaded, set by hand (TeleOp: TeleOpControls.BALL_COUNT;
+     * Auto always has 4). Index 0 = 1 ball ... index 3 = 4 balls. A lone ball goes long: with nothing behind it the
+     * transfer speeds up faster and pushes it in harder, so its offset will be negative. Tune each count in Servo
+     * Calibration's SHOT_TABLE mode (Back = ball count). Keep 4 at 0: the table itself is tuned with 4 balls.
+     */
+    public static double[] BALL_COUNT_RPM_OFFSET = {0, 0, 0, 0};
+    /** The ball count to assume unless the driver says otherwise; TeleOp goes back to it after every shot. */
+    public static int DEFAULT_BALL_COUNT = 4;
 
     /** Speed to idle at between shots so recovery is faster (0 = coast). */
     public static double IDLE_RPM = 1500.0;
