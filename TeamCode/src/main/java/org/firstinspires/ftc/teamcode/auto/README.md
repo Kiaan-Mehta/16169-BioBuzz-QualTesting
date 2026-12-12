@@ -10,7 +10,7 @@
 | Pause at each point | Paths only: stop and hold this long (0-10 s, 0.5 s steps) at the end of every path, so you can check the robot really is at the point the code drove it to. Telemetry's PAUSED line shows the point, where Pedro thinks the robot is, and the time left. Turn the Driver Station's 30 s auto timer off: with pauses the routine runs past 30 s, and Paths only never skips a path for time |
 | Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the 0.3 s feed so the timing stays close) and the count is the planned one, not the intake current's. Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
 | Shoot on the move | OFF (default) = stop, then shoot. ON = shoot while driving the next leg, with the turret leading for the robot's speed (TurretConstants.LEAD_MOVING_SHOTS). Always into the up CELL, from its side. OFF by default since the KilowattSim test (2026-12-08): moving volleys missed about a third; turn it on once moving shots go in on the field |
-| POLLEN camera | ON = second POLLEN count behind the intake current, look down the middle first, and go back for left-behind or knocked-off POLLEN with spare time |
+| HIVE tip check | ON (default) = after a volley that should TIP the HIVE, the turret camera checks it did; if it didn't, the robot shoots that CELL again before moving on (see *Checking each TIP* below). OFF = trust the count, as before. Only matters with Shooting ON |
 
 D-pad up/down moves between lines. Choices are remembered until the Robot Controller app restarts.
 
@@ -303,6 +303,52 @@ any more: in the simulator, +/-130 deg instead of +/-90 saves under 1 s on any a
 `TIP_AT` was measured on the team's HIVE (2026-12-08): 8 POLLEN tip an empty CELL, 3 NECTAR + 4 POLLEN the starting
 one, 3 + 3 doesn't. Telemetry shows `HIVE: far CELL (SCORING) up, 4 in it, 1 tip`.
 
+### Checking each TIP (init menu: HIVE tip check)
+
+Shooting isn't reliable yet, so a volley that *should* tip the HIVE (the count reaches 8) may not. The count alone
+would then send the next load to the other CELL, which is still down. With the tip check on:
+
+1. The turret turns to the new CELL at once, as before, and `HiveTracker.expectTip` starts a check. Frames that still
+   show the old CELL up don't count for `TurretConstants.TIP_SETTLE_SEC` (1.5 s: POLLEN still in the air, the HIVE
+   swinging). After that, 3 frames of the old CELL up = it didn't tip; 3 frames of the new CELL up = it did.
+   (Before this, a camera frame of the old CELL put it back within 3 frames, long before the HIVE could swing.)
+2. It didn't tip: the old CELL is up again, counted as one short of tipping, and the turret goes back to it.
+   Telemetry: `1 expected tip didn't happen (shooting it again)`.
+3. Before each leg it decides with what the camera has said. It only waits for an answer that's due in a moment
+   (up to `TIP_SETTLE_SEC` + `TIP_ANSWER_SEC`, 1.9 s, after the volley: after a quick pickup like the GARDEN). It
+   never waits longer: from a FLOWER or the GARDEN the HIVE is behind the robot, out of the turret's reach, so the
+   camera mostly can't see it there. An answer that comes later still counts at once for where the volleys go, and
+   at the next leg for where the robot goes. Then:
+   - holding POLLEN, and on that CELL's half or going there next: no change, the next volley goes into it (standing,
+     if it's just out of a FLOWER);
+   - otherwise **refill**: drive to the nearest pickup not used yet on that CELL's half (our half: alliance FLOWER or
+     GARDEN; far half: far FLOWER; else the middle), shooting what it holds into the CELL on the way, take it, and
+     check again. Telemetry: `tip check: the HIVE didn't tip, refill at the GARDEN`;
+   - full, on the wrong half, nothing left to take on the right one: drive back to where a pickup there starts just
+     to shoot (`back to shoot it from the alliance FLOWER`).
+4. It keeps doing that while AUTO has time for the trip, the pickup, the volley and PARK (`AutoBlocks.TAKE_*_SEC`,
+   the drive estimate x `DRIVE_ESTIMATE_SCALE`, `REFILL_MARGIN_SEC`, the routine's PARK check). Once the HIVE tips,
+   it carries on with the plan's pickups it hasn't taken (in order, as time allows), then PARK. The plan's last
+   pickup needs `FAILED_TIP_EXTRA_SEC` (3 s) more than usual after a TIP that didn't happen.
+5. Parked with time to spare and the CELL still not tipped (say the last volley missed): it leaves PARK to refill or
+   shoot it, but only with `PARK_LEAVE_MARGIN_SEC` (2 s) more in hand, and then always drives back to PARK.
+6. The camera never sees the HIVE (blocked, or the turret turned away): the count's TIP stands, exactly as before.
+7. If the plan says POLLEN came aboard, no volley has fired since and the intake current still says empty (an empty
+   FLOWER, or a current sensor reading 0), it doesn't go off to refill: with a dead sensor that was a 5th POLLEN
+   (G407) in the simulator.
+
+Shooting OFF (test mode) and Paths only ignore what the camera sees about TIPs: nothing is shot, so the real HIVE
+never tips, and the robot drives the legs a match would.
+
+In the simulator (`tools/autosim/tipcheck.sh`) every auto, red and blue, both shooting modes, passes every check with
+the first TIP missing, the second, the first two, all of them, and a blind camera; with the answer 5 s late, all but
+GDN > MID with shooting on the move pass (a volley the late answer cut short is counted 4 when 1 was left). When every
+TIP happens it drives exactly as before. The HogRider with the preload's TIP missed shoots the alliance FLOWER's 4 into
+the near CELL before leaving it, and still ends with 2 TIPs. `ALLIANCE_FLOWER_TO_GARDEN` is never used for these
+detours (no auto drives it, and in the simulator it hits the audience wall at ~31 in/s). On the field: check that the
+camera sees the HIVE after a volley (telemetry says `checking the tip` until it does) and time `TIP_SETTLE_SEC` (film
+a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
+
 ## The auto menu
 
 **HogRider** (`HOG_RIDER`) is our drawn auto and the default:
@@ -432,6 +478,8 @@ Drawing a leg by hand instead:
 - [ ] Turret: find the real travel limits with ServoCalibration and set MIN/MAX_ANGLE_DEG; the autos only shoot
       when the up CELL is inside them.
 - [x] HIVE: 8 POLLEN tip an empty CELL, 3 NECTAR + 4 POLLEN the starting one (`HiveSide.TIP_AT`)
+- [ ] HIVE tip check: after each TIP volley the camera has to see the HIVE (telemetry `checking the tip` clears).
+      Time a TIP and set `TurretConstants.TIP_SETTLE_SEC` (last POLLEN out to the HIVE at rest, plus 0.3 s).
 - [ ] HIVE: check the near/far split (`MIDLINE_Y`) matches
       where the turret can really score each CELL from, and agree with your partner who shoots into the HIVE when.
 

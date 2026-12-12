@@ -6,7 +6,8 @@ import com.pedropathing.math.Pose;
 
 /**
  * Every leg the robot can drive in auto, RED side: the four pickups (from the team's HogRider drawing) and a travel
- * leg between every pair of pickup ends, made by {@link Router} (tools/autosim regenerates them).
+ * leg between every pair of pickup ends, made by {@link Router} (tools/autosim regenerates them). The PARK_TO_ legs
+ * are only for the HIVE tip check, which may leave PARK to shoot a CELL that didn't tip and then park again.
  *
  * Travel legs use {@link Heading#aim}: while a volley is still to come the robot turns as far toward the next
  * pickup's heading as the turret (+/-90 deg) allows, then finishes the turn once it has fired, so it arrives lined
@@ -45,7 +46,10 @@ public enum Leg {
     GARDEN_TO_ALLIANCE_FLOWER(Heading.aim(180), GARDEN_GRAB, ctrl(18.000, 7.404), ctrl(18.000, 18.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~1.5 s
     GARDEN_TO_SCORING_FLOWER(Heading.aim(90), GARDEN_GRAB, ctrl(26.000, 7.404), ctrl(21.000, 111.000), ctrl(46.541, 106.995), SCORING_FLOWER_LINEUP), // ~2.7 s
     GARDEN_TO_MIDDLE(Heading.aim(-90), GARDEN_GRAB, ctrl(36.000, 7.404), ctrl(3.000, 111.000), ctrl(58.750, 120.000), MIDDLE_TOP), // ~2.8 s
-    GARDEN_TO_PARK(Heading.faceHive(), GARDEN_GRAB, ctrl(18.000, 7.404), ctrl(33.000, 57.000), ctrl(17.418, 84.740), PARK); // ~2.2 s
+    GARDEN_TO_PARK(Heading.faceHive(), GARDEN_GRAB, ctrl(18.000, 7.404), ctrl(33.000, 57.000), ctrl(17.418, 84.740), PARK), // ~2.2 s
+    PARK_TO_ALLIANCE_FLOWER(Heading.aim(180), PARK, ctrl(14.250, 90.858), ctrl(15.000, 90.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~1.5 s
+    PARK_TO_SCORING_FLOWER(Heading.aim(90), PARK, ctrl(14.250, 92.358), ctrl(15.000, 93.000), ctrl(46.541, 110.995), SCORING_FLOWER_LINEUP), // ~1.4 s
+    PARK_TO_MIDDLE(Heading.aim(-90), PARK, ctrl(14.250, 92.358), ctrl(15.000, 93.000), ctrl(58.750, 120.000), MIDDLE_TOP); // ~1.6 s
 
     public final Heading heading;
     private final Pose[] points;

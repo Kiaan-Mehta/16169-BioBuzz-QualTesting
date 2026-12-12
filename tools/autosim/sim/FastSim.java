@@ -243,7 +243,7 @@ public class FastSim {
         double otherSide = -1e9; String otherSideAt = ""; // G402: farthest any part of the robot gets past the middle (x 72)
         // G409: no catching what a TIPPED HIVE drops until it hits something else: soonest the robot is under our half
         // of the HIVE frame (HiveSide) with the intake running after a tip
-        double tipAt = -1, underAfterTip = 1e9; String underAt = ""; Object raised0 = robot.tracker.raisedCell();
+        double tipAt = -1, underAfterTip = 1e9; int simFails = 0; String underAt = ""; Object raised0 = robot.tracker.raisedCell();
         double swingGap = 1e9, flowerTurn = 0, flowerFront = 1e9, flowerDrop = 1e9; int swingNear = 0; String swingAt = "", flowerTurnAt = ""; Map<String, Double> cat = new LinkedHashMap<>();
         for (String k : new String[]{"drive", "turn", "pickup", "count", "shoot", "wait"}) cat.put(k, 0.0);
         // "shoot" (a volley's step, until the next step) split: waiting for the turret, the flywheel (or hood), anything
@@ -322,7 +322,8 @@ public class FastSim {
                             }
                     }
                 }
-                if (robot.tracker.raisedCell() != raised0) { raised0 = robot.tracker.raisedCell(); tipAt = t; }
+                // (a TIP the camera saw not happen puts the old CELL back: that isn't a TIP, nothing falls out)
+                if (robot.tracker.raisedCell() != raised0) { raised0 = robot.tracker.raisedCell(); if (robot.tracker.failedTips() == simFails) tipAt = t; simFails = robot.tracker.failedTips(); }
                 if (tipAt >= 0 && t - tipAt < underAfterTip && robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE) {
                     double c = Math.cos(p.heading()), sn = Math.sin(p.heading());
                     for (double[] q : footprint(SimLoc.dropdownReach)) {
@@ -395,7 +396,7 @@ public class FastSim {
                 String k = last.startsWith("line up") || last.startsWith("face HIVE") || last.startsWith("turn back") || last.startsWith("pushed") ? "turn"
                         : last.startsWith("shoot") ? "shoot" : last.startsWith("count check") ? "count"
                         : last.contains("INTAKE") || last.startsWith("MIDDLE") || last.startsWith("camera") ? "pickup"
-                        : last.startsWith("start delay") || last.startsWith("hold") || last.startsWith("pause") || last.startsWith("brake") ? "wait" : "drive";
+                        : last.startsWith("start delay") || last.startsWith("hold") || last.startsWith("pause") || last.startsWith("brake") || last.startsWith("tip check") ? "wait" : "drive";
                 if (k.equals("shoot")) {
                     String w;
                     if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { w = "feed";
@@ -436,7 +437,8 @@ public class FastSim {
         Field apf = BioBuzzAuto.class.getDeclaredField("paths"); apf.setAccessible(true); int rr = ((AutoPaths) apf.get(op)).reroutes;
         if (rr > 0) System.out.println("re-planned legs: " + rr);
         Field bf2 = BioBuzzAuto.class.getDeclaredField("blocks"); bf2.setAccessible(true);
-        System.out.println("hive: " + ((AutoBlocks) bf2.get(op)).hive().status() + " | holds=" + tl.stream().filter(x -> x.contains("hold: up CELL")).count());
+        System.out.println("hive: " + ((AutoBlocks) bf2.get(op)).hive().status() + " | refills=" + ((AutoBlocks) bf2.get(op)).refills()
+            + " | expected tips=" + robot.tracker.expectedTips() + " | holds=" + tl.stream().filter(x -> x.contains("hold: up CELL")).count());
         System.out.printf("%-4s %-13s moving-shots=%-5s finished=%s at %.1fs  volleys=%d  dropdown=%d  distToPark=%.1f in  matchStatePose=%s%n",
             side, custom == null ? a[1] : String.join(">", custom), AutoBlocks.SHOOT_WHILE_DRIVING, doneAt > 0, doneAt, robot.intake.feeds, robot.dropdown.deploys, end.distance(park),
             org.firstinspires.ftc.teamcode.MatchState.pose != null);

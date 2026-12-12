@@ -3,6 +3,7 @@
 # (the menu's other settings, the real shooter model, hardware faults). Lines are tagged "camera/CONFIG" for
 # check_verify.py:   ./sweep.sh > sweep.txt && python3 check_verify.py sweep.txt
 # One config only: ./sweep.sh delay15      Runs 4 at a time (P=8 ./sweep.sh for 8).
+# EXTRA="-Dtipfail=1" ./sweep.sh: the same with extra sim options (here: the preload's TIP doesn't happen, tipcheck.sh).
 cd "$(dirname "$0")/${AUTOSIM_BUILD:-.build}"
 R=$(grep -o '^    [A-Z_]*("' ../../../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto/Routine.java | tr -d ' ("' | grep -v PATH_TEST)
 A=-Dset.BioBuzzAuto
@@ -30,5 +31,5 @@ echo "$CONFIGS" | while IFS='|' read -r name opts limit; do
   done; done; done; done
 done | xargs -P "${P:-4}" -I{} sh -c '
   IFS="|"; set -- $(echo "{}"); unset IFS
-  out=$(java $2 -cp out FastSim $5 $4 $6 $3 - $7 2>&1 | grep -v "Picked up" | tr "\n" " ")
+  out=$(java $2 $EXTRA -cp out FastSim $5 $4 $6 $3 - $7 2>&1 | grep -v "Picked up" | tr "\n" " ")
   echo "$5 $4 $6 $7/$1: $out"'

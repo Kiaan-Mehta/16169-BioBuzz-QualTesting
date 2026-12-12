@@ -75,6 +75,28 @@ public class HiveTracker {
     private Cell pendingRaised = null;
     private int pendingRaisedFrames = 0;
 
+    /** What the camera made of the last TIP auto expected ({@link #expectTip}). */
+    public enum TipCheck {
+        /** No TIP expected (or a manual {@link #setRaisedCell} since). */
+        NONE,
+        /**
+         * No answer yet: POLLEN may still be in the air and the HIVE swinging, or the camera hasn't seen the HIVE
+         * since. Stays until it does (an answer then still counts) or the next expectTip / setRaisedCell.
+         */
+        WAITING,
+        /** The camera saw the new CELL up. */
+        TIPPED,
+        /** The camera still saw the old CELL up once the HIVE had had time to swing: that CELL is raised again. */
+        NOT_TIPPED
+    }
+
+    private TipCheck tipCheck = TipCheck.NONE;
+    /** The CELL that was up before the expected TIP, while WAITING. */
+    private Cell tipFrom = null;
+    private long tipExpectedNanos = 0;
+    private int tipOldFrames = 0, tipNewFrames = 0;
+    private int failedTips = 0;
+
     private boolean hasCorrection = false;
     private double correctionX = 0, correctionY = 0;
     private int outlierFrames = 0;
@@ -147,6 +169,9 @@ public class HiveTracker {
         raisedConfirmedByCamera = false;
         pendingRaised = null;
         pendingRaisedFrames = 0;
+        tipCheck = TipCheck.NONE;
+        tipFrom = null;
+        failedTips = 0;
         hasCorrection = false;
         correctionX = 0;
         correctionY = 0;
@@ -165,6 +190,70 @@ public class HiveTracker {
         raised = cell;
         pendingRaised = null;
         pendingRaisedFrames = 0;
+        tipCheck = TipCheck.NONE;
+        tipFrom = null;
+    }
+
+    /**
+     * Auto: a volley just put enough into the raised CELL to TIP the HIVE. The turret switches to {@code newRaised}
+     * at once, and the camera checks it: frames of the old CELL still up don't count for TIP_SETTLE_SEC (POLLEN still
+     * in the air, the HIVE swinging), then FRAMES_TO_CONFIRM_TIP of them put the old CELL back ({@link
+     * TipCheck#NOT_TIPPED}, {@link #failedTips}); FRAMES_TO_CONFIRM_TIP of the new CELL up = {@link TipCheck#TIPPED}.
+     * Before this, a camera frame of the old CELL put it back within 3 frames, long before the HIVE could swing.
+     */
+    public void expectTip(Cell newRaised) {
+        Cell from = raised;
+        setRaisedCell(newRaised);
+        if (from == newRaised) return;
+        tipFrom = from;
+        tipExpectedNanos = System.nanoTime();
+        tipOldFrames = 0;
+        tipNewFrames = 0;
+        tipCheck = TipCheck.WAITING;
+    }
+
+    public TipCheck tipCheck() {
+        return tipCheck;
+    }
+
+    /**
+     * True while the last expected TIP has no answer yet and one is still likely soon: less than TIP_SETTLE_SEC +
+     * TIP_ANSWER_SEC since the volley (auto waits that long at most before deciding where to go next).
+     */
+    public boolean tipAnswerDue() {
+        return tipCheck == TipCheck.WAITING && secondsSinceTipExpected() < TIP_SETTLE_SEC + TIP_ANSWER_SEC;
+    }
+
+    /** How many expected TIPs the camera saw not happen. */
+    public int failedTips() {
+        return failedTips;
+    }
+
+    private double secondsSinceTipExpected() {
+        return (System.nanoTime() - tipExpectedNanos) / 1e9;
+    }
+
+    /** While WAITING: what a camera frame says about the expected TIP. True if it was used (see expectTip). */
+    private boolean checkTip(Cell observedRaised) {
+        if (tipCheck != TipCheck.WAITING) return false;
+        raisedConfirmedByCamera = true;
+        if (observedRaised == raised) { // the new CELL up: it tipped
+            tipOldFrames = 0;
+            if (++tipNewFrames >= FRAMES_TO_CONFIRM_TIP) {
+                tipCheck = TipCheck.TIPPED;
+                tipFrom = null;
+            }
+            return true;
+        }
+        tipNewFrames = 0; // the old CELL still up
+        if (secondsSinceTipExpected() < TIP_SETTLE_SEC) return true; // still swinging, or POLLEN still in the air
+        if (++tipOldFrames >= FRAMES_TO_CONFIRM_TIP) {
+            raised = tipFrom;
+            tipFrom = null;
+            tipCheck = TipCheck.NOT_TIPPED;
+            failedTips++;
+        }
+        return true;
     }
 
     /** Process any new camera frame. Call once per loop, after the newest pose was added to {@code history}. */
@@ -287,14 +376,16 @@ public class HiveTracker {
 
     /**
      * False: what the camera sees no longer changes which CELL is raised; only {@link #setRaisedCell} does. Auto's
-     * PATHS ONLY turns it off at the start: nothing is scored, so the HIVE the camera sees never tips, and after the
-     * routine's planned TIP the camera put the old CELL back within FRAMES_TO_CONFIRM_TIP frames; the robot then
-     * turned and aimed for a different CELL than in a match (other turns, other points). Pose correction still runs.
+     * PATHS ONLY and TEST MODE (shooting off) turn it off at the start: nothing is scored, so the HIVE the camera sees
+     * never tips, and after the routine's planned TIP the camera put the old CELL back (now: once TIP_SETTLE_SEC is
+     * up, see expectTip); the robot then turned and aimed for a different CELL than in a match (other turns, other
+     * points). Pose correction still runs.
      */
     public boolean cameraSetsRaised = true;
 
     private void updateRaised(Cell observedRaised) {
         if (!cameraSetsRaised) return;
+        if (checkTip(observedRaised)) return;
         if (!raisedConfirmedByCamera) {
             raised = observedRaised;
             raisedConfirmedByCamera = true;

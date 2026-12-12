@@ -172,8 +172,16 @@ public final class Heading {
             double d = Angle.normalizeSigned(h - legStartHeading);
             if (Math.abs(d) > Math.PI / 2) {
                 double longWay = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
-                if (routeReach(legStartHeading, longWay, toward) < routeReach(legStartHeading, d, toward))
-                    h = legStartHeading + Math.signum(longWay) * Math.PI / 2; // first a quarter turn that way
+                double quarter = legStartHeading + Math.signum(longWay) * Math.PI / 2; // first a quarter turn that way
+                // ...unless the robot has done the turn already (it faces h, within TURNED_DEG) and that quarter turn
+                // would now swing it more than SWING_BACK_DEG back round: a leg that started far from its end heading
+                // (after a standing volley, say) was sent back round at its end, over the middle (sim, AF > MID after
+                // a TIP that didn't happen: 1.0 in. over).
+                boolean turned = !Double.isNaN(robotHeading)
+                        && Math.abs(Angle.normalizeSigned(h - robotHeading)) <= Math.toRadians(TURNED_DEG)
+                        && Math.abs(Angle.normalizeSigned(quarter - robotHeading)) > Math.toRadians(SWING_BACK_DEG);
+                if (!turned && routeReach(legStartHeading, longWay, toward) < routeReach(legStartHeading, d, toward))
+                    h = quarter;
             }
         }
         return fitMiddle(at.x(), h, MIDDLE_MARGIN_IN);
@@ -217,6 +225,14 @@ public final class Heading {
 
     /** The robot's heading when its current leg started (AutoCommands sets it): which way a big turn goes round. */
     public static double legStartHeading = Double.NaN;
+    /** The robot's heading now (AutoBlocks.update sets it every loop); NaN = unknown. */
+    public static double robotHeading = Double.NaN;
+    /**
+     * middleSafe: within TURNED_DEG of the heading a leg wants near the middle the robot has done its turn, and isn't
+     * sent round again by more than SWING_BACK_DEG. (A quarter turn back, 90 deg, still happens at the end of the legs
+     * into the middle: the routines and their checks were made with it.)
+     */
+    public static double TURNED_DEG = 30, SWING_BACK_DEG = 135;
 
     /** The most the robot reaches along x ({@code toward}) turning from {@code from} by {@code turn} (rad). */
     private static double routeReach(double from, double turn, double toward) {
