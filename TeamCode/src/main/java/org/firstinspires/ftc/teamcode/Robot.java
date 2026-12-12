@@ -9,7 +9,6 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Dropdown;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
-import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
@@ -23,12 +22,12 @@ import java.util.function.Supplier;
  * servo an Axon Mini). The ports are a proposal; only the names matter to the code.
  * <pre>
  *   Control Hub   motor 0-3   lf, lr, rf, rr                                   (Pedro drivetrain)
- *                 servo 0-2   turretServoA, turretServoB, hoodServo
+ *                 servo 0-2   turretServoA, turretServoB, hood
  *                 analog 0-1  turretFeedback (servo A's 4th wire), hoodFeedback (hood servo's 4th wire)
  *                 I2C bus 1   pinpoint                                         (goBILDA Pinpoint)
  *   Expansion Hub motor 0-2   intakeFront, intakeTransfer, flywheel             (motor 3 free)
  *                 servo 0-1   dropdownLeft, dropdownRight
- *   USB                       TurretCam, PollenCam                             (goBILDA global shutter)
+ *   USB                       TurretCam                                        (goBILDA global shutter)
  * </pre>
  */
 public class Robot {
@@ -37,7 +36,6 @@ public class Robot {
     public final Flywheel flywheel;
     public final Intake intake;
     public final Dropdown dropdown;
-    public final PollenTracker pollen;
     private final Supplier<Pose> pose;
     /** Null if Constants.create() doesn't wrap its localizer: then the camera only corrects the aim. */
     private final CorrectedLocalizer localizer;
@@ -59,7 +57,6 @@ public class Robot {
         flywheel = new Flywheel(hardwareMap);
         intake = new Intake(hardwareMap);
         dropdown = new Dropdown(hardwareMap);
-        pollen = new PollenTracker(hardwareMap, 0);
     }
 
     /** Ready to shoot: turret aimed, flywheel at speed and hood at its angle. */
@@ -71,12 +68,10 @@ public class Robot {
     public void update() {
         turret.update();
         if (localizer != null && correctPose) {
-            double[] shift = turret.correctPose(localizer);
-            if (shift != null) pollen.shiftField(shift[0], shift[1]);
+            turret.correctPose(localizer);
         }
         flywheel.update();
         intake.update();
-        pollen.update(pose.get());
     }
 
     public void addTelemetry(Telemetry telemetry) {
@@ -91,13 +86,11 @@ public class Robot {
         flywheel.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
         dropdown.addTelemetry(telemetry);
-        pollen.addTelemetry(telemetry);
     }
 
     public void stop() {
         flywheel.stop();
         intake.stop();
         tracker.close();
-        pollen.close();
     }
 }

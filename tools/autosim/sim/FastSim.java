@@ -183,7 +183,7 @@ public class FastSim {
         Follower f = Constants.simFollower;
         // optional 6th arg "camera": POLLEN camera on, with fake loose balls (red side, rotated for blue)
         int grabbed = 0; boolean cam = a.length > 5 && a[5].equals("camera"); boolean[] knocked = {false};
-        AutoBlocks.USE_POLLEN_CAMERA = cam;
+        cam = false; // the POLLEN camera was removed from the robot
         if (cam) {
             double[][] red = a.length > 6 && a[6].equals("mid4") ? new double[][] {{58.5, 98}, {58.5, 84}, {58.5, 62}, {58.5, 46}}
                     : a.length > 6 && a[6].equals("mid6")

@@ -48,7 +48,7 @@ public abstract class BioBuzzAuto extends OpMode {
     /** PATHS ONLY: stop this long at the end of every path to check the robot is where the code meant it to be. */
     public static double pauseSec = 0;
     public static double MAX_PAUSE_SEC = 10, PAUSE_STEP_SEC = 0.5;
-    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "POLLEN camera"};
+    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move"};
     private int menuLine = 0;
 
     private Follower follower;
@@ -94,8 +94,7 @@ public abstract class BioBuzzAuto extends OpMode {
                 // still matters in PATHS ONLY: it decides the headings on the legs and the turns to the HIVE
                 AutoBlocks.PATHS_ONLY ? (AutoBlocks.SHOOT_WHILE_DRIVING ? "ON (paths only: drives the moving-shot headings)"
                         : "OFF (paths only: stops and turns to the HIVE where it would shoot)")
-                        : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
-                AutoBlocks.PATHS_ONLY ? "(paths only)" : AutoBlocks.USE_POLLEN_CAMERA ? "ON (counts POLLEN in, checks the middle, goes back for left-behind POLLEN)" : "OFF"
+                        : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)"
         };
         for (int i = 0; i < MENU.length; i++) {
             telemetry.addLine((i == menuLine ? ">> " : "   ") + MENU[i] + ": " + values[i]);
@@ -144,9 +143,6 @@ public abstract class BioBuzzAuto extends OpMode {
                 break;
             case 5:
                 AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
-                break;
-            case 6:
-                AutoBlocks.USE_POLLEN_CAMERA = !AutoBlocks.USE_POLLEN_CAMERA;
                 break;
         }
     }

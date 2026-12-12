@@ -33,6 +33,9 @@ public class Flywheel {
 
     private double targetRpm = 0;
     private double rpm = 0;
+    private double batteryVolts = NOMINAL_VOLTAGE;
+    /** Fixed motor power for the Flywheel Tuner's KS/KV sweep; NaN = normal velocity control. */
+    private double openLoopPower = Double.NaN;
     private double readySinceNanos = -1;
     private long lastNanos = 0;
 
@@ -65,7 +68,12 @@ public class Flywheel {
         hood.update(dt);
 
         rpm = motor.getVelocity() / TICKS_PER_REV * 60.0;
-        double voltageScale = NOMINAL_VOLTAGE / Math.max(battery.getVoltage(), 1.0);
+        batteryVolts = battery.getVoltage();
+        double voltageScale = NOMINAL_VOLTAGE / Math.max(batteryVolts, 1.0);
+        if (!Double.isNaN(openLoopPower)) {
+            motor.setPower(openLoopPower);
+            return;
+        }
         motor.setPower(power(targetRpm, rpm, voltageScale));
 
         boolean inTolerance = targetRpm > 0 && Math.abs(targetRpm - rpm) < READY_TOLERANCE_RPM;
@@ -113,6 +121,19 @@ public class Flywheel {
 
     public void setTargetRpm(double rpm) {
         targetRpm = Math.max(0, rpm);
+    }
+
+    /**
+     * Drive the motor at a fixed power, ignoring the target (for the Flywheel Tuner's KS/KV sweep).
+     * NaN = back to normal velocity control.
+     */
+    public void setOpenLoopPower(double power) {
+        openLoopPower = Double.isNaN(power) ? Double.NaN : Range.clip(power, 0, 1);
+    }
+
+    /** Battery voltage read in the last {@link #update()}. */
+    public double batteryVolts() {
+        return batteryVolts;
     }
 
     /** Launch angle above level (deg), clipped to MIN/MAX_SHOT_DEG. */

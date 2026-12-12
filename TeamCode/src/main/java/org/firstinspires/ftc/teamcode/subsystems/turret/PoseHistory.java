@@ -6,7 +6,7 @@ import com.pedropathing.utils.Angle;
 /**
  * Ring buffer of (time, robot pose, turret angle) samples. Camera frames are ~50-100 ms old by the time we
  * process them, so a detection has to be combined with where the robot and turret were when the frame was
- * captured, not where they are now. Also used by the POLLEN camera (turret angle left at 0).
+ * captured, not where they are now.
  */
 public class PoseHistory {
     public static final class Sample {

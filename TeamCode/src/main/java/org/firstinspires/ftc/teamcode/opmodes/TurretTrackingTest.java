@@ -99,7 +99,8 @@ public class TurretTrackingTest extends OpMode {
     @Override
     public void loop() {
         if (follower != null) {
-            follower.manual(-gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
+            // Pedro wants strafe positive to the LEFT and turn positive counterclockwise; stick x is positive right.
+            follower.manual(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x);
             follower.update();
         }
 
