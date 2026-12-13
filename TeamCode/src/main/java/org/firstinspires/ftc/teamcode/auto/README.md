@@ -151,28 +151,27 @@ see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot |
 |---|---|---|---|---|
-| 2.5 tips: GDN > SF > AF | `GDN_SF_AF` | GARDEN → far FLOWER → alliance FLOWER | 18.2 s | 22.0 s |
-| 2 tips: AF > SF > MID > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → middle → GARDEN | 20.6 s | 23.8 s |
-| 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 16.7 s | 19.3 s |
-| 2 tips: AF > MID > GDN | `AF_MID_GDN` | alliance FLOWER → middle → GARDEN | 17.1 s | 18.4 s |
-| 2 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 18.3 s | 20.3 s |
-| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 11.0 s | 14.8 s |
-| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 12.5 s | 15.8 s |
-| 1.5 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 13.1 s | 13.7 s |
-| 1.5 tips: SF > MID | `SF_MID` | far FLOWER → middle | 14.3 s | 14.6 s |
-| 1.5 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 14.5 s | 15.0 s |
-| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 6.9 s | 7.8 s |
-| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 8.5 s | 9.2 s |
+| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 18.3 s | 21.9 s |
+| 2.5 tips: GDN > SF > MID > AF | `GDN_SF_MID_AF` | GARDEN → far FLOWER → middle → alliance FLOWER | 23.3 s | 26.1 s |
+| 2 tips: SF > MID > AF | `SF_MID_AF` | far FLOWER → middle → alliance FLOWER | 18.3 s | 19.4 s |
+| 2 tips: GDN > MID > AF | `GDN_MID_AF` | GARDEN → middle → alliance FLOWER | 18.6 s | 19.4 s |
+| 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 18.6 s | 21.3 s |
+| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 12.6 s | 15.8 s |
+| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 13.0 s | 16.8 s |
+| 1.5 tips: SF > MID | `SF_MID` | far FLOWER → middle | 14.2 s | 14.6 s |
+| 1.5 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 14.4 s | 14.9 s |
+| 1.5 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 14.5 s | 14.6 s |
+| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 8.4 s | 9.2 s |
 | 1.5 tips: SF | `SF_ONLY` | far FLOWER | 8.5 s | 10.1 s |
+| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 8.6 s | 9.2 s |
 | 1 tip: MID | `MID_ONLY` | middle | 11.3 s | 11.8 s |
 | 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 3.7 s | 4.5 s |
 
 Times are with the 1.0 s feed (`IntakeConstants.FEED_ALL_SEC`) since 2026-12-12: each volley feeds 0.7 s longer than
-the 0.3 s it had before, which put HogRider from 18.6 to 20.6 s moving and 21.1 to 23.8 s stopping. The routine set
-and the tip counts were also re-picked then: the committed `Routine.java` no longer matched what the simulator gave
-for the code (its labels said HogRider makes 2.5-3 tips; the simulator, before the feed change too, says 2). Earlier,
-HogRider took 26-28 s; it got down to about 18.4 s, and the 0.3 s feed was part of that. The same-loop hand-offs and
-the other changes below took 1-3 s off each auto (all 14: 161 to
+the 0.3 s it had before, which put HogRider from 16.1 to 18.3 s moving and 19.2 to 21.9 s stopping. The routines were
+re-picked then; `pick.py` now also rules out an order that crosses the middle (G402) in either shooting mode, as CI
+does (it had picked MID > SF orders whose stop-to-shoot runs crossed by 9.4 in.). Earlier, HogRider took 26-28 s and
+got down to about 18.4 s; the same-loop hand-offs and the other changes below took 1-3 s off each auto (all 14: 161 to
 143 s moving). Keeping the dropdown and corners off the FLOWERS and walls (the robot's real shape, from the CAD) and
 the robot on our side of the middle (G402) put 0-2.5 s back (143 to 157 s). Times are with the intake current calibrated (the camera column is in the menu
 page); uncalibrated, an auto with the middle is about 0.5 s slower because it still shoots after an empty middle.
@@ -182,16 +181,16 @@ Where the speed came from is the next section.
 
 - **The flywheel never stops in auto** (`AutoBlocks.KEEP_FLYWHEEL_SPINNING`). It holds the speed for the up CELL from
   START to the end, so a volley only waits for aim and the feed. Turn it off if the battery sags in TeleOp.
-- **The same feed and shot boost as TeleOp.** Auto feeds for `IntakeConstants.FEED_ALL_SEC` (1.0 s), the burst the
-  shot table is tuned with, and starts the flywheel's shot boost (`Flywheel.startShotBoost`, `FlywheelConstants.SHOT_BOOST*`)
-  every time the feed starts, as `FlywheelCommands.boostedFeed` does. Until 2026-12-12 auto fed for its own 0.3 s
-  and, with the flywheel always on, never boosted. A moving volley needs 1.55 s on the up CELL's half (0.2 s settle
-  + 1.0 s feed + 0.35 s margin). Lower `FEED_ALL_SEC` (TeleOp too) once a timed volley of 4 shows it can be shorter.
+- **The same feed as TeleOp.** Auto feeds for `IntakeConstants.FEED_ALL_SEC` (1.0 s), the burst the shot table is
+  tuned with, and starts the flywheel's shot boost every time the feed starts. Until 2026-12-12 auto fed for its own
+  0.3 s (`AutoBlocks.FEED_SEC`). A moving volley needs 1.55 s on the up CELL's half (0.2 s settle + 1.0 s feed +
+  0.35 s margin), and the refills' standing volley is `STANDING_VOLLEY_SEC` (0.9 s) plus the feed. Lower
+  `FEED_ALL_SEC` (TeleOp too) once a timed volley of 4 shows it can be shorter, then rerun `tools/autosim/run.sh`.
 - **Done shooting before a FLOWER.** On a leg that starts on the up CELL's half and ends at a FLOWER's line-up point,
   a moving volley has to be over `AutoBlocks.VOLLEY_FLOWER_ROOM_IN` (12 in.) before the line-up point, so the robot
-  turns from its aim heading on the move; the leg is slowed for it, as for the middle. With the 1.0 s feed the
-  preload volley on the way to the alliance FLOWER otherwise ran past the line-up point and the robot turned 111 deg
-  next to the FLOWER.
+  turns from its aim heading on the move; the leg is slowed for it (or the robot shoots standing first), as for the
+  middle. With the 1.0 s feed the preload volley on the way to the alliance FLOWER otherwise ran past the line-up point
+  and the robot turned 111 deg next to the FLOWER.
 - **Aim, then line up, while driving** (`Heading.aim`, `Aim`). While a volley is still to come the robot turns as far
   toward the next pickup's heading as the turret allows (`Aim.AIM_REACH_DEG` = 45 off the up CELL, well inside the
   +/-90 turret); once the volley is out it turns the rest of the way on the move, so it rarely stops to turn. Near a

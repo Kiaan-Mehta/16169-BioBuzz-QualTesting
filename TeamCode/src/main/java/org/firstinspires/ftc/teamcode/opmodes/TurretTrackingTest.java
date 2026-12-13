@@ -17,7 +17,6 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
-import org.firstinspires.ftc.teamcode.subsystems.shooter.SingleBallFeed;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
@@ -128,9 +127,7 @@ public class TurretTrackingTest extends OpMode {
 
         if (gamepad1.x && !lastX) {
             feeding = Groups.sequential(Commands.waitUntil(flywheel::isReady),
-                    SingleBallFeed.ENABLED // SingleBallFeed experiment: keep only the else branch to remove it
-                            ? SingleBallFeed.feed(flywheel, intake, () -> true)
-                            : FlywheelCommands.boostedFeed(flywheel, IntakeCommands.feedAll(intake)));
+                    FlywheelCommands.boostedFeed(flywheel, IntakeCommands.feedAll(intake)));
             feeding.schedule();
         }
         if (gamepad1.right_stick_button && !lastStickButton) {

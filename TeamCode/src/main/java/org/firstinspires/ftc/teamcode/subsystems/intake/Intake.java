@@ -23,8 +23,7 @@ import java.util.Locale;
  * instead of letting the velocity loop run it flat out; telemetry then shows "NO ENCODER".
  */
 public class Intake {
-    /** CUSTOM: speeds set by {@link #runAt} (SingleBallFeed experiment; delete with it). */
-    public enum Mode { STOP, INTAKE, FEED, EJECT, CUSTOM }
+    public enum Mode { STOP, INTAKE, FEED, EJECT }
 
     /** One motor on the hub's velocity loop, with the encoder check. */
     private static final class VelocityMotor {
@@ -86,7 +85,6 @@ public class Intake {
     private long overCurrentSinceNanos = -1;
     private long unjamUntilNanos = 0;
     private double currentA = 0;
-    private double customRpmA = 0, customRpmB = 0; // SingleBallFeed: delete with it
 
     public Intake(HardwareMap hardwareMap) {
         motorA = new VelocityMotor(hardwareMap, MOTOR_A_NAME, MOTOR_A_REVERSED);
@@ -115,10 +113,6 @@ public class Intake {
             case EJECT:
                 rpmA = EJECT_RPM_A;
                 rpmB = EJECT_RPM_B;
-                break;
-            case CUSTOM: // SingleBallFeed: delete with it
-                rpmA = customRpmA;
-                rpmB = customRpmB;
                 break;
             default:
                 rpmA = 0;
@@ -177,20 +171,6 @@ public class Intake {
         return mode;
     }
 
-    // ---- SingleBallFeed experiment: delete these two methods (and CUSTOM above) with it ----
-
-    /** Run each motor at its own speed (motor-shaft rpm) until another mode is set. */
-    public void runAt(double rpmA, double rpmB) {
-        customRpmA = rpmA;
-        customRpmB = rpmB;
-        mode = Mode.CUSTOM;
-    }
-
-    /** Transfer (B) encoder position, counts. */
-    public int transferPosition() {
-        return motorB.motor.getCurrentPosition();
-    }
-
     /** True if either motor lost its encoder and is running on plain power. */
     public boolean encoderFault() {
         return motorA.encoderFailed || motorB.encoderFailed;
@@ -200,6 +180,5 @@ public class Intake {
         telemetry.addData("Intake", JAM_CURRENT_AMPS > 0 ? String.format(Locale.US, "%s  (A %.1f A)", mode, currentA)
                 : mode);
         telemetry.addData("Intake A / B target / measured", "%s  |  %s", motorA.status(), motorB.status());
-        org.firstinspires.ftc.teamcode.subsystems.shooter.SingleBallFeed.addTelemetry(telemetry); // SingleBallFeed
     }
 }

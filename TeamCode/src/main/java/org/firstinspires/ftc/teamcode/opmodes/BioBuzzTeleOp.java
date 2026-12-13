@@ -16,7 +16,6 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
-import org.firstinspires.ftc.teamcode.subsystems.shooter.SingleBallFeed;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
@@ -160,9 +159,7 @@ public class BioBuzzTeleOp extends OpMode {
 
     private void startShooting() {
         shooting.cancel();
-        shooting = SingleBallFeed.ENABLED // SingleBallFeed experiment: keep only the else branch to remove it
-                ? SingleBallFeed.shoot(robot.flywheel, robot.turret, robot.intake)
-                : FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
+        shooting = FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
         shooting.schedule();
     }
 

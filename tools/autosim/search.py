@@ -34,6 +34,8 @@ def run(order, moving, extra=(), props=()):
     h = re.search(r"hive: (\w+) CELL \((\w+)\) up, (\d+) in it, (\d+) tips?[^|]*\|.*?holds=(\d+)", out)
     r.update(up=h.group(1), count=int(h.group(3)), tips=int(h.group(4)), holds=int(h.group(5)))
     r["wallhit"] = float(re.search(r"wall hit ([\d.]+)", out).group(1))
+    mid = re.search(r"past the middle ([-\d.]+) in", out)  # > 0 = crossed it (G402), as check_verify.py judges
+    r["middle"] = float(mid.group(1)) if mid else None
     r["timeline"] = [l for l in out.splitlines() if re.match(r"\s*\d+\.\d+s\s", l)]
     return r
 

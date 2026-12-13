@@ -41,7 +41,6 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Hood;
-import org.firstinspires.ftc.teamcode.subsystems.shooter.SingleBallFeed;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 
@@ -1525,7 +1524,6 @@ public class ServoCalibration extends OpMode {
         final int row;
         int shotState = IDLE;
         double shotTime;
-        SingleBallFeed single; // SingleBallFeed experiment: delete with it
 
         ShotRowStep(int row) {
             super("Shot table row " + (row + 1), new Srv[0], new String[]{
@@ -1593,20 +1591,14 @@ public class ServoCalibration extends OpMode {
                     if (ready || shotTime > SHOT_READY_TIMEOUT_SEC) {
                         if (!ready) message = "Shot without waiting: turret or shooter not ready after "
                                 + f1(SHOT_READY_TIMEOUT_SEC) + " s.";
-                        if (SingleBallFeed.ENABLED) { // SingleBallFeed experiment: keep only the else branch to remove it
-                            if (single == null) single = new SingleBallFeed(flywheel, intake, () -> true);
-                            single.start();
-                        } else {
-                            intake.feed();
-                            flywheel.startShotBoost();
-                        }
+                        intake.feed();
+                        flywheel.startShotBoost();
                         shotState = FEEDING;
                         shotTime = 0;
                     }
                     break;
                 case FEEDING:
-                    if (single != null && SingleBallFeed.ENABLED ? single.update() // SingleBallFeed experiment
-                            : shotTime >= FEED_ALL_SEC) {
+                    if (shotTime >= FEED_ALL_SEC) {
                         intake.stop();
                         shotState = RECOVERING;
                         shotTime = 0;
@@ -1698,7 +1690,6 @@ public class ServoCalibration extends OpMode {
                     windowLow) : String.format(Locale.US, "%.0f - %.0f", windowLow, windowHigh));
             String[] states = {"ready (X = shoot)", "waiting for aim + speed", "feeding", "recovering"};
             telemetry.addData("Shot", states[shotState]);
-            SingleBallFeed.addTelemetry(telemetry); // SingleBallFeed experiment
             telemetry.addData("Turret on target / camera", "%b / %s", turret.isOnTarget(),
                     turret.tracker().hasSeenHive() ? String.format(Locale.US, "seen %.1f s ago",
                             turret.tracker().secondsSinceSeen()) : "not seen yet");
@@ -1709,7 +1700,6 @@ public class ServoCalibration extends OpMode {
         void exit() {
             super.exit();
             shotState = IDLE;
-            if (single != null) single.stop(); // SingleBallFeed experiment
             if (flywheel == null) return;
             flywheel.stop();
             flywheel.update();
