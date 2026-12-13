@@ -59,7 +59,21 @@ public class AutoPaths {
     /** A re-planned leg doesn't keep going the robot's way if it would then end up this close to a wall (in.). */
     public static double BRAKE_WALL_MARGIN_IN = 3;
 
+    /**
+     * Legs that come into their end sideways next to a wall: their last SIDE_END_IN in. run at up to SIDE_END_SPEED in/s.
+     * MIDDLE_TO_GARDEN (only the tip check's refill drives it) strafes west into the GARDEN line-up and ran on past it
+     * into the red wall at 22 in/s in the sim.
+     */
+    public static final java.util.EnumSet<Leg> SIDE_ARRIVAL = java.util.EnumSet.of(Leg.MIDDLE_TO_GARDEN);
+    public static double SIDE_END_IN = 16;
+    public static double SIDE_END_SPEED = 12;
+
     public Path travel(Leg leg) {
+        Path p = travelPath(leg);
+        return SIDE_ARRIVAL.contains(leg) ? slowEnd(p, 1000, SIDE_END_IN, SIDE_END_SPEED, leg.heading) : p;
+    }
+
+    private Path travelPath(Leg leg) {
         Path planned = built.get(leg);
         Pose now = follower.pose();
         double t = closestT(planned, now.toVector2D());
