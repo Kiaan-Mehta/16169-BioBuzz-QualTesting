@@ -17,7 +17,9 @@ Each run checks every volley's counted number against what was really in the rob
     ./verify.sh    # every routine x red/blue x shooting on/off x camera on/off, one line each
     ./verify.sh > verify.txt && python3 check_verify.py verify.txt   # pass/fail, as CI runs it
     SIM_OPTS=-Dshooter=real ./verify.sh   # the same, with the turret and flywheel taking real time
-    ./sweep.sh > sweep.txt && python3 check_verify.py sweep.txt   # the same matrix under 16 more settings (~15 min)
+    ./sweep.sh > sweep.txt && python3 check_verify.py sweep.txt   # the same matrix under 16 more settings (~15 min; CAMS=off: half)
+    ./tipcheck.sh                                                  # the HIVE tip check: TIPs that don't happen, a late or blind camera
+    ./pinsweep.sh > pins.txt && python3 check_verify.py pins.txt  # pinned by another robot for 2 s at 14 times (DUR=4 for 4 s)
 
 One run, from `.build`:
 
@@ -95,6 +97,8 @@ POLLEN on board when AUTO ends (`end: POLLEN on board at 30 s=..., at the end=..
 0.5 in. of a FLOWER it is passing, crosses the middle, ends less than 1 in. into the LOADING ZONE, or is under the
 HIVE with the intake on less than 1 s after a TIP. Also: less than 1 in. into the LOADING ZONE when AUTO ends,
 a 5th POLLEN offered to a running intake with 4 on board (G407), or a volley skipped while it really holds POLLEN.
+Every volley must be fed with the team's ball count set to its counted (or planned) POLLEN (`ball count N` in the
+POLLEN line), and every feed must start the team's shot boost (`shot boosts=`, which must equal `volleys=`).
 With a shooter fault it can't score, so a held load and the volley counts aren't checked; SHOOTING OFF is a test
 mode that keeps everything it picks up, so neither are they nor G407; PATHS ONLY with a pause runs past 30 s by
 design, so PARK is judged where it ends. A volley held for a while because the up CELL is out of reach (`holds=1`:

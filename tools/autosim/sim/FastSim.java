@@ -401,7 +401,7 @@ public class FastSim {
                     String w;
                     if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { w = "feed";
                         if (!volleyFed && !volleyLog.isEmpty()) { int li = volleyLog.size() - 1; // what this volley waited for
-                            volleyLog.set(li, volleyLog.get(li) + String.format(" (waited turret %.2f, flywheel %.2f, other %.2f)", vWait[0], vWait[1], vWait[2])); }
+                            volleyLog.set(li, volleyLog.get(li) + String.format(" (waited turret %.2f, flywheel %.2f, other %.2f, ball count %d)", vWait[0], vWait[1], vWait[2], robot.flywheel.ballCount())); }
                         volleyFed = true; }
                     else if (!volleyFed) { int wi = !robot.turret.isOnTarget() ? 0 : !robot.flywheel.isReady() ? 1 : 2; vWait[wi] += 0.02; w = new String[]{"turret", "flywheel", "other"}[wi]; }
                     else w = f.velocity().toVector2D().magnitude() > 3 ? null : "after";
@@ -446,7 +446,8 @@ public class FastSim {
             org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated() ? "intake-current" : cam ? "camera" : "planned",
             fedTrue, fedCounted, countOff, skipped, retries, String.join("; ", volleyLog));
         if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
-        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg%n", shootLoops, badLoops, worst);
+        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d%n", shootLoops, badLoops, worst, robot.flywheel.boosts);
+        if (((AutoBlocks) bf2.get(op)).countText().startsWith("by the plan:")) System.out.println("count: " + ((AutoBlocks) bf2.get(op)).countText());
         StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
         cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");
         System.out.printf("time: %s| wall hit %.0f in/s at %s%n", cs, SimLoc.impact, SimLoc.impactAt);

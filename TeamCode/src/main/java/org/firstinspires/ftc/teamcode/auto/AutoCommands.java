@@ -176,17 +176,56 @@ public final class AutoCommands {
      * Drive a travel leg, re-planning if the robot gets pushed more than {@code offLimit} in. off it (another robot,
      * a POLLEN under a wheel): {@code replan} gives a new path from where it is now, and {@code current} hears about
      * every path used, so the volley logic always measures against the one being driven. At most MAX_REPLANS times.
+     * Pinned (the stall guard) it gives up on the leg at once, as {@link #follow} does.
      */
     public static Command followLeg(Follower follower, Supplier<Path> first, Supplier<Path> replan,
                                     java.util.function.Consumer<Path> current, double offLimit) {
+        return followLeg(follower, first, replan, current, offLimit, Double.POSITIVE_INFINITY, sec -> false);
+    }
+
+    /**
+     * Pinned short of the end of a travel leg: hold still (not pushing into whatever pins it) for PIN_RETRY_MS, then
+     * try the leg again from where the robot is. Without this a pinned leg was given up: the next step started from
+     * where the robot stood, a pickup lined up from 40-70 in. away and drove in diagonally beside the FLOWER (sim), and
+     * a pinned leg to PARK ended the auto unparked with 20 s left.
+     */
+    public static double PIN_RETRY_MS = 400;
+    /** Only a robot pinned short of a leg's end tries it again: its closest point on the leg before this (0-1). */
+    public static double PIN_RETRY_BEFORE_T = 0.97;
+
+    /**
+     * True if {@code p} is just beyond the end of {@code path} (within PAST_END_IN of it), the way the path runs into
+     * its end: it rolled past it.
+     */
+    private static boolean pastEnd(Path path, Pose p) {
+        com.pedropathing.math.Vector2D end = path.curve.get(1.0), before = path.curve.get(0.98);
+        if (Math.hypot(p.x() - end.x(), p.y() - end.y()) > PAST_END_IN) return false;
+        return (end.x() - before.x()) * (p.x() - end.x()) + (end.y() - before.y()) * (p.y() - end.y()) > 0;
+    }
+
+    public static double PAST_END_IN = 12;
+
+    /**
+     * Same, and pinned more than {@code retryFarIn} (at least STALL_FAR_IN) short of the end (the stall guard) it
+     * holds and tries the leg again (PIN_RETRY_MS later, {@code replan} from where it is) for as long as
+     * {@code keepTrying} says, given the seconds since it was first pinned on this leg; then, or pinned closer to the
+     * end than that, it gives up on the leg like {@link #follow}.
+     */
+    public static Command followLeg(Follower follower, Supplier<Path> first, Supplier<Path> replan,
+                                    java.util.function.Consumer<Path> current, double offLimit, double retryFarIn,
+                                    java.util.function.DoublePredicate keepTrying) {
         final State s = new State();
         final int[] replans = {0};
+        final long[] pinned = {0, 0}; // first pinned on this leg, holding until (0 = driving)
+        final String[] label = {""};
         return withPause(new CommandBuilder()
                 .setStart(() -> {
                     s.path = first.get();
                     s.stalled = false;
                     s.gaveUp = false;
                     replans[0] = 0;
+                    pinned[0] = pinned[1] = 0;
+                    label[0] = currentStep;
                     if (s.path == null) return;
                     Heading.legStartHeading = follower.pose().heading();
                     follower.follow(s.path);
@@ -194,7 +233,19 @@ public final class AutoCommands {
                     s.lastMoveNanos = System.nanoTime();
                 })
                 .setExecute(() -> {
-                    if (s.path == null || s.stalled || !follower.following()) return;
+                    if (s.path == null || s.stalled) return;
+                    if (pinned[1] != 0) { // holding after a pin: try the leg again from here
+                        if (System.nanoTime() < pinned[1]) return;
+                        pinned[1] = 0;
+                        s.path = replan.get();
+                        current.accept(s.path);
+                        follower.follow(s.path);
+                        s.lastPose = follower.pose();
+                        s.lastMoveNanos = System.nanoTime();
+                        setStep(label[0] + " (pinned: trying again)");
+                        return;
+                    }
+                    if (!follower.following()) return;
                     Pose now = follower.pose();
                     if (replans[0] < MAX_REPLANS && ++s.checks % 5 == 0 // every 5th loop is plenty
                             && s.path.curve.get(AutoPaths.closestT(s.path, now.toVector2D())).distance(now.toVector2D()) > offLimit) {
@@ -214,12 +265,25 @@ public final class AutoCommands {
                         s.lastPose = now;
                         s.lastMoveNanos = System.nanoTime();
                     } else if ((System.nanoTime() - s.lastMoveNanos) / 1e6 > STALL_MS) {
+                        long t = System.nanoTime();
+                        boolean far = follower.distanceToEndpoint() > STALL_FAR_IN;
+                        // (short of the end, not past it: a robot that rolled past the end and was pinned there
+                        // looped back round to it in the sim, a corner over the middle)
+                        boolean shortOfEnd = far && follower.distanceToEndpoint() > retryFarIn
+                                && AutoPaths.closestT(s.path, now.toVector2D()) < PIN_RETRY_BEFORE_T && !pastEnd(s.path, now);
+                        if (shortOfEnd && pinned[0] == 0) pinned[0] = t;
+                        if (shortOfEnd && keepTrying.test((t - pinned[0]) / 1e9)) { // pinned: wait, then try again
+                            pinned[1] = t + (long) (PIN_RETRY_MS * 1e6);
+                            follower.hold(now);
+                            setStep(label[0] + " (pinned: waiting)");
+                            return;
+                        }
                         s.stalled = true; // pinned: give up on the leg (or, within STALL_FAR_IN of its end, call it done)
-                        s.gaveUp = follower.distanceToEndpoint() > STALL_FAR_IN;
-                        if (s.gaveUp) setStep(currentStep + " (STALLED)");
+                        s.gaveUp = far;
+                        if (s.gaveUp) setStep(label[0] + " (STALLED)");
                     }
                 })
-                .setDone(() -> s.path == null || s.stalled || follower.atParametricEnd())
+                .setDone(() -> s.path == null || s.stalled || (pinned[1] == 0 && follower.atParametricEnd()))
                 .setEnd(end -> {
                     if (s.path == null) return;
                     if (s.stalled || end != EndCondition.NATURALLY) follower.hold(follower.pose());

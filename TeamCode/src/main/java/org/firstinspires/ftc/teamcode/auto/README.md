@@ -70,6 +70,16 @@ paste into `IntakeCountConstants`. Each level must be clearly higher than the on
   Not while the current is already a quarter of a ball above empty: that's a ball still coming in (the last one of
   the middle sweep, say), and it gets shot.
 - **HIVE:** each volley reports the counted number, so tip tracking follows what really went in.
+- **Shot speed:** auto sets the team's ball-count offset (`FlywheelConstants.BALL_COUNT_RPM_OFFSET`, set by hand in
+  TeleOp) to the count: when each leg starts, so the flywheel is already at that speed, and again as the volley
+  starts, one count for the whole volley. Without a count it uses the plan (4 for a full pickup, the default 4 for
+  the middle's loose POLLEN). Every auto feed also starts the team's shot boost, as TeleOp's do.
+- **A dead reading:** a running roller bed always draws current. If the reading stays under 30% of the calibrated
+  empty level for 0.2 s while intaking (`FAULT_BELOW_SHARE`, `FAULT_SEC`: a dead sensor port, the wrong motor in the
+  config), the counter calls itself faulty and the auto counts by the plan for the rest of AUTO; telemetry says
+  `by the plan: the intake current read about 0 A`. Before this, a reading of 0 A looked like "empty" every time:
+  the auto skipped its volleys and took a 5th POLLEN (G407). In the simulator a dead reading now runs exactly like an
+  uncalibrated count (112 of 112 runs the same, 0 failures; before, 96 of 112 failed).
 
 **The camera as second count:** with the POLLEN camera ON it still counts (below). It fills in a ball it saw go in
 that the current hasn't caught up with, which happens when the intake stops right after that ball. It is also the
@@ -195,10 +205,37 @@ Where the speed came from is the next section.
   or gets pushed more than 10 in. off it, the leg is re-planned from where the robot really is. A robot pinned near
   the end of a leg counts as arrived. Tested in the simulator by shoving every auto 17 in. and 35 deg mid-run.
   Pushed more than 8 in. off a FLOWER's line while the dropdown goes down, it lines up again before creeping in.
+- **Pinned by another robot** (see "Pinned" below): it waits and tries again instead of giving up, and it never
+  creeps into a pickup crooked or turns inside a FLOWER's zone.
 - **No fast wall hits after a camera grab** (`brakeNearWall`, `AutoPaths.travel`): if the robot would coast into a
   wall it brakes first, and a re-planned leg doesn't set off toward a wall it is close to.
 - **Shorter middle sweep.** Loose POLLEN comes from the HIVE spilling under itself (y 50-91), so the sweep covers y 112
   down to 32 and keeps going into the next leg, instead of wall to wall.
+
+**Pinned.** Another robot holding ours still (the stall guard sees no movement for 0.7 s):
+
+- **On a travel leg** (`AutoCommands.followLeg`): it holds still for `PIN_RETRY_MS` (0.4 s), not pushing into what
+  pins it, then tries the leg again from where it is, for up to `AutoBlocks.PIN_TRY_SEC` (3 s); then it gives up on
+  the leg as before. Only when pinned more than 10 in. short of the end (`PIN_RETRY_FAR_IN`; closer, the pickup lines
+  up from there). A leg to PARK tries from 3 in. short and keeps trying until the last 0.25 s of AUTO: only about
+  4 in. of the robot reaches the LOADING ZONE at PARK.
+- **Lining up for a pickup** (`lineUp`, `backOnLine`, `ifLinedUp`): it only creeps in within 8 in. of the pickup's
+  line and 15 deg of its heading (`ENTRY_MAX_DEG`), with the dropdown down for a FLOWER. Off the line, it holds on the
+  line until it gets there, allowing for a pin (`LINE_UP_PIN_MS`); more than 24 in. away (`LINE_UP_FAR_IN`), it
+  doesn't drive straight at it at all. Not lined up in the end: it skips that pickup (no retry goes back for it) and
+  carries on, knowing it is empty.
+- **At a FLOWER** (`leaveFlower`, `turnInPlace`): it tries to back out of the FLOWER's zone up to 4 times, and never
+  turns while still in the zone; a volley that needed that turn waits for the next leg.
+- **A stop-to-shoot volley held** because the turn to face the HIVE couldn't finish (`turnAndShoot`): it tries the
+  turn and the volley twice more while AUTO has 2 s plus PARK's time check left.
+
+What that fixed in the simulator (every auto, red, both shooting modes, pinned for 2 s starting at each of 14 times
+from 1 to 20.5 s, `tools/autosim/pinsweep.sh`): 103 of 392 runs failed before (88 never parked, 18 ended holding a
+load, 13 passed or turned against a FLOWER, 2 under the HIVE after a TIP), 0 now. Pinned for 2.5 s at 5 s
+(`sweep.sh pin`, both alliances): 44 of 112 failed before, 0 now. The runs without a pin are the same as before.
+A creep started off its line ends with the robot beside the FLOWER, against the wall, the POLLEN still on it. The
+field test of 2026-12-12 (no robot pinning it) ended like that at both FLOWERS, so there the robot was probably not
+where it thought it was: check with Paths only and "Pause at each point" (see "Before the first real run").
 
 **Is the drivetrain the limit?** No. 535 rpm on a 104 mm mecanum wheel is 114.7 in/s free speed. Pedro's tuning
 measured 75.5 in/s forward and 63.7 in/s strafe on this robot (66% and 56% of free, normal for a loaded mecanum

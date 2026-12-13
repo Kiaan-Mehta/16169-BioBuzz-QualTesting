@@ -25,7 +25,9 @@ public class Flywheel { public static final boolean REAL = "real".equals(System.
  public double targetRpm(){ return target; }
  /** default mode: rises evenly to the target over the 0.8 s it takes to be ready */
  public double rpm(){ if (simclock.Faults.on("nospin")) return 0; if (REAL) return rpm; if (target <= 0) return 0; double t = (System.nanoTime() - since) / 1e9; return target * Math.min(1, t / 0.8); }
- public static double rpmForDistance(double d){ return interp(TABLE_RPM, d); }  // the team's shot boost and hand-set ball count (2026-12-12): nothing to simulate
- public void startShotBoost(){} private int ballCount = 4; public void setBallCount(int b){ ballCount = Math.max(1, Math.min(4, b)); }
+ public static double rpmForDistance(double d){ return interp(TABLE_RPM, d); }
+ // the team's shot boost and ball count (2026-12-12): not simulated (the offsets are 0 until tuned), only recorded
+ // for the checks: how many boosts were started, and the ball count each volley is fed with (FastSim)
+ public int boosts = 0; public void startShotBoost(){ boosts++; } private int ballCount = 4; public void setBallCount(int b){ ballCount = Math.max(1, Math.min(4, b)); }
  public void cycleBallCount(){ setBallCount(ballCount <= 1 ? 4 : ballCount - 1); } public void resetBallCount(){ ballCount = 4; } public int ballCount(){ return ballCount; } public double ballCountRpmOffset(){ return 0; }
 }

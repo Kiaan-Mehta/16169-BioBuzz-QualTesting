@@ -41,4 +41,11 @@ public final class IntakeCountConstants {
      * coming in that the count hasn't caught yet: don't call the robot empty.
      */
     public static double ARRIVING_STEPS = 0.25;
+    /**
+     * A running roller bed always draws current. Below this share of the calibrated empty level (AMPS_WITH_BALLS[0])
+     * for FAULT_SEC while intaking, the reading is broken (a dead sensor port, the wrong motor in the config), not
+     * "empty": the counter says so (IntakeBallCounter.faulty) and auto counts by the plan for the rest of AUTO.
+     */
+    public static double FAULT_BELOW_SHARE = 0.3;
+    public static double FAULT_SEC = 0.2;
 }

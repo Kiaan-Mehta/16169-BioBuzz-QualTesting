@@ -255,9 +255,14 @@ public class AutoBlocks {
         return PATHS_ONLY ? Commands.instant(() -> {}) : IntakeCommands.intake(robot.intake);
     }
 
-    /** Counting POLLEN by the intake current: calibrated, and not in TEST MODE (SHOOTING off). */
-    private static boolean currentCounts() {
-        return shooting() && IntakeBallCounter.calibrated();
+    /**
+     * Counting POLLEN by the intake current: calibrated, not in TEST MODE (SHOOTING off), and the reading isn't
+     * broken. A running roller bed can't read about 0 A ({@link IntakeBallCounter#faulty}: a sensor, port or config
+     * fault): that read as "empty" every time, so the auto skipped its volleys and took a 5th POLLEN (G407) in the sim.
+     * Then it counts by the plan for the rest of AUTO, as if the count weren't calibrated.
+     */
+    private boolean currentCounts() {
+        return shooting() && IntakeBallCounter.calibrated() && !ballCounter.faulty();
     }
     public static double PARK_NEEDS_SEC = 2.0;
 
@@ -315,8 +320,8 @@ public class AutoBlocks {
             in = paths.slowEnd(in, FLOOR_INTAKE_SPEED, FLOOR_END_IN, FLOOR_END_SPEED, legs[0].heading);
         else if (FLOOR_INTAKE_SPEED > 0) in = paths.get(FLOOR_INTAKE_SPEED, legs);
         Path drive = in;
-        return sequential(intakeOn(), lineUp(legs),
-                step(label(legs), AutoCommands.follow(follower, () -> drive, false)), driven());
+        return sequential(intakeOn(), lineUp(legs), backOnLine(legs),
+                ifLinedUp(legs, sequential(step(label(legs), AutoCommands.follow(follower, () -> drive, false)), driven())));
     }
 
     /**
@@ -426,6 +431,7 @@ public class AutoBlocks {
 
     /** For telemetry, e.g. "3 (intake current), camera says 3". */
     public String countText() {
+        if (ballCounter.faulty()) return "by the plan: the intake current read about 0 A while intaking (check the intake motor's port and name)";
         boolean current = currentCounts();
         String zero = current ? String.format(java.util.Locale.US, " [zero %+.2f A, step x%.2f%s]", ballCounter.offsetAmps(), ballCounter.scale(), retriesOff ? ", retries off" : "") : "";
         String main = onBoard() < 0 ? "unknown (calibrate AMPS_WITH_BALLS or turn the camera on)"
@@ -515,7 +521,8 @@ public class AutoBlocks {
         int full = Math.min(MAX_HELD, p.load);
         // what taking it again could still bring: not the POLLEN the camera saw land on the floor (knockedOff)
         java.util.function.IntSupplier want = () -> full - knockedOff(p);
-        return Commands.conditional(() -> currentCounts() && spareMs(i) >= RETRY_NEEDS_MS && !retriesOff,
+        // (not after a pickup skipped for not lining up: pinned, the robot may be far from it)
+        return Commands.conditional(() -> currentCounts() && spareMs(i) >= RETRY_NEEDS_MS && !retriesOff && !pickupSkipped,
                 sequential(
                         // a full pickup reads 4 by now and costs nothing; give a short one a moment for the last ball
                         step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= want.getAsInt())),
@@ -525,6 +532,8 @@ public class AutoBlocks {
                                                 Commands.instant(() -> before[0] = onBoard()),
                                                 AutoCommands.follow(follower, () -> paths.fromHere(p.entry, Heading.constant(p.entryDeg)), false),
                                                 p.take(this),
+                                                // (a retry that couldn't line up: the first take still brought what it did)
+                                                Commands.instant(() -> pickupSkipped = false),
                                                 // nothing more came in: the pickup was full and the count reads low (recalibrate)
                                                 step("count check", countDecides(() -> onBoard() > before[0])),
                                                 Commands.instant(() -> { if (onBoard() <= before[0]) retriesOff = true; }))),
@@ -534,7 +543,12 @@ public class AutoBlocks {
                                         // cut off at a FLOWER: the dropdown goes up once the robot has backed out (update)
                                         Commands.instant(() -> stowWhenClear = true)),
                                 Commands.instant(() -> {}))),
-                Commands.instant(() -> {}));
+                // No time to take it again: still give the count its moment (at most COUNT_DECIDE_MS after the
+                // pickup drive), so the volley right after is counted (HIVE count, the ball-count shot speed)
+                // with the last ball in. With no spare time after the GARDEN, one went off counted 3 of 4 (sim).
+                Commands.conditional(() -> currentCounts() && !pickupSkipped,
+                        step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= full)),
+                        Commands.instant(() -> {})));
     }
 
     /**
@@ -621,19 +635,51 @@ public class AutoBlocks {
                 parallel(lineUp(legs), sequential(
                         race(Commands.waitUntil(this::dropdownCanSwing), Commands.waitMs(TURN_TIMEOUT_MS)),
                         Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000))),
-                backOnLine(legs), step(label(legs), AutoCommands.follow(follower, () -> in, false)), driven());
+                backOnLine(legs), ifLinedUp(legs, sequential(step(label(legs), AutoCommands.follow(follower, () -> in, false)), driven())));
         return sequential(
                 IntakeCommands.intake(robot.intake),
                 Commands.instant(() -> stowWhenClear = false),
                 parallel(lineUp(legs), sequential( // dropdown goes down while it lines up
-                        Commands.waitUntil(this::dropdownCanSwing),
-                        IntakeCommands.deployDropdown(robot.dropdown))),
+                        // (at most until the line-up is given up on: pinned, it may never have room)
+                        race(Commands.waitUntil(this::dropdownCanSwing), Commands.waitMs(LINE_UP_PIN_MS)),
+                        Commands.conditional(this::dropdownCanSwing, IntakeCommands.deployDropdown(robot.dropdown), Commands.instant(() -> {})))),
                 backOnLine(legs), // pushed meanwhile
-                step(label(legs), AutoCommands.follow(follower, () -> in, false)),
-                flowerHold(),
-                driven(),
+                // (pinned where its swing had no room: down now, if it has room here)
+                Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
+                        IntakeCommands.deployDropdown(robot.dropdown), Commands.instant(() -> {})),
+                ifLinedUp(legs, sequential(
+                        step(label(legs), AutoCommands.follow(follower, () -> in, false)),
+                        flowerHold(),
+                        driven()), () -> robot.dropdown.isDeployed()),
                 Commands.instant(() -> stowWhenClear = true));
     }
+
+    /**
+     * Only go into a pickup lined up with it: within LINE_UP_IN of its line and ENTRY_MAX_DEG of its heading. A
+     * robot pinned while it lined up, or one that got there from a leg it gave up on, started the creep from 20 in.
+     * away and 20 deg off in the sim, drove in diagonally and ended up beside the FLOWER, against the wall, its
+     * corner on the FLOWER. Not lined up: skip the pickup ({@link #pickupSkipped}).
+     */
+    private Command ifLinedUp(Leg[] legs, Command take) {
+        return ifLinedUp(legs, take, () -> true);
+    }
+
+    /** Same, and only if {@code ready} too (a FLOWER: the dropdown is down). */
+    private Command ifLinedUp(Leg[] legs, Command take, java.util.function.BooleanSupplier ready) {
+        Path p = paths.get(legs);
+        return Commands.conditional(() -> linedUp(p) && ready.getAsBoolean(), take,
+                step("not lined up (pinned?): skip this pickup", Commands.instant(() -> pickupSkipped = true)));
+    }
+
+    /** Facing more than this (deg) off a pickup's heading, the robot isn't lined up with it ({@link #ifLinedUp}). */
+    public static double ENTRY_MAX_DEG = 15;
+
+    private boolean linedUp(Path p) {
+        return offLine(p) <= LINE_UP_IN && Math.abs(angleError(follower.pose().heading(), p.get(0).heading())) <= Math.toRadians(ENTRY_MAX_DEG);
+    }
+
+    /** The pickup just done was skipped (not lined up): it brought nothing, and no retry goes back for it. */
+    private boolean pickupSkipped = false;
 
     /**
      * Seconds to stay at a FLOWER, pushing in with the intake running, after the drive in ends: the POLLEN come out
@@ -761,16 +807,27 @@ public class AutoBlocks {
         return (RobotShape.flowerGap(p.x(), p.y()) - RobotShape.flowerGap(p.x() + v.vx * dt, p.y() + v.vy * dt)) / dt;
     }
 
-    /** At a FLOWER: back straight away from its wall until out of its zone, still square to it. Else nothing. */
+    /**
+     * At a FLOWER: back straight away from its wall until out of its zone, still square to it. Else nothing. Pinned
+     * there (the stall guard ends the back-out short), it waits AutoCommands.PIN_RETRY_MS and backs out again, up to
+     * LEAVE_FLOWER_TRIES times in all; nothing turns the robot while it is still in the zone ({@link #turnInPlace}).
+     */
     public Command leaveFlower() {
-        return Commands.conditional(() -> RobotShape.inFlowerZone(follower.pose()),
-                step("back out of the FLOWER", Commands.lazy(() -> {
-                    Pose out = RobotShape.outOfFlowerZone(follower.pose());
-                    return AutoCommands.follow(follower, () -> out == null ? null
-                            : com.pedropathing.api.Paths.line(follower.pose(), out).constant(follower.pose().heading()), false);
-                })),
-                Commands.instant(() -> {}));
+        Command[] tries = new Command[LEAVE_FLOWER_TRIES];
+        for (int k = 0; k < tries.length; k++) {
+            Command once = step(k == 0 ? "back out of the FLOWER" : "pinned: back out of the FLOWER again", Commands.lazy(() -> {
+                Pose out = RobotShape.outOfFlowerZone(follower.pose());
+                return AutoCommands.follow(follower, () -> out == null ? null
+                        : com.pedropathing.api.Paths.line(follower.pose(), out).constant(follower.pose().heading()), false);
+            }));
+            tries[k] = Commands.conditional(() -> RobotShape.inFlowerZone(follower.pose()),
+                    k == 0 ? once : sequential(Commands.waitMs(AutoCommands.PIN_RETRY_MS), once), Commands.instant(() -> {}));
+        }
+        return sequential(tries);
     }
+
+    /** {@link #leaveFlower}: tries at backing out of a FLOWER's zone (the first one included). */
+    public static int LEAVE_FLOWER_TRIES = 4;
 
     /**
      * G402: a turn in place plans its way round the middle from the turn's point (Heading.fitMiddle / middleTurnVia),
@@ -782,6 +839,11 @@ public class AutoBlocks {
 
     private Command turnInPlace(String label, java.util.function.DoubleSupplier fieldHeading, java.util.function.Supplier<Pose> at) {
         return step(label, Commands.lazy(() -> {
+            // Still in a FLOWER's zone (pinned there, leaveFlower couldn't get it out): a turn would sweep a corner
+            // into the FLOWER (sim: 172 deg turned against the far FLOWER to face the HIVE). No turn: a volley that
+            // needed it is held for the next leg, and the next leg keeps square to the FLOWER while it leaves.
+            if (RobotShape.inFlowerZone(follower.pose()))
+                return step("pinned at the FLOWER: no turn", Commands.instant(() -> follower.hold(follower.pose())));
             Pose p = at.get();
             // G402: near the middle, no part of the robot swings over it (Heading.fitMiddle / middleTurnVia)
             double h = Heading.fitMiddle(p.x(), fieldHeading.getAsDouble(), Heading.MIDDLE_TURN_MARGIN_IN);
@@ -819,19 +881,31 @@ public class AutoBlocks {
     public static double LINE_UP_IN = 8;
 
     /**
-     * Pushed off the line: hold where {@link #lineUp} would (the nearest point, at most halfway along) until back
-     * within LINE_UP_IN / 2 of it and facing along the line (or TURN_TIMEOUT_MS).
+     * Pushed off the line (more than LINE_UP_IN), or not facing along it (more than ENTRY_MAX_DEG off: pinned while it
+     * turned): hold where {@link #lineUp} would (the nearest point, at most halfway along) until back within
+     * LINE_UP_IN / 2 of it and facing along it, or TURN_TIMEOUT_MS + the time to drive there at BACK_ON_LINE_SPEED +
+     * LINE_UP_PIN_MS (room for a robot pinned there to come free). That hold drives straight at the point, so only
+     * from within LINE_UP_FAR_IN of it: farther off (a leg it gave up on), the pickup is skipped ({@link #ifLinedUp}).
      */
     public Command backOnLine(Leg... legs) {
         Path p = paths.get(legs);
-        return Commands.conditional(() -> offLine(p) > LINE_UP_IN, step("pushed: back on the line", Commands.lazy(() -> {
+        return Commands.conditional(() -> !linedUp(p) && holdPointGap(p) <= LINE_UP_FAR_IN, step("pushed: back on the line", Commands.lazy(() -> {
             Pose at = p.get(Math.min(0.5, AutoPaths.closestT(p, follower.pose().toVector2D())));
             double h = p.get(0).heading();
+            double ms = TURN_TIMEOUT_MS + 1000 * follower.pose().distance(at) / BACK_ON_LINE_SPEED + LINE_UP_PIN_MS;
             follower.hold(new Pose(at.x(), at.y(), h));
             return race(Commands.waitUntil(() -> follower.pose().distance(at) < LINE_UP_IN / 2
                             && Math.abs(angleError(follower.pose().heading(), h)) < Math.toRadians(ALIGN_DEG)),
-                    Commands.waitMs(TURN_TIMEOUT_MS));
+                    Commands.waitMs(ms));
         })), Commands.instant(() -> {}));
+    }
+
+    /** {@link #backOnLine}: driving back to the line (in/s, on the slow side), extra wait for a pin (ms), farthest (in.). */
+    public static double BACK_ON_LINE_SPEED = 20, LINE_UP_PIN_MS = 2000, LINE_UP_FAR_IN = 24;
+
+    /** How far (in.) the robot is from where {@link #lineUp} / {@link #backOnLine} hold it on a pickup's line. */
+    private double holdPointGap(Path p) {
+        return follower.pose().distance(p.get(Math.min(0.5, AutoPaths.closestT(p, follower.pose().toVector2D()))));
     }
 
     /** How far (in.) the robot is from a path. */
@@ -844,9 +918,13 @@ public class AutoBlocks {
         Path p = paths.get(legs);
         // Hold on the pickup's line, at the point nearest the robot (but not past its first half): a travel leg can
         // hand over a few inches early, still moving. Already a bit along the line is fine (no backing up); off to
-        // the side gets pulled onto it rather than coasting on (into the wall at the GARDEN).
-        return turnTo("line up", () -> p.get(0).heading(),
-                () -> p.get(Math.min(0.5, AutoPaths.closestT(p, follower.pose().toVector2D()))));
+        // the side gets pulled onto it rather than coasting on (into the wall at the GARDEN). Not from more than
+        // LINE_UP_FAR_IN away (a leg it gave up on, pinned): the hold drives straight there, past whatever is in the
+        // way; the pickup is skipped instead (ifLinedUp).
+        return Commands.conditional(() -> holdPointGap(p) <= LINE_UP_FAR_IN,
+                turnTo("line up", () -> p.get(0).heading(),
+                        () -> p.get(Math.min(0.5, AutoPaths.closestT(p, follower.pose().toVector2D())))),
+                Commands.instant(() -> {}));
     }
 
     /**
@@ -976,7 +1054,10 @@ public class AutoBlocks {
                     boolean ok = robot.turret.isOnTarget() && robot.flywheel.isReady() && canShootHere();
                     if (ok) {
                         if (robot.intake.mode() == Intake.Mode.FEED) fed[0] += (now - last[0]) / 1e9;
-                        else robot.intake.feed();
+                        else {
+                            robot.intake.feed();
+                            robot.flywheel.startShotBoost(); // as every feed that shoots does (FlywheelCommands.boostedFeed)
+                        }
                     } else if (robot.intake.mode() == Intake.Mode.FEED) {
                         robot.intake.stop();
                     }
@@ -1002,6 +1083,7 @@ public class AutoBlocks {
                 Commands.lazy(() -> {
                     HiveTracker.Cell target = hive.volleyStarts();
                     int n = onBoard() >= 0 ? onBoard() : planned(balls); // counted (intake current, camera) if we can, else the plan
+                    setShotCount(n); // one count for the whole volley
                     return sequential(
                             Commands.instant(() -> volleyFedSec = 0),
                             step((PATHS_ONLY ? "PATHS ONLY: skip " : SHOOTING ? "shoot " : "SHOOTING OFF: skip ") + n + " into the "
@@ -1027,6 +1109,7 @@ public class AutoBlocks {
             unshotLoad = false;
             hive.scored(target, n);
             ballCounter.shot();
+            if (shooting()) robot.flywheel.resetBallCount(); // empty: back to the default, as TeleOp does after a shot
             cameraIns.clear();
             if (INTAKE_ON_AFTER_VOLLEY && currentCounts()) robot.intake.intake();
             fromPickups = 0;
@@ -1038,6 +1121,18 @@ public class AutoBlocks {
         hive.scored(target, out);
         kept = n - out;
         AutoCommands.setStep(String.format(java.util.Locale.US, "volley didn't fire (fed %.2f s): keeping %d", volleyFedSec, kept));
+    }
+
+    /**
+     * The team's ball-count speed offset (FlywheelConstants.BALL_COUNT_RPM_OFFSET, set by hand in TeleOp): auto sets
+     * it to the POLLEN on board, counted by the intake current, else the plan; nothing known (a planned 0: the
+     * middle's loose POLLEN) = the default count. Set when each leg starts, so the wheel is already at that speed for
+     * the volley on it, and again as the volley starts, from the count then: one count for the whole volley.
+     */
+    private void setShotCount(int balls) {
+        if (!shooting()) return;
+        if (balls >= 1) robot.flywheel.setBallCount(Math.min(balls, MAX_HELD));
+        else robot.flywheel.resetBallCount();
     }
 
     /** The planned POLLEN on board for a volley planned with {@code balls}: what a volley that didn't fire kept. */
@@ -1085,25 +1180,33 @@ public class AutoBlocks {
     }
 
     private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty) {
-        java.util.function.BooleanSupplier empty0 = () -> knownEmpty() || (noneIsEmpty && planned(balls) <= 0);
+        // (kept 0: the pickup since the last volley was skipped, so the plan itself says empty)
+        java.util.function.BooleanSupplier empty0 = () -> knownEmpty() || ((noneIsEmpty || kept == 0) && planned(balls) <= 0);
         Path[] active = {null};
         double[] cap = {0};
-        Command pick = Commands.instant(() -> { active[0] = paths.travel(leg); cap[0] = 0; });
+        Command pick = Commands.instant(() -> {
+            active[0] = paths.travel(leg);
+            cap[0] = 0;
+            setShotCount(onBoard() >= 0 ? onBoard() : planned(balls)); // the wheel gets to this count's speed on the way
+        });
+        // Pinned: keep trying the leg for PIN_TRY_SEC; one to PARK keeps trying while AUTO lasts (PARK is points).
+        boolean toPark = leg.end() == FieldPoses.PARK;
         Command go = step(leg.name(), AutoCommands.followLeg(follower, () -> active[0], () -> {
             Path p = paths.travel(leg);
             if (!Aim.aiming) Aim.startLeg(follower.pose().heading()); // turn along the new path from here
             return p;
-        }, p -> active[0] = p, AutoPaths.REROUTE_IN + 4));
+        }, p -> active[0] = p, AutoPaths.REROUTE_IN + 4, toPark ? AutoCommands.STALL_FAR_IN : PIN_RETRY_FAR_IN,
+                sec -> sec < PIN_TRY_SEC || (toPark && !PATHS_ONLY && clock.secondsLeft() > PARK_TRY_UNTIL_SEC)));
         // No volley on the leg itself: turn smoothly to where the next pickup starts while driving (Heading.aim).
         Command plainLeg = sequential(Commands.instant(() -> Aim.startLeg(follower.pose().heading())), go);
-        Command first = sequential(Commands.waitMs(INTAKE_SETTLE_MS), faceHive(), shootHere(balls), plainLeg);
+        Command first = sequential(Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, follower::pose), plainLeg);
         // The intake current says the robot is empty (a pickup found nothing): no aiming, no volley, just drive.
         Command empty = sequential(step("empty: no volley", Commands.instant(() -> {})), plainLeg);
         if (!SHOOT_WHILE_DRIVING) {
             return sequential(pick, Commands.conditional(empty0, empty, Commands.conditional(() -> hive.onRaisedSide(follower.pose()), first,
                     // A leg is done at its parametric end, a few inches short while it slows down: turn while
                     // holding the leg's end, not where the robot is, or it never gets there (PARK).
-                    sequential(plainLeg, Commands.waitMs(INTAKE_SETTLE_MS), faceHive(() -> legEndOrHere(active[0])), shootHere(balls),
+                    sequential(plainLeg, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
                             turnTo("turn back", () -> active[0].get(1).heading(), () -> legEndOrHere(active[0]))))));
         }
         boolean[] arrived = {false};
@@ -1140,6 +1243,42 @@ public class AutoBlocks {
                                 && crossing(active[0])[1] / (volleySeconds() + MOVING_VOLLEY_MARGIN_SEC) >= MIN_VOLLEY_SPEED,
                         slowThenMove, first))));
     }
+
+    /**
+     * Pinned on a travel leg (another robot holds ours still, AutoCommands' stall guard): hold, then try the leg
+     * again from where the robot is (AutoCommands.PIN_RETRY_MS later), for up to this many seconds since it was first
+     * pinned on that leg; then give up on the leg as before. A leg to PARK keeps trying until PARK_TRY_UNTIL_SEC of
+     * AUTO is left: in the sim a pinned leg to PARK used to end the auto unparked with 20 s to go.
+     */
+    public static double PIN_TRY_SEC = 3.0, PARK_TRY_UNTIL_SEC = 0.25;
+    /**
+     * Only pinned more than this (in.) short of a travel leg's end does it try the leg again; closer, it carries on
+     * from there (the pickup lines up from where it is). PARK legs try again from AutoCommands.STALL_FAR_IN: only
+     * about 4 in. of the robot reaches the LOADING ZONE at PARK. A robot pinned 7 in. short of the middle's top, turned
+     * by the leg's heading rule, swung a corner over the middle when it tried again (sim).
+     */
+    public static double PIN_RETRY_FAR_IN = 10;
+
+    /**
+     * Stop-then-shoot: turn to the up CELL if the turret can't reach it from here ({@link #faceHive}, holding the
+     * robot at {@code at}), then the volley. Pinned so the turn couldn't finish (the volley held: still on the CELL's
+     * half, still out of reach), it waits AutoCommands.PIN_RETRY_MS and tries again, up to HELD_VOLLEY_TRIES more
+     * times, while AUTO has HELD_VOLLEY_RETRY_SEC plus PARK's time check left. In the sim a robot pinned at the far
+     * FLOWER otherwise held its volley there, crossed to PARK and ended AUTO with 4 POLLEN on board.
+     */
+    private Command turnAndShoot(int balls, java.util.function.Supplier<Pose> at) {
+        Command[] c = new Command[1 + HELD_VOLLEY_TRIES];
+        c[0] = sequential(faceHive(at), shootHere(balls));
+        for (int k = 1; k < c.length; k++)
+            c[k] = Commands.conditional(() -> kept > 0 && hive.onRaisedSide(follower.pose()) && !canShootHere() && !knownEmpty()
+                            && secondsLeft() >= HELD_VOLLEY_RETRY_SEC + (parkNeedsPlan != null ? needs(parkNeedsPlan) : PARK_NEEDS_SEC),
+                    sequential(step("pinned: turn to shoot again", Commands.waitMs(AutoCommands.PIN_RETRY_MS)), faceHive(at), shootHere(balls)),
+                    Commands.instant(() -> {}));
+        return sequential(c);
+    }
+
+    public static int HELD_VOLLEY_TRIES = 2;
+    public static double HELD_VOLLEY_RETRY_SEC = 2.0;
 
     /** Within this of a FLOWER's hold zone (in.), the robot has just left the FLOWER ({@link #justLeftFlower}). */
     public static double JUST_LEFT_FLOWER_IN = 6;
@@ -1255,9 +1394,9 @@ public class AutoBlocks {
         if (i == order.length) return tipChecked(at, onBoard, order, i,
                 sequential(toPark(at, onBoard, parkNeeds), afterPark(new ArrayList<>())));
         Pickup p = order[i];
-        Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = i; taken.add(p); }),
+        Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = i; taken.add(p); pickupSkipped = false; }),
                 pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i), // camera grabs floor balls; retry what it can't see
-                Commands.instant(() -> { if (p.load > 0) unshotLoad = true; }));
+                pickupDone(p));
         Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
                 step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
         Command main;
@@ -1271,6 +1410,17 @@ public class AutoBlocks {
         }
         // the preload's leg comes first: no volley before it to check
         return i == 0 ? main : tipChecked(at, onBoard, order, i, main);
+    }
+
+    /**
+     * After a pickup: it brought its load (planned), unless it was skipped ({@link #ifLinedUp}): then the plan knows
+     * the robot is as empty as before it (kept 0: the next leg has no volley to shoot).
+     */
+    private Command pickupDone(Pickup p) {
+        return Commands.instant(() -> {
+            if (pickupSkipped) kept = 0;
+            else if (p.load > 0) unshotLoad = true;
+        });
     }
 
     /**
@@ -1431,11 +1581,11 @@ public class AutoBlocks {
         Leg leg = legTo(at, q.entry);
         // (no spare-time extras off the plan, but the count gets its moment to settle: a volley right after the GARDEN
         // counted 3 of 4 in the sim while the last one was still on its way in)
-        Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = -1; }), pickupStarts(q), q.take(this),
-                cameraCleanup(q, Integer.MAX_VALUE), Commands.conditional(AutoBlocks::currentCounts,
+        Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = -1; pickupSkipped = false; }), pickupStarts(q), q.take(this),
+                cameraCleanup(q, Integer.MAX_VALUE), Commands.conditional(this::currentCounts,
                         step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= Math.min(MAX_HELD, q.load))),
                         Commands.instant(() -> {})),
-                Commands.instant(() -> { if (q.load > 0) unshotLoad = true; }));
+                pickupDone(q));
         return sequential(Commands.instant(() -> taken.add(q)), shootDuring(onBoard, leg, sure),
                 Commands.conditional(() -> mustSkipPickup(q),
                         step("skip " + q.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
