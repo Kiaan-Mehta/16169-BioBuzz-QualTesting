@@ -65,8 +65,15 @@ public class MotorServoTest extends OpMode {
                 "A = toward shooter, B = eject");
         motor(IntakeConstants.MOTOR_B_NAME, direction(IntakeConstants.MOTOR_B_REVERSED),
                 "A = toward shooter, B = eject");
-        motor(FlywheelConstants.MOTOR_NAME, direction(FlywheelConstants.MOTOR_REVERSED),
+        // Two flywheel motors on one shaft: each alone first (a backwards one would fight the other), then both.
+        DcMotor flywheel1 = motor(FlywheelConstants.MOTOR_NAME, direction(FlywheelConstants.MOTOR_REVERSED),
                 "A = shoot direction (wheel front moves up), B = reverse");
+        if (!FlywheelConstants.MOTOR2_NAME.isEmpty()) {
+            DcMotor flywheel2 = motor(FlywheelConstants.MOTOR2_NAME, direction(FlywheelConstants.MOTOR2_REVERSED),
+                    "A = shoot direction (wheel front moves up), B = reverse. Wrong way: flip MOTOR2_REVERSED");
+            items.add(new MotorItem("flywheel (both)", "A = shoot direction; the wheel must spin freely, not hum",
+                    flywheel1, flywheel2));
+        }
 
         servos(FlywheelConstants.HOOD_SERVO_NAME, "A = steeper shot, B = flatter", 1,
                 move(FlywheelConstants.HOOD_SERVO_NAME, Hood.servoPosition(FlywheelConstants.MIN_SHOT_DEG),
@@ -164,7 +171,7 @@ public class MotorServoTest extends OpMode {
         return move(name, zero - degrees * positionPerDegree, zero + degrees * positionPerDegree);
     }
 
-    private void motor(String name, DcMotorSimple.Direction direction, String hint) {
+    private DcMotor motor(String name, DcMotorSimple.Direction direction, String hint) {
         DcMotor motor = hardwareMap.tryGet(DcMotor.class, name);
         if (motor == null) {
             missing.add(name);
@@ -174,6 +181,7 @@ public class MotorServoTest extends OpMode {
             motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
         items.add(new MotorItem(name, hint, motor));
+        return motor;
     }
 
     private void servos(String label, String hint, double startFraction, ServoMove... moves) {
@@ -227,30 +235,32 @@ public class MotorServoTest extends OpMode {
     }
 
     private class MotorItem extends TestItem {
-        private final DcMotor motor;
+        /** Motors that drive one part together; any null = missing from the configuration. */
+        private final DcMotor[] motors;
         private double applied = 0;
 
-        MotorItem(String label, String hint, DcMotor motor) {
+        MotorItem(String label, String hint, DcMotor... motors) {
             super(label, hint);
-            this.motor = motor;
+            this.motors = motors;
         }
 
         @Override
         boolean found() {
-            return motor != null;
+            for (DcMotor motor : motors) if (motor == null) return false;
+            return true;
         }
 
         @Override
         void run(int direction, double dt) {
-            if (motor == null) return;
+            if (!found()) return;
             applied = direction * power;
-            motor.setPower(applied);
+            for (DcMotor motor : motors) motor.setPower(applied);
         }
 
         @Override
         void off() {
             applied = 0;
-            if (motor != null) motor.setPower(0);
+            for (DcMotor motor : motors) if (motor != null) motor.setPower(0);
         }
 
         @Override

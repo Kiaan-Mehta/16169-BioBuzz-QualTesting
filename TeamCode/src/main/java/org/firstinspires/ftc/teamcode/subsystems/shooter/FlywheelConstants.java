@@ -1,8 +1,9 @@
 package org.firstinspires.ftc.teamcode.subsystems.shooter;
 
 /**
- * The shooter on the turret (final CAD, RobotV2 2026-12-06): one flywheel shaft (four 72 mm Swyft wheels and a
- * 72 mm Rhino wheel) driven 1:1 (20T:20T GT2) by one goBILDA bare motor, with a curved hood UNDER the wheel. Balls
+ * The shooter on the turret (CAD "undershooter V3", 2026-12-12; RobotV2 2026-12-06 had one motor): one flywheel
+ * shaft (four 72 mm Swyft wheels and a 72 mm Rhino wheel) driven 1:1 (20T:20T GT2) by two goBILDA bare motors
+ * that sit back to back, one belt each, with a curved hood UNDER the wheel. Balls
  * come up through the turntable, get pinched between the front of the wheel and the hood, are carried up around
  * the wheel and leave where the hood ends. A servo turns the hood around the flywheel axle (48T on the servo,
  * 80T on the hood), so the hood sets the launch angle and the table below sets both speed and angle.
@@ -17,6 +18,18 @@ public final class FlywheelConstants {
     public static String MOTOR_NAME = "flywheel";
     /** Set so a positive target spins the wheel's FRONT surface UP (the way that carries the ball over the hood). */
     public static boolean MOTOR_REVERSED = false;
+    /**
+     * Second flywheel motor, belted 1:1 to the same shaft from the other side. Both motors get the same power; the
+     * speed loop reads MOTOR_NAME's encoder. Optional: if this name isn't in the robot configuration (or is ""),
+     * the shooter runs on MOTOR_NAME alone, as before.
+     */
+    public static String MOTOR2_NAME = "flywheel2";
+    /**
+     * The motors face opposite ways, so motor 2 most likely needs the opposite of MOTOR_REVERSED. Check with Motor
+     * Servo Test: A on each flywheel motor alone must spin the wheel's front up. Wrong = the two motors fight (hot,
+     * slow wheel; with motor 2's encoder plugged in, telemetry says MOTOR 2 BACKWARDS).
+     */
+    public static boolean MOTOR2_REVERSED = true;
     /** Encoder ticks per wheel revolution (goBILDA bare motor = 28, belt 1:1). */
     public static double TICKS_PER_REV = 28.0;
 
