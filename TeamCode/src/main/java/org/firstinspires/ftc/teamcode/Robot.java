@@ -25,7 +25,7 @@ import java.util.function.Supplier;
  *                 servo 0-2   turretServoA, turretServoB, hood
  *                 analog 0-1  turretFeedback (servo A's 4th wire), hoodFeedback (hood servo's 4th wire)
  *                 I2C bus 1   pinpoint                                         (goBILDA Pinpoint)
- *   Expansion Hub motor 0-2   intakeFront, intakeTransfer, flywheel             (motor 3 free)
+ *   Expansion Hub motor 0-3   intakeFront, intakeTransfer, flywheel, flywheel2  (flywheel2 optional)
  *                 servo 0-1   dropdownLeft, dropdownRight
  *   USB                       TurretCam                                        (goBILDA global shutter)
  * </pre>

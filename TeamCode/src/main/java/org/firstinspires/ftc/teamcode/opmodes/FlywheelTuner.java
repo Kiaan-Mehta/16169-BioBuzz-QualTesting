@@ -37,6 +37,9 @@ import java.util.Locale;
  * {@link #MAX_RIPPLE_RPM}. The bursts run without the shot boost (FlywheelConstants.SHOT_BOOST), so the numbers show
  * the feedback alone.
  *
+ * With two flywheel motors (FlywheelConstants.MOTOR2_NAME) both get the same power, so the fit covers the pair:
+ * rerun both steps when a motor is added or removed. Check each motor's direction in Motor Servo Test first.
+ *
  * Results go live (until the app restarts) and to /sdcard/FIRST/FlywheelTuning.txt as paste-ready lines.
  *
  * Before you start: set IntakeConstants.FEED_RPM_B to its final value (the transfer speed changes how hard each
@@ -343,7 +346,7 @@ public class FlywheelTuner extends OpMode {
         double kv = (n * sxy - sx * sy) / denominator;
         double ks = (sy - kv * sx) / n;
         if (kv <= 0) {
-            message = "Fit failed: speed didn't rise with power. Check MOTOR_REVERSED and the encoder cable.";
+            message = "Fit failed: speed didn't rise with power. Check MOTOR_REVERSED, MOTOR2_REVERSED and the encoder cable.";
             setPhase(Phase.MENU);
             return;
         }

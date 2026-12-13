@@ -15,7 +15,7 @@ import java.util.ArrayDeque;
 import java.util.Locale;
 
 /**
- * The shooter: one flywheel with its own velocity loop, plus the adjustable {@link Hood} that sets the launch
+ * The shooter: one flywheel (one or two motors, see FlywheelConstants.MOTOR2_NAME) with its own velocity loop, plus the adjustable {@link Hood} that sets the launch
  * angle. {@link #setTargetForDistance} picks both from the shot table in {@link FlywheelConstants}.
  *
  * It also watches for shots: a sudden drop below target while at speed is a ball going through. Telemetry shows
@@ -29,17 +29,24 @@ import java.util.Locale;
  */
 public class Flywheel {
     private static final int RECENT_DROPS = 6;
+    /** Full power this long with the wheel under STUCK_RPM = something is wrong (telemetry warning only). */
+    private static final double STUCK_SEC = 1.0, STUCK_RPM = 200;
 
     private final DcMotorEx motor;
+    /** Second motor on the same shaft; null = not configured (one-motor shooter). */
+    private final DcMotorEx motor2;
     private final VoltageSensor battery;
     private final Hood hood;
 
     private double targetRpm = 0;
     private double rpm = 0;
+    /** Motor 2's encoder (NaN = no motor 2); only for the direction check, the loop uses motor 1's. */
+    private double rpm2 = Double.NaN;
     private double batteryVolts = NOMINAL_VOLTAGE;
     /** Fixed motor power for the Flywheel Tuner's KS/KV sweep; NaN = normal velocity control. */
     private double openLoopPower = Double.NaN;
     private double readySinceNanos = -1;
+    private long stuckSinceNanos = -1;
     private long lastNanos = 0;
 
     // Shot boost window (System.nanoTime); boostEndNanos < 0 = no boost pending
@@ -63,13 +70,25 @@ public class Flywheel {
 
     public Flywheel(HardwareMap hardwareMap) {
         motor = hardwareMap.get(DcMotorEx.class, MOTOR_NAME);
-        motor.setDirection(MOTOR_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
-        // We run our own velocity loop; the encoder is still read in this mode.
-        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        // Coast down instead of braking the wheel (and shaking the turret) hard.
-        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        setUp(motor, MOTOR_REVERSED);
+        motor2 = MOTOR2_NAME.isEmpty() ? null : hardwareMap.tryGet(DcMotorEx.class, MOTOR2_NAME);
+        if (motor2 != null) setUp(motor2, MOTOR2_REVERSED);
         battery = hardwareMap.voltageSensor.iterator().next();
         hood = new Hood(hardwareMap);
+    }
+
+    private static void setUp(DcMotorEx m, boolean reversed) {
+        m.setDirection(reversed ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        // We run our own velocity loop; the encoder is still read in this mode.
+        m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        // Coast down instead of braking the wheel (and shaking the turret) hard.
+        m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+    }
+
+    /** Same power to both motors (they drive one shaft). */
+    private void setPower(double power) {
+        motor.setPower(power);
+        if (motor2 != null) motor2.setPower(power);
     }
 
     public void update() {
@@ -79,16 +98,19 @@ public class Flywheel {
         hood.update(dt);
 
         rpm = motor.getVelocity() / TICKS_PER_REV * 60.0;
+        if (motor2 != null) rpm2 = motor2.getVelocity() / TICKS_PER_REV * 60.0;
         batteryVolts = battery.getVoltage();
         double voltageScale = NOMINAL_VOLTAGE / Math.max(batteryVolts, 1.0);
         if (!Double.isNaN(openLoopPower)) {
-            motor.setPower(openLoopPower);
+            setPower(openLoopPower);
             return;
         }
         double power = power(targetRpm, rpm, voltageScale);
         boostingNow = boosting(now);
         if (boostingNow) power = Math.max(power, Math.min(1, SHOT_BOOST_POWER * voltageScale));
-        motor.setPower(power);
+        setPower(power);
+        if (power < 0.99 || rpm > STUCK_RPM) stuckSinceNanos = -1;
+        else if (stuckSinceNanos < 0) stuckSinceNanos = now;
 
         boolean inTolerance = targetRpm > 0 && Math.abs(targetRpm - rpm) < READY_TOLERANCE_RPM;
         if (!inTolerance) readySinceNanos = -1;
@@ -271,8 +293,32 @@ public class Flywheel {
         return values[values.length - 1];
     }
 
+    /** 1 or 2 motors on the shaft. */
+    public int motorCount() {
+        return motor2 == null ? 1 : 2;
+    }
+
+    /**
+     * A wiring/direction problem, or "" if none. Two motors that fight each other (MOTOR2_REVERSED wrong) leave the
+     * wheel nearly still at full power; with motor 2's encoder plugged in, a backwards motor 2 also reads the wheel
+     * turning the other way.
+     */
+    public String motorWarning() {
+        if (motor2 != null && rpm > 300 && rpm2 < -100) return "MOTOR 2 BACKWARDS: flip MOTOR2_REVERSED";
+        if (stuckSinceNanos >= 0 && System.nanoTime() - stuckSinceNanos > STUCK_SEC * 1e9) {
+            return motor2 != null
+                    ? "WHEEL NOT TURNING at full power: motors fighting (MOTOR2_REVERSED), jam, or encoder unplugged"
+                    : "WHEEL NOT TURNING at full power: jam, MOTOR_REVERSED or encoder unplugged";
+        }
+        return "";
+    }
+
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Flywheel target / actual (rpm)", "%.0f / %.0f", targetRpm, rpm);
+        telemetry.addData("Flywheel motors", motor2 == null ? "1 (no " + MOTOR2_NAME + " in config)"
+                : String.format(Locale.US, "2, motor 2 encoder %.0f rpm", rpm2));
+        String warning = motorWarning();
+        if (!warning.isEmpty()) telemetry.addData("FLYWHEEL", warning);
         telemetry.addData("Hood shot angle cmd / actual (deg), feedback V", "%.1f / %.1f, %.3f",
                 hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts());
         telemetry.addData("Shooter ready (wheel / hood)", "%b (%b / %b)", isReady(),
