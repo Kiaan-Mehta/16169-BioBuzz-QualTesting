@@ -34,10 +34,10 @@ public enum Pickup {
         }
     },
     /**
-     * The GARDEN in the audience-side corner: floor pickup along the audience wall; the next leg backs straight out.
-     * The robot may arrive at the start of it from any direction (slowly, near the wall).
+     * The GARDEN in the audience-side corner: floor pickup head on, facing the audience wall, the 4 POLLEN across the
+     * intake; it arrives driving down beside the red wall and the next leg backs straight out (+y).
      */
-    GDN("GARDEN", GARDEN_LINEUP, 180, Double.NaN, GARDEN_GRAB, 0, 0, HiveSide.FULL_LOAD, area(4, 4, 42, 30)) {
+    GDN("GARDEN", GARDEN_LINEUP, 270, 270, GARDEN_GRAB, 90, 0, HiveSide.FULL_LOAD, area(4, 4, 42, 30)) {
         @Override public Command take(AutoBlocks b) {
             return b.floorIntake(Leg.GARDEN_INTAKE);
         }

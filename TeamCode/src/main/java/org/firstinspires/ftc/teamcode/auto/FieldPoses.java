@@ -58,11 +58,14 @@ public final class FieldPoses {
     public static final Pose MIDDLE_TOP = pose(58.75, 112, -90);
     public static final Pose MIDDLE_END = pose(58.75, 32, -90);
 
-    // ---- audience-side corner: floor pickup, then back straight out (+x)
-    //      y = 7.4 runs the robot's left side 0.6 in. off the audience wall (RobotShape.LEFT); the stall guard ends
-    //      the leg if it is pinned.
-    public static final Pose GARDEN_LINEUP = pose(23.163, 7.390, 180);
-    public static final Pose GARDEN_GRAB = pose(10.0, 7.404, 180); // front plates 0.5 in. off the red wall (drawn: 7.772)
+    // ---- audience-side corner: the GARDEN's 4 POLLEN lie in a row along the audience wall from the red wall's corner
+    //      (centers 1.3-10 in. from the red wall, 1.3 in. off the audience wall; FIRST's field CAD). The robot takes
+    //      them head on (team's call, 2026-12-12): it comes down beside the red wall facing the audience wall, so all
+    //      4 are across the front of the intake at once, then backs straight out (+y). x = 7.5 runs the robot's right
+    //      side 0.6 in. off the red wall (RobotShape.RIGHT); the grab stops the front plates 0.5 in. off the audience
+    //      wall. (The drawing took them from the side: along the audience wall facing the red wall, from (23.2, 7.4).)
+    public static final Pose GARDEN_LINEUP = pose(11.0, 24.0, 270); // 3.5 in. off the grab line: legs arriving fast hit the red wall from x 7.5
+    public static final Pose GARDEN_GRAB = pose(7.5, 10.0, 270);
 
     /**
      * Our LOADING ZONE, red side: PARK scores with any part of the robot in it at the end of AUTO (manual 9.3 / 10.5:

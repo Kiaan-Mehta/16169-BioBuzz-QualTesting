@@ -86,12 +86,45 @@ public final class Router {
                 }
             }
         }
+        // Offline only (LegGen): nothing clear with one middle point (round the alliance FLOWER and into the GARDEN
+        // beside the red wall, say): try two, on a coarser grid. Too slow for the robot's re-plans.
+        if (best == null && fine) best = twoMiddles(from, to, freeA, freeB, dax, day, dbx, dby, startSpeed);
         if (best == null) return new Pose[] {from, to};
         Pose[] out = new Pose[best.length];
         out[0] = from;
         for (int i = 1; i < best.length - 1; i++) out[i] = p(best[i]);
         out[best.length - 1] = to;
         return out;
+    }
+
+    /** {@link #twoMiddles}: grid step for the two middle points (in.). */
+    public static double TWO_MIDDLE_STEP = 6;
+
+    /** The quickest clear curve with two middle control points (a 6-point Bezier), or null. */
+    private static double[][] twoMiddles(Pose from, Pose to, boolean freeA, boolean freeB, double dax, double day,
+                                         double dbx, double dby, double startSpeed) {
+        double[] reach = {8, 14, 20, 28, 40};
+        int cols = (int) (MAX_X / TWO_MIDDLE_STEP) + 1, rows = (int) (144 / TWO_MIDDLE_STEP) + 1;
+        double[][] best = null;
+        double bestCost = Double.POSITIVE_INFINITY;
+        for (double a : freeA ? new double[] {0} : reach)
+            for (double b : freeB ? new double[] {0} : reach)
+                for (int i = 0; i < cols * rows; i++)
+                    for (int j = 0; j < cols * rows; j++) {
+                        double[] m1 = {(i % cols) * TWO_MIDDLE_STEP, (i / cols) * TWO_MIDDLE_STEP};
+                        double[] m2 = {(j % cols) * TWO_MIDDLE_STEP, (j / cols) * TWO_MIDDLE_STEP};
+                        if (hiveGap(m1[0], m1[1]) < 1 || hiveGap(m2[0], m2[1]) < 1) continue;
+                        double[] p0 = {from.x(), from.y()}, p5 = {to.x(), to.y()};
+                        double[] p1 = freeA ? toward(p0, m1) : new double[] {from.x() + a * dax, from.y() + a * day};
+                        double[] p4 = freeB ? toward(p5, m2) : new double[] {to.x() - b * dbx, to.y() - b * dby};
+                        double[][] pts = {p0, p1, m1, m2, p4, p5};
+                        double c = cost(pts, startSpeed);
+                        if (c < bestCost) {
+                            bestCost = c;
+                            best = pts;
+                        }
+                    }
+        return best;
     }
 
     /** Estimated seconds to drive the curve through these control points (red side), infinity if not clear. */
