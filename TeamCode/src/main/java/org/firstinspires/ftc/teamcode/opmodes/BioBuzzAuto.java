@@ -48,7 +48,7 @@ public abstract class BioBuzzAuto extends OpMode {
     /** PATHS ONLY: stop this long at the end of every path to check the robot is where the code meant it to be. */
     public static double pauseSec = 0;
     public static double MAX_PAUSE_SEC = 10, PAUSE_STEP_SEC = 0.5;
-    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move"};
+    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "HIVE tip check"};
     private int menuLine = 0;
 
     private Follower follower;
@@ -94,7 +94,10 @@ public abstract class BioBuzzAuto extends OpMode {
                 // still matters in PATHS ONLY: it decides the headings on the legs and the turns to the HIVE
                 AutoBlocks.PATHS_ONLY ? (AutoBlocks.SHOOT_WHILE_DRIVING ? "ON (paths only: drives the moving-shot headings)"
                         : "OFF (paths only: stops and turns to the HIVE where it would shoot)")
-                        : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)"
+                        : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
+                !AutoBlocks.SHOOTING || AutoBlocks.PATHS_ONLY ? "(needs shooting)"
+                        : AutoBlocks.CHECK_TIPS ? "ON (camera checks each TIP; if the HIVE didn't tip, refill and shoot that CELL again)"
+                        : "OFF (trust the count)"
         };
         for (int i = 0; i < MENU.length; i++) {
             telemetry.addLine((i == menuLine ? ">> " : "   ") + MENU[i] + ": " + values[i]);
@@ -144,13 +147,18 @@ public abstract class BioBuzzAuto extends OpMode {
             case 5:
                 AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
                 break;
+            case 6:
+                AutoBlocks.CHECK_TIPS = !AutoBlocks.CHECK_TIPS;
+                break;
         }
     }
 
     @Override
     public void start() {
         AutoCommands.PAUSE_AT_END_SEC = AutoBlocks.PATHS_ONLY ? pauseSec : 0; // read when the routine is built, just below
-        robot.tracker.cameraSetsRaised = !AutoBlocks.PATHS_ONLY; // PATHS ONLY: the plan's TIPs, not the camera's HIVE
+        // PATHS ONLY and TEST MODE (shooting off): the plan's TIPs, not the camera's HIVE. Nothing is shot, so the real
+        // HIVE never tips, and the camera would undo every planned TIP: the robot would then drive other legs than a match.
+        robot.tracker.cameraSetsRaised = AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
         // The robot is where it was placed: START. Set the pose again (init set it too): the Pinpoint counts every
         // move after INIT, so a robot slid into place after INIT would start off by that much. Clears any camera offset.
         follower.setPose(paths.pose(FieldPoses.START));

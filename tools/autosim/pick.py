@@ -10,7 +10,7 @@ from collections import defaultdict
 res = json.load(open(os.path.join(BUILD, "search.json")))
 TIP_AT = 8  # HiveSide.TIP_AT: POLLEN per tip (the 3 staged NECTAR count as 4)
 MARGIN = 1.5                 # finish this far before 30 s (HogRider: 0.5)
-HOG = ["AF", "SF", "MID", "GDN"]
+HOG = ["AF", "SF", "GDN"]   # HogRider (team, 2026-12-12: no middle sweep)
 NAME = {"START": "START", "AF": "ALLIANCE_FLOWER", "SF": "SCORING_FLOWER", "MID": "MIDDLE", "GDN": "GARDEN", "PARK": "PARK"}
 LABEL = {"AF": "alliance FLOWER", "SF": "far FLOWER", "MID": "middle", "GDN": "GARDEN"}
 

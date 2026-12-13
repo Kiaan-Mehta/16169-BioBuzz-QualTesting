@@ -47,7 +47,7 @@ public class Flywheel {
     private long boostEndNanos = -1;
     private boolean boostingNow = false;
 
-    /** Balls loaded, set by hand (1-4); picks the BALL_COUNT_RPM_OFFSET entry. */
+    /** Balls loaded (1-4; TeleOp: set by hand, auto: counted); picks the BALL_COUNT_RPM_OFFSET entry. */
     private int ballCount = DEFAULT_BALL_COUNT;
 
     // Shot detector
@@ -176,7 +176,7 @@ public class Flywheel {
         hood.setShotAngle(shotDeg);
     }
 
-    /** Balls loaded, 1-4 (set by hand). Changes the target through BALL_COUNT_RPM_OFFSET. */
+    /** Balls loaded, 1-4 (TeleOp: set by hand; auto: counted). Changes the target through BALL_COUNT_RPM_OFFSET. */
     public void setBallCount(int balls) {
         ballCount = Math.max(1, Math.min(BALL_COUNT_RPM_OFFSET.length, balls));
     }
@@ -220,6 +220,11 @@ public class Flywheel {
     public boolean isReady() {
         return readySinceNanos >= 0 && (System.nanoTime() - readySinceNanos) / 1e9 >= READY_TIME_SEC
                 && hood.isReady();
+    }
+
+    /** Degrees between the hood's commanded shot angle and its measured (or modelled) one. */
+    public double hoodErrorDegrees() {
+        return Math.abs(hood.shotAngle() - hood.commandedShotAngle());
     }
 
     public double targetRpm() {
@@ -272,7 +277,7 @@ public class Flywheel {
                 hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts());
         telemetry.addData("Shooter ready (wheel / hood)", "%b (%b / %b)", isReady(),
                 readySinceNanos >= 0, hood.isReady());
-        telemetry.addData("Balls loaded (set by hand)", "%d  (%+.0f rpm)", ballCount, ballCountRpmOffset());
+        telemetry.addData("Balls loaded", "%d  (%+.0f rpm)", ballCount, ballCountRpmOffset());
         telemetry.addData("Shot boost", SHOT_BOOST
                 ? String.format(Locale.US, "%.2f s after feed for %.2f s, power %.2f%s", SHOT_BOOST_DELAY_SEC,
                         SHOT_BOOST_SEC, SHOT_BOOST_POWER, boostingNow ? "  BOOSTING" : "")

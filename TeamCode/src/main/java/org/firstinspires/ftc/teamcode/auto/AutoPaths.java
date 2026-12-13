@@ -156,12 +156,31 @@ public class AutoPaths {
      * volley before the robot crosses to the other half of the field. {@code heading} = the leg's heading rule.
      */
     public Path capUntil(Path path, double tSplit, double cap, Heading heading) {
+        return capUntil(path, 0, tSplit, cap, heading);
+    }
+
+    /**
+     * Same, starting at curve parameter {@code tStart} (where the robot is): the part behind it is left out. Otherwise
+     * Pedro starts the capped path from its first point. A robot that had backed out of a FLOWER, 8 in. along its next
+     * leg, drove back toward the FLOWER turned 30 deg off square (sim, a volley into the near CELL after a TIP that
+     * didn't happen).
+     */
+    public Path capUntil(Path path, double tStart, double tSplit, double cap, Heading heading) {
         if (!(follower.algorithm() instanceof Foresight) || tSplit <= 0.01 || tSplit >= 0.99) return path;
         try {
             java.util.List<com.pedropathing.math.Vector2D> pts = controlPoints(path);
             if (pts == null || pts.size() < 2) return path;
             int n = pts.size();
             com.pedropathing.math.Vector2D[] q = pts.toArray(new com.pedropathing.math.Vector2D[0]);
+            if (tStart > 0.01 && tStart < tSplit - 0.01) { // keep the part from tStart on (de Casteljau, right half)
+                com.pedropathing.math.Vector2D[] r = new com.pedropathing.math.Vector2D[n];
+                for (int k = 0; k < n; k++) {
+                    r[n - 1 - k] = q[n - 1 - k];
+                    for (int i = 0; i < n - 1 - k; i++) q[i] = q[i].times(1 - tStart).plus(q[i + 1].times(tStart));
+                }
+                q = r;
+                tSplit = (tSplit - tStart) / (1 - tStart); // the right half's parameter runs linearly over [tStart, 1]
+            }
             com.pedropathing.math.Vector2D[] left = new com.pedropathing.math.Vector2D[n], right = new com.pedropathing.math.Vector2D[n];
             for (int k = 0; k < n; k++) { // de Casteljau: split the Bezier at tSplit
                 left[k] = q[0];

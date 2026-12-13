@@ -2,7 +2,8 @@
 """Pass/fail for ./verify.sh output (used by CI): ./verify.sh > verify.txt && python3 check_verify.py verify.txt
 
 Every run must finish, park (within 2 in.), feed only from the up CELL's half and in turret reach, end AUTO (30 s)
-with no POLLEN on board, and count every volley right. Holding a volley for a while because the up CELL is out of
+with no POLLEN on board, and count every volley right, fed with the team's ball count set to that count and the
+team's shot boost started. Holding a volley for a while because the up CELL is out of
 reach (the HIVE didn't tip as planned) is right, not a failure: the summary counts those runs. Robot shape (RobotShape, from the CAD): the dropdown never goes up or down within
 5 in. of a wall, the robot never turns more than 30 deg where its corners or dropdown could sweep into a FLOWER, and it
 never comes within 0.5 in. of a FLOWER it is only passing (FLOWER size assumed: RobotShape.FLOWER_DEPTH / HALF_WIDTH).
@@ -60,6 +61,14 @@ def main(path):
             why.append("ended holding a load (%s on board at 30 s, %s at the end)" % (m.group(1), m.group(2)))
         if not re.search(r"volleys miscounted 0", l) and not no_shooter and not test_mode:
             why.append("miscounted a volley")
+        # the team's ball-count offset: every volley fed with the count it was counted (or planned) as, 1-4 (0 = the
+        # default, 4); every feed starts the team's shot boost
+        for n, b in re.findall(r"counted (\d+), really \d+ \([^)]*ball count (\d+)\)", l):
+            if int(b) != (min(int(n), 4) if int(n) >= 1 else 4) and not test_mode:
+                why.append("fed a volley counted %s with the ball count at %s" % (n, b))
+        m, f = re.search(r"shot boosts=(\d+)", l), re.search(r"volleys=(\d+)", l)
+        if m and f and int(m.group(1)) != int(f.group(1)) and not test_mode and "paths" not in config:
+            why.append("%s feeds but %s shot boosts" % (f.group(1), m.group(1)))
         if re.search(r"skipped \(robot really held [1-9]", l):
             why.append("skipped a volley holding POLLEN")
         m = re.search(r"G407 offered a 5th=(\d+)", l)

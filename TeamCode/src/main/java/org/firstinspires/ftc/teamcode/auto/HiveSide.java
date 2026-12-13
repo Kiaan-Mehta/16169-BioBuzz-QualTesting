@@ -21,7 +21,9 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
  * Which CELL is up comes from {@link HiveTracker}, whose camera sees tips. This class also counts what auto puts into
  * the raised CELL and tells the tracker about a tip as soon as a volley should have caused one, so the turret turns
  * to the new CELL without waiting for the camera. The camera still wins: if it sees a tip we didn't expect (our
- * partner shooting, a miss), counting restarts from the CELL it reports.
+ * partner shooting), counting restarts from the CELL it reports; if it sees that a tip we expected didn't happen
+ * (misses), the old CELL is up again, one more volley should tip it, and {@link #tipFailed} tells auto to shoot that
+ * CELL again ({@link AutoBlocks#plan}).
  */
 public class HiveSide {
     /** POLLEN on board at the start, and in a full pickup (FLOWER or GARDEN). Manual: 4 each. */
@@ -53,6 +55,10 @@ public class HiveSide {
     private Cell known;
     private int count = START_COUNT;
     private int tips = 0;
+    /** Expected tips the camera saw not happen: all of them, and those this class has dealt with ({@link #sync}). */
+    private int failedTips = 0, failsSeen = 0;
+    /** The up CELL is one our volleys should already have tipped (the camera saw it didn't); cleared by the next TIP. */
+    private boolean failed = false;
 
     public HiveSide(HiveTracker tracker) {
         this.tracker = tracker;
@@ -115,28 +121,70 @@ public class HiveSide {
         count += balls;
         if (count >= TIP_AT) {
             Cell other = target == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
-            tracker.setRaisedCell(other);
+            tracker.expectTip(other); // the turret turns now; the camera checks it (HiveTracker.TipCheck)
             known = other;
             count = 0;
             tips++;
+            failed = false;
         }
     }
 
-    /** If the HIVE tipped without us (camera), count the new raised CELL from empty. */
+    /**
+     * Catch up with the camera. A TIP we expected that it saw not happen: the old CELL is up again with fewer than
+     * TIP_AT in it (some missed), so count it as one POLLEN short, and the next volley into it should tip it. Any
+     * other change: the HIVE tipped without us (our partner), count the new raised CELL from empty.
+     */
     private void sync() {
+        int f = tracker.failedTips();
+        if (f != failsSeen) {
+            failsSeen = f;
+            known = tracker.raisedCell();
+            count = TIP_AT - 1;
+            tips = Math.max(0, tips - 1);
+            failedTips++;
+            failed = true;
+            return;
+        }
         Cell now = tracker.raisedCell();
         if (now != known) {
             known = now;
             count = 0;
             tips++;
+            failed = false;
         }
+    }
+
+    /** The camera's answer about the last expected TIP isn't in yet but should be soon (HiveTracker.tipAnswerDue). */
+    public boolean tipAnswerDue() {
+        return tracker.tipAnswerDue();
+    }
+
+    /** True if the up CELL is one our volleys should already have tipped and the camera saw that they didn't. */
+    public boolean tipFailed() {
+        sync();
+        return failed;
+    }
+
+    /** Expected tips that didn't happen (camera). */
+    public int failedTips() {
+        sync();
+        return failedTips;
+    }
+
+    /** The side of the field (true = our starting side) the up CELL faces. */
+    public boolean upCellOnNearSide() {
+        sync();
+        return known == nearCell();
     }
 
     /** For telemetry, e.g. "far CELL (SCORING) up, 4 in it, 1 tip". */
     public String status() {
         sync();
         Cell up = known;
-        return String.format("%s CELL (%s) up, %d in it, %d tip%s",
-                up == nearCell() ? "near" : "far", up, count, tips, tips == 1 ? "" : "s");
+        String check = tracker.tipCheck() == HiveTracker.TipCheck.WAITING ? ", checking the tip" : "";
+        String missed = failedTips == 0 ? "" : String.format(", %d expected tip%s didn't happen%s", failedTips,
+                failedTips == 1 ? "" : "s", failed ? " (shooting it again)" : "");
+        return String.format("%s CELL (%s) up, %d in it, %d tip%s%s%s",
+                up == nearCell() ? "near" : "far", up, count, tips, tips == 1 ? "" : "s", missed, check);
     }
 }

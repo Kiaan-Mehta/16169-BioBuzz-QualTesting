@@ -147,6 +147,20 @@ public final class TurretConstants {
     public static double RAISED_HEIGHT_DEADBAND = 3.0;
     /** Consecutive agreeing frames needed before we believe the HIVE tipped. */
     public static int FRAMES_TO_CONFIRM_TIP = 3;
+    /**
+     * Auto's TIP check (HiveTracker.expectTip): after a volley that should TIP our HIVE, frames that still show the
+     * old CELL up are ignored for this long (s), while the last POLLEN is in the air and the HIVE swings. After it,
+     * FRAMES_TO_CONFIRM_TIP frames of the old CELL up mean the HIVE didn't tip, and auto shoots that CELL again.
+     * KilowattSim: about 1-1.3 s from the last launch to the HIVE at rest. MEASURE: film a TIP, time from the last
+     * POLLEN leaving the shooter to the HIVE at rest, and use that plus 0.3 s.
+     */
+    public static double TIP_SETTLE_SEC = 1.5;
+    /**
+     * Auto waits for the camera's answer about a TIP up to TIP_SETTLE_SEC + this (s) after the volley, when it has
+     * to decide where to go next sooner than that (a quick pickup like the GARDEN): enough for FRAMES_TO_CONFIRM_TIP
+     * frames if the camera sees the HIVE. Never longer: from a pickup the camera mostly can't.
+     */
+    public static double TIP_ANSWER_SEC = 0.4;
 
     // ---------------- Camera correction filter ----------------
     /** Blend factor per camera frame for a fully visible cluster (0..1). Higher = trusts camera more, noisier. */

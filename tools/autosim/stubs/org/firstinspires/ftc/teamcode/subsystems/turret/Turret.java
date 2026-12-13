@@ -13,4 +13,6 @@ public class Turret { public static final boolean REAL = "real".equals(System.ge
   double step = TurretConstants.SERVO_MAX_DEG_PER_SEC * dt; angle += Math.max(-step, Math.min(step, want - angle)); }
  public void track(){ tracking = true; } public void holdAngle(double deg){ tracking = false; hold = deg; }
  public boolean isOnTarget(){ if (simclock.Faults.on("turretstuck")) return false; return REAL ? tracking && Math.abs(desiredDeg.getAsDouble() - angle) < TurretConstants.ON_TARGET_TOLERANCE_DEG : tracking; }
+ public double aimErrorDegrees(){ return REAL ? Math.abs(Math.max(TurretConstants.MIN_ANGLE_DEG, Math.min(TurretConstants.MAX_ANGLE_DEG, desiredDeg.getAsDouble())) - angle) : 0; }
+ public boolean reachable(){ return !simclock.Faults.on("turretstuck"); }
  public double targetDistance(){ return REAL ? distanceIn.getAsDouble() : 60; } }

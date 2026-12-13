@@ -46,6 +46,9 @@ public class IntakeBallCounter {
     private int fullSamples = 0;
     /** One ball's step now, as a share of the calibrated step (self-scale). */
     private double scale = 1;
+    /** The reading has been impossibly low while intaking since (-1 = it isn't); and it was long enough: broken. */
+    private long lowSinceNanos = -1;
+    private boolean faulty = false;
 
     /** True once AMPS_WITH_BALLS holds a rising set of measured currents. */
     public static boolean calibrated() {
@@ -80,10 +83,24 @@ public class IntakeBallCounter {
         if (intakingSinceNanos < 0) intakingSinceNanos = nowNanos;
         double dt = lastNanos < 0 ? 0 : (nowNanos - lastNanos) / 1e9;
         lastNanos = nowNanos;
-        if (Double.isNaN(amps) || !calibrated()) return;
+        if (Double.isNaN(amps) || !calibrated() || faulty) return;
         if ((nowNanos - intakingSinceNanos) / 1e9 < COUNT_SETTLE_SEC) return;
         double k = COUNT_FILTER_SEC <= 0 ? 1 : Math.min(1, dt / COUNT_FILTER_SEC);
         filtered = Double.isNaN(filtered) ? amps : filtered + (amps - filtered) * k;
+        // A roller bed that is running can't draw (almost) nothing: the reading is broken, not "empty".
+        if (filtered < FAULT_BELOW_SHARE * AMPS_WITH_BALLS[0]) {
+            if (lowSinceNanos < 0) lowSinceNanos = nowNanos;
+            if ((nowNanos - lowSinceNanos) / 1e9 >= FAULT_SEC) {
+                faulty = true;
+                count = -1;
+                measured = false;
+                fullArmed = false; // a known-load measurement (the preload) is over too: its caller stops the intake
+                loadKnown = false;
+                return;
+            }
+        } else {
+            lowSinceNanos = -1;
+        }
         if (fullArmed) {
             if (fullStartNanos < 0) fullStartNanos = nowNanos;
             fullSum += amps;
@@ -166,6 +183,15 @@ public class IntakeBallCounter {
             fullAmps = fullSum / fullSamples;
     }
 
+    /**
+     * True once the current has read below FAULT_BELOW_SHARE of the calibrated empty level for FAULT_SEC while the
+     * intake ran (a running roller bed always draws some current): the sensor, port or motor config is wrong. Stays
+     * true; the count is unknown (-1) from then on, so callers fall back to what they know without it.
+     */
+    public boolean faulty() {
+        return faulty;
+    }
+
     /** One ball's step now, as a share of the calibrated one (1 until a self-scale is believed). */
     public double scale() {
         return scale;
@@ -188,7 +214,7 @@ public class IntakeBallCounter {
 
     /** POLLEN in the robot, or -1 if unknown (never set, never measured). */
     public int count() {
-        return count;
+        return faulty ? -1 : count;
     }
 
     /**
@@ -197,12 +223,13 @@ public class IntakeBallCounter {
      * anything that acts on a shortfall.
      */
     public int reading() {
+        if (faulty) return -1;
         return Double.isNaN(filtered) || !calibrated() || loadKnown ? count : Math.max(count, countNow());
     }
 
     /** True if the count comes from a current reading since the last {@link #set} / {@link #shot()}. */
     public boolean measured() {
-        return measured;
+        return measured && !faulty;
     }
 
     /**

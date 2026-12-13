@@ -102,8 +102,9 @@ public final class FlywheelConstants {
     public static double[] TABLE_SHOT_DEG = {72, 66, 70, 64, 60};
 
     /**
-     * Speed added to the shot table by how many balls are loaded, set by hand (TeleOp: TeleOpControls.BALL_COUNT;
-     * Auto always has 4). Index 0 = 1 ball ... index 3 = 4 balls. A lone ball goes long: with nothing behind it the
+     * Speed added to the shot table by how many balls are loaded, set by hand in TeleOp (TeleOpControls.BALL_COUNT).
+     * Auto sets it before each volley from the intake-current count, or the plan when that isn't calibrated (4 for a
+     * full pickup). Index 0 = 1 ball ... index 3 = 4 balls. A lone ball goes long: with nothing behind it the
      * transfer speeds up faster and pushes it in harder, so its offset will be negative. Tune each count in Servo
      * Calibration's SHOT_TABLE mode (Back = ball count). Keep 4 at 0: the table itself is tuned with 4 balls.
      */

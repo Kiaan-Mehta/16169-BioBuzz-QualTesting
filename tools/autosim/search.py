@@ -31,7 +31,7 @@ def run(order, moving, extra=(), props=()):
         return {"ok": False, "err": out[-300:]}
     r.update(done=float(m.group(1)), volleys=int(m.group(2)), park=float(m.group(3)))
     r["bad"] = int(re.search(r"off-side-or-out-of-reach=(\d+)", out).group(1))
-    h = re.search(r"hive: (\w+) CELL \((\w+)\) up, (\d+) in it, (\d+) tips? \| holds=(\d+)", out)
+    h = re.search(r"hive: (\w+) CELL \((\w+)\) up, (\d+) in it, (\d+) tips?[^|]*\|.*?holds=(\d+)", out)
     r.update(up=h.group(1), count=int(h.group(3)), tips=int(h.group(4)), holds=int(h.group(5)))
     r["wallhit"] = float(re.search(r"wall hit ([\d.]+)", out).group(1))
     r["timeline"] = [l for l in out.splitlines() if re.match(r"\s*\d+\.\d+s\s", l)]
