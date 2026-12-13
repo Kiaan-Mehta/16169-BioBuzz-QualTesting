@@ -20,7 +20,7 @@ WALL_HIT = 20                # in/s: hitting a wall harder than this rules an or
 
 def ok(r, lim):
     return bool(r) and r.get("ok") and r["bad"] == 0 and r["holds"] == 0 and r["park"] < 2 and r["done"] <= lim \
-        and r.get("wallhit", 0) <= WALL_HIT
+        and r.get("wallhit", 0) <= WALL_HIT and (r.get("middle") is None or r["middle"] <= 0)  # G402, as CI checks
 
 
 def half_down(v):
@@ -107,7 +107,8 @@ for x in res:
     if o.count("MID") > 1:
         continue  # a second middle sweep only finds what later tips spill: not worth its time
     lim = 30 - (0.5 if o == HOG else MARGIN)
-    if not ok(x["moving"], lim) or (x["mid4"] is not None and not ok(x["mid4"], 29.5)):
+    # both shooting modes, as CI checks both (stop-to-shoot is the match default)
+    if not ok(x["moving"], lim) or not ok(x["stopped"], 30) or (x["mid4"] is not None and not ok(x["mid4"], 29.5)):
         continue
     by["+".join(sorted(o)) or "none"].append(x)
 
