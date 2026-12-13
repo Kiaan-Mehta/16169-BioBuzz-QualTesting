@@ -192,6 +192,16 @@ public class Turret {
                 && Math.abs(commandedRad - measuredRad) < Math.toRadians(ON_TARGET_TOLERANCE_DEG);
     }
 
+    /** Degrees between where the turret is told to point and where it is (feedback, or the slew model). */
+    public double aimErrorDegrees() {
+        return Math.toDegrees(Math.abs(commandedRad - measuredRad));
+    }
+
+    /** The up CELL is inside the turret's travel (else it points as near as it can). */
+    public boolean reachable() {
+        return reachable;
+    }
+
     public Mode mode() {
         return mode;
     }

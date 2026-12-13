@@ -212,6 +212,20 @@ Where the speed came from is the next section.
 - **Shorter middle sweep.** Loose POLLEN comes from the HIVE spilling under itself (y 50-91), so the sweep covers y 112
   down to 32 and keeps going into the next leg, instead of wall to wall.
 
+**A shooter that won't read ready.** A volley waits for the turret on target and the flywheel ready (within
+`READY_TOLERANCE_RPM`, 50 rpm, for 0.1 s, and the hood within 1 deg). One that never got there used to time out after
+3 s and keep the POLLEN, and the auto then skipped every pickup so it would never hold more than 4 (G407): it drove
+the paths with no dropdown and no intake. That is what the field test of 2026-12-12 with shooting on looked like. Now,
+after `FORCE_FIRE_AFTER_MS` (1.2 s), it fires anyway if the shooter is close: the flywheel within 6% of its target
+(`FORCE_RPM_SHARE`), the turret reaching the CELL within 6 deg, the hood within 4 deg. The step line then says
+`(close enough: flywheel 3420 / 3600 rpm)`, and a volley that still doesn't fire says why (`volley didn't fire (...;
+flywheel 0 / 3600 rpm)`). If you see `close enough` often, the flywheel's KV / KP or the hood feedback needs tuning:
+it costs 1.2 s a volley. A dead flywheel (0 rpm) still doesn't fire, and then the pickups are still skipped. In the
+simulator (`-Dfault=offspeed`: the wheel settles 3% under its target) every auto with stop-then-shoot (the default)
+passes; with the realistic shooter model (`-Dshooter=real`) 60 fewer runs fail (36 of 46 fixed, and 24 with a 15 s
+start delay). What's left is with shoot on the move: the preload volley, which can't know the shooter is slow, can
+still be firing when the robot reaches the alliance FLOWER.
+
 **Pinned.** Another robot holding ours still (the stall guard sees no movement for 0.7 s):
 
 - **On a travel leg** (`AutoCommands.followLeg`): it holds still for `PIN_RETRY_MS` (0.4 s), not pushing into what

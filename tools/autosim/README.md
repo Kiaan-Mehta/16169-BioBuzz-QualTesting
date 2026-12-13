@@ -78,7 +78,7 @@ how far into the LOADING ZONE the robot is when AUTO ends, 30 s after START (the
 loops a 5th POLLEN was there for a running intake with 4 on board (G407); `end:` the POLLEN on board at 30 s.
 
 `sweep.sh` runs the verify matrix (every routine, red and blue, shooting on the move on/off, camera off/on) under:
-start delay 5 s and 15 s (the menu's most), PATHS ONLY with and without a 2 s pause, SHOOTING OFF,
+start delay 5 s and 15 s (the menu's most), a flywheel that settles 3% under its target (`offspeed`), PATHS ONLY with and without a 2 s pause, SHOOTING OFF,
 `-Dshooter=real` (also with a 15 s delay), the intake current uncalibrated (as it ships; also with a 15 s delay),
 and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
 

@@ -222,6 +222,11 @@ public class Flywheel {
                 && hood.isReady();
     }
 
+    /** Degrees between the hood's commanded shot angle and its measured (or modelled) one. */
+    public double hoodErrorDegrees() {
+        return Math.abs(hood.shotAngle() - hood.commandedShotAngle());
+    }
+
     public double targetRpm() {
         return targetRpm;
     }

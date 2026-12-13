@@ -19,6 +19,7 @@ real+delay15|-Dshooter=real $A.startDelaySec=15|40
 uncalibrated|-Dnocurrent|34
 uncalibrated+delay15|-Dnocurrent $A.startDelaySec=15|40
 nospin|-Dfault=nospin|40
+offspeed|-Dfault=offspeed|34
 turretstuck|-Dshooter=real -Dfault=turretstuck|40
 zerocurrent|-Dfault=zerocurrent|34
 blindcam|-Dfault=blindcam|34

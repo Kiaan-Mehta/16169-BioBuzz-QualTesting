@@ -26,6 +26,7 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCountConstants;
 import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenMap;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
@@ -1028,12 +1029,19 @@ public class AutoBlocks {
     private Command shootVolley() {
         if (PATHS_ONLY) return Commands.instant(() -> {}); // PATHS ONLY: no volley at all
         if (!SHOOTING) return Commands.waitMs(FEED_SEC * 1000); // TEST MODE: no flywheel, turret or feeding
-        if (KEEP_FLYWHEEL_SPINNING) // already at speed (see plan): aim, check, feed
+        if (KEEP_FLYWHEEL_SPINNING) { // already at speed (see plan): aim, check, feed
+            long[] from = {0};
             return race(
-                    sequential(TurretCommands.track(robot.turret),
-                            Commands.waitUntil(() -> robot.turret.isOnTarget() && robot.flywheel.isReady()),
-                            gatedFeed()),
+                    sequential(Commands.instant(() -> from[0] = System.nanoTime()), TurretCommands.track(robot.turret),
+                            Commands.waitUntil(() -> shooterReady(from[0])),
+                            Commands.instant(() -> {
+                                if (strictlyReady()) return;
+                                forcedBefore = true;
+                                AutoCommands.setStep(AutoCommands.currentStep + " (close enough: " + notReadyWhy() + ")");
+                            }),
+                            gatedFeed(from)),
                     Commands.waitMs(SHOOT_TIMEOUT_MS));
+        }
         return race(
                 FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake)),
                 Commands.waitMs(SHOOT_TIMEOUT_MS));
@@ -1044,14 +1052,14 @@ public class AutoBlocks {
      * flywheel at speed, and the robot where it can reach the up CELL. A shove mid-volley pauses the feed instead of
      * sending POLLEN wide; it carries on when the aim is back (SHOOT_TIMEOUT_MS still caps the volley).
      */
-    private Command gatedFeed() {
+    private Command gatedFeed(long[] volleyFrom) {
         double[] fed = {0};
         long[] last = {0};
         return new com.pedropathing.ivy.CommandBuilder()
                 .setStart(() -> { fed[0] = 0; last[0] = System.nanoTime(); })
                 .setExecute(() -> {
                     long now = System.nanoTime();
-                    boolean ok = robot.turret.isOnTarget() && robot.flywheel.isReady() && canShootHere();
+                    boolean ok = shooterReady(volleyFrom[0]) && canShootHere();
                     if (ok) {
                         if (robot.intake.mode() == Intake.Mode.FEED) fed[0] += (now - last[0]) / 1e9;
                         else {
@@ -1066,6 +1074,53 @@ public class AutoBlocks {
                 .setDone(() -> fed[0] >= FEED_SEC)
                 .setEnd(end -> robot.intake.stop())
                 .requiring(robot.intake);
+    }
+
+    /**
+     * A volley that has waited FORCE_FIRE_AFTER_MS without the shooter reading ready fires anyway once it is close:
+     * the flywheel within FORCE_RPM_SHARE of its target, the turret reaching the CELL and within FORCE_TURRET_DEG of
+     * its aim, the hood within FORCE_HOOD_DEG. Before this, a shooter that settled just outside its ready tolerance
+     * (READY_TOLERANCE_RPM 50, an untuned KV / KP, a hood feedback reading off) never fired: each volley timed out
+     * (SHOOT_TIMEOUT_MS), the robot kept the preload, and so it skipped every pickup (G407: never more than 4 on
+     * board). That is what the field test of 2026-12-12 with shooting on looked like: no dropdown, no intake. A
+     * shooter that isn't close (a dead flywheel) still doesn't feed. Telemetry's step says what wasn't ready.
+     */
+    public static double FORCE_FIRE_AFTER_MS = 1200, FORCE_RPM_SHARE = 0.06, FORCE_TURRET_DEG = 6, FORCE_HOOD_DEG = 4;
+
+    /** A volley this auto fired close enough rather than ready ({@link #notReadyWait}). */
+    private boolean forcedBefore = false;
+
+    private boolean strictlyReady() {
+        return robot.turret.isOnTarget() && robot.flywheel.isReady();
+    }
+
+    private boolean closeEnough() {
+        double target = robot.flywheel.targetRpm();
+        return target > 0 && Math.abs(robot.flywheel.rpm() - target) <= FORCE_RPM_SHARE * target
+                && robot.turret.reachable() && robot.turret.aimErrorDegrees() <= FORCE_TURRET_DEG
+                && robot.flywheel.hoodErrorDegrees() <= FORCE_HOOD_DEG;
+    }
+
+    /** Ready to feed: {@link #strictlyReady}, or close enough after FORCE_FIRE_AFTER_MS of this volley. */
+    private boolean shooterReady(long volleyFrom) {
+        return strictlyReady() || (volleyFrom != 0 && elapsedMs(volleyFrom) >= FORCE_FIRE_AFTER_MS && closeEnough());
+    }
+
+    /** What isn't ready, for telemetry: e.g. "flywheel 3420 / 3600 rpm, hood off 2.5 deg". */
+    private String notReadyWhy() {
+        List<String> w = new ArrayList<>();
+        double rpm = robot.flywheel.rpm(), target = robot.flywheel.targetRpm();
+        if (!robot.flywheel.isReady()) {
+            if (target <= 0 || Math.abs(rpm - target) > FlywheelConstants.READY_TOLERANCE_RPM)
+                w.add(String.format(java.util.Locale.US, "flywheel %.0f / %.0f rpm", rpm, target));
+            if (robot.flywheel.hoodErrorDegrees() >= FlywheelConstants.HOOD_READY_TOLERANCE_DEG)
+                w.add(String.format(java.util.Locale.US, "hood off %.1f deg", robot.flywheel.hoodErrorDegrees()));
+        }
+        if (!robot.turret.isOnTarget())
+            w.add(!robot.turret.reachable() ? "turret can't reach the CELL"
+                    : String.format(java.util.Locale.US, "turret off %.1f deg", robot.turret.aimErrorDegrees()));
+        if (!canShootHere()) w.add("up CELL out of reach from here");
+        return w.isEmpty() ? "ready" : String.join(", ", w);
     }
 
     /** True if a volley from where the robot is now can go into the raised CELL ({@link HiveSide}). */
@@ -1120,7 +1175,7 @@ public class AutoBlocks {
         int out = (int) Math.floor(n * share);
         hive.scored(target, out);
         kept = n - out;
-        AutoCommands.setStep(String.format(java.util.Locale.US, "volley didn't fire (fed %.2f s): keeping %d", volleyFedSec, kept));
+        AutoCommands.setStep(String.format(java.util.Locale.US, "volley didn't fire (fed %.2f s; %s): keeping %d", volleyFedSec, notReadyWhy(), kept));
     }
 
     /**
@@ -1318,7 +1373,17 @@ public class AutoBlocks {
 
     private double volleySeconds() {
         return INTAKE_SETTLE_MS / 1000 + FEED_SEC
-                + MOVING_VOLLEY_MARGIN_SEC + spinUpSeconds();
+                + MOVING_VOLLEY_MARGIN_SEC + spinUpSeconds() + notReadyWait();
+    }
+
+    /**
+     * A shooter that doesn't read ready now (spinning, but outside its tolerance) will likely only fire after
+     * FORCE_FIRE_AFTER_MS: a moving volley must allow for it, or it is still firing when the leg reaches the next
+     * pickup. Only once a volley this auto has had to fire that way ({@link #forcedBefore}): the preload's can't know.
+     */
+    private double notReadyWait() {
+        if (!forcedBefore || !shooting() || !KEEP_FLYWHEEL_SPINNING || robot.flywheel.isReady() || spinUpSeconds() > 0) return 0;
+        return FORCE_FIRE_AFTER_MS / 1000;
     }
 
     /** Time still needed to get the flywheel up to speed from where it is now (0 once it's close). */
