@@ -832,6 +832,24 @@ public class AutoBlocks {
         return sequential(tries);
     }
 
+    /**
+     * G402, the tip check's detours: a late answer can find the robot at the top of the middle, a few inches from the
+     * middle line, and the re-planned leg back turns as it leaves (sim: a corner 5.5 in. over). First slide straight
+     * back, heading kept, until no corner can reach within MIDDLE_MARGIN_IN of the middle (at most TURN_TIMEOUT_MS).
+     */
+    private Command offMiddle() {
+        return Commands.lazy(() -> {
+            Pose now = follower.pose();
+            double need = RobotShape.CORNER_RADIUS + Heading.MIDDLE_MARGIN_IN;
+            if (Math.abs(Heading.MIDDLE_X - now.x()) >= need) return Commands.instant(() -> {});
+            double x = now.x() < Heading.MIDDLE_X ? Heading.MIDDLE_X - need : Heading.MIDDLE_X + need;
+            follower.hold(new Pose(x, now.y(), now.heading()));
+            return step("step back from the middle", race(
+                    Commands.waitUntil(() -> Math.abs(Heading.MIDDLE_X - follower.pose().x()) >= need - 0.5),
+                    Commands.waitMs(TURN_TIMEOUT_MS)));
+        });
+    }
+
     /** {@link #leaveFlower}: tries at backing out of a FLOWER's zone (the first one included). */
     public static int LEAVE_FLOWER_TRIES = 4;
 
@@ -854,15 +872,22 @@ public class AutoBlocks {
             // G402: near the middle, no part of the robot swings over it (Heading.fitMiddle / middleTurnVia)
             double h = Heading.fitMiddle(p.x(), fieldHeading.getAsDouble(), Heading.MIDDLE_TURN_MARGIN_IN);
             Pose now = follower.pose();
+            // ...and when neither way round fits there (a big turn at the top of the middle: sim, 174 deg, a corner
+            // 0.7 in. over), turn where it does: straight back from the middle, held there before turning (below).
+            if (!Heading.anyTurnClear(p.x(), now.heading(), h, Heading.MIDDLE_TURN_MARGIN_IN)) {
+                double need = RobotShape.CORNER_RADIUS + Heading.MIDDLE_TURN_MARGIN_IN + 0.5;
+                p = new Pose(p.x() < Heading.MIDDLE_X ? Heading.MIDDLE_X - need : Heading.MIDDLE_X + need, p.y(), p.heading());
+            }
+            Pose to = p;
             if (!Heading.turnClearOfMiddle(now.x(), now.heading(), h, MIDDLE_TURN_START_CLEAR_IN)
                     && Heading.turnClearOfMiddle(p.x(), now.heading(), h, MIDDLE_TURN_START_CLEAR_IN)) {
                 follower.hold(new Pose(p.x(), p.y(), now.heading()));
                 return sequential(race(Commands.waitUntil(() -> Heading.turnClearOfMiddle(follower.pose().x(),
                                         follower.pose().heading(), h, MIDDLE_TURN_START_CLEAR_IN)),
                                 Commands.waitMs(TURN_TIMEOUT_MS)),
-                        Commands.lazy(() -> turnAt(p, h)));
+                        Commands.lazy(() -> turnAt(to, h)));
             }
-            return turnAt(p, h);
+            return turnAt(to, h);
         }));
     }
 
@@ -1488,7 +1513,7 @@ public class AutoBlocks {
                 pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i), // camera grabs floor balls; retry what it can't see
                 pickupDone(p));
         Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
-                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
+                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> skippedAt = p.exit)), pickup));
         Command main;
         if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
             main = Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds) + failedTipExtra(),
@@ -1508,6 +1533,7 @@ public class AutoBlocks {
      */
     private Command pickupDone(Pickup p) {
         return Commands.instant(() -> {
+            skippedAt = null;
             if (pickupSkipped) kept = 0;
             else if (p.load > 0) unshotLoad = true;
         });
@@ -1603,14 +1629,14 @@ public class AutoBlocks {
                     List<Pickup> rest = new ArrayList<>(remaining);
                     rest.remove(q);
                     return sequential(step("tip check: the HIVE didn't tip, refill at the " + q.label, Commands.instant(() -> {})),
-                            goTake(at, onBoard, sure, q), waitForTipAnswer(), next(q.exit, q.load, false, leftPark || at == FieldPoses.PARK, rest));
+                            offMiddle(), goTake(at, onBoard, sure, q), waitForTipAnswer(), next(q.exit, q.load, false, leftPark || at == FieldPoses.PARK, rest));
                 }
                 // Full, on the other half, nothing left to take on the CELL's half: go back there just to shoot it
                 // (to where a pickup there starts), then carry on from that pickup's end.
                 Pickup s = holds(onBoard) ? shootingTrip(at) : null;
                 if (s != null && secondsLeft() >= tripSeconds(at, s, onBoard, false)) {
                     return sequential(step("tip check: the HIVE didn't tip, back to shoot it from the " + s.label, Commands.instant(() -> {})),
-                            shootDuring(onBoard, legTo(at, s.entry)), waitForTipAnswer(),
+                            offMiddle(), shootDuring(onBoard, legTo(at, s.entry)), waitForTipAnswer(),
                             next(s.exit, 0, true, leftPark || at == FieldPoses.PARK, remaining));
                 }
             }
@@ -1652,8 +1678,16 @@ public class AutoBlocks {
      * leg to {@code to}, which AutoPaths.travel re-plans from where the robot is, but never to the GARDEN, whose
      * start is against the audience wall (a re-planned leg ran into it at 23 in/s in the sim).
      */
+    /**
+     * The exit of a pickup the plan skipped (held POLLEN a volley didn't shoot): the plan carries on "from" there, but
+     * the robot never went in. It stands at the line-up, still aimed at the HIVE, so {@link #legTo} re-plans from
+     * where it is instead of the drawn leg, which starts inside the FLOWER and pulled it back in while it turned (sim,
+     * the 1.0 s feed, a late tip answer: 60-118 deg turned beside a FLOWER). Cleared once a pickup is taken.
+     */
+    private Pose skippedAt = null;
+
     private Leg legTo(Pose at, Pose to) {
-        if (follower.pose().distance(paths.pose(at)) <= AT_IN) {
+        if (at != skippedAt && follower.pose().distance(paths.pose(at)) <= AT_IN) {
             Leg leg = Leg.between(at, to);
             return leg == null || UNSAFE_LEGS.contains(leg) ? null : leg;
         }

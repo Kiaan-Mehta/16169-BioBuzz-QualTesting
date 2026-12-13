@@ -214,6 +214,14 @@ public final class Heading {
         return Angle.normalize(from + longWay / 2);
     }
 
+    /** True if turning in place at {@code x} from {@code from} to {@code to}, one way round or the other, keeps {@code margin} off the middle. */
+    public static boolean anyTurnClear(double x, double from, double to, double margin) {
+        double toward = x < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - x) - margin;
+        if (room >= RobotShape.CORNER_RADIUS) return true;
+        double d = Angle.normalizeSigned(to - from), longWay = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+        return Math.min(routeReach(from, d, toward), routeReach(from, longWay, toward)) <= room;
+    }
+
     /**
      * True if turning in place at {@code x} from {@code from} to {@code to}, the short way, keeps every part of the
      * robot at least {@code margin} (in.) off the middle.

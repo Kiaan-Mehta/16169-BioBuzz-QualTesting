@@ -4,7 +4,7 @@
 
 | Line | D-pad left/right changes |
 |---|---|
-| Routine | HogRider (default) and the 13 other autos below, plus Path test |
+| Routine | HogRider (default) and the 14 other autos below, plus Path test |
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
 | Paths only | ON = drive the routine's paths, turns and waits and nothing else: no intake, dropdown, flywheel, turret, feeding, FLOWER hold, count checks, retries or camera grabs, and volleys are skipped without waiting. The robot makes the same decisions as in a match, so it drives the same legs. Load no POLLEN. The Driver Station says PATHS ONLY on the routine line |
 | Pause at each point | Paths only: stop and hold this long (0-10 s, 0.5 s steps) at the end of every path, so you can check the robot really is at the point the code drove it to. Telemetry's PAUSED line shows the point, where Pedro thinks the robot is, and the time left. Turn the Driver Station's 30 s auto timer off: with pauses the routine runs past 30 s, and Paths only never skips a path for time |
@@ -20,12 +20,12 @@ Same start for every auto, set by two hard edges so it lands in the same spot ev
 
 | Alliance | TILE | How |
 |---|---|---|
-| Red  | column B, on the audience wall | back bumper against the audience wall, left side on the A/B seam, facing the far wall |
-| Blue | column E, on the far wall      | back bumper against the far wall, left side on the E/F seam, facing the audience |
+| Red  | column C, on the audience wall | back bumper against the audience wall, left side on the B/C seam, facing the far wall |
+| Blue | column D, on the far wall      | back bumper against the far wall, left side on the D/E seam, facing the audience |
 
-Columns A-C are red's side and D-F blue's (manual G304); the A/B seam is 24 in. from the red wall. 4 POLLEN
+Columns A-C are red's side and D-F blue's (manual G304); the B/C seam is 48 in. from the red wall (the start was one TILE further from the HIVE, on the A/B seam, until 2026-12-12). 4 POLLEN
 preloaded. `FieldPoses.START` is worked out from the robot's measurements in `RobotShape` (from the CAD: the center
-of the wheels is 6.79 in. from the left bumper and 6.96 in. from the back one, so START is (30.79, 6.96)): **tape-measure
+of the wheels is 6.79 in. from the left bumper and 6.96 in. from the back one, so START is (54.79, 6.96)): **tape-measure
 the robot and correct them if it differs**, or every path is off by the difference. The init screen shows the same
 words.
 
@@ -267,8 +267,10 @@ simulator, a re-tune that measured 86 or 92 in/s forward saves only 0.3-0.4 s on
 because the legs are short and turning, lining up and aiming set the pace. Don't re-gear for auto, but do re-run the
 Foresight tuning on a full battery, since the time checks come from its numbers.
 
-Pose changes from the drawing (all in `FieldPoses`): the GARDEN pickup stops the front plates 0.5 in. short of the
-red wall (`GARDEN_GRAB` x 10.0, drawn 7.77), PARK is 1.4 in. further from the red wall (x 13.5), and the middle sweep is
+Pose changes from the drawing (all in `FieldPoses`): the GARDEN is taken head on (the drawing took it from the side):
+the robot lines up at `GARDEN_LINEUP` (11, 24) facing the audience wall, 3.5 in. off the grab line so legs arriving
+fast don't run into the red wall, and drives in to `GARDEN_GRAB` (7.5, 10), its right side 0.6 in. off the red wall
+and its front plates 0.5 in. off the audience wall. PARK is 1.4 in. further from the red wall (x 13.5), and the middle sweep is
 y 112 to 32. The alliance FLOWER and GARDEN back-out spots are gone (the next leg backs out instead).
 
 ## The robot's shape, the dropdown and the FLOWERS
@@ -326,7 +328,7 @@ checks (`tools/autosim/check_verify.py` fails a run that breaks a checked one):
 
 | Rule | What the autos do | Simulator |
 |---|---|---|
-| G304 setup: fully on our side (columns A-C), touching the wall, out of the LOADING ZONE and every FLOWER, 4 POLLEN, inside an 18 in. cube (R102) | START (30.79, 6.96): back bumper on the audience wall, left bumper on the A/B seam. Robot 16.4 x 13.7 in. in the CAD, 11.9 in. tall with the dropdown down (check it stowed) | |
+| G304 setup: fully on our side (columns A-C), touching the wall, out of the LOADING ZONE and every FLOWER, 4 POLLEN, inside an 18 in. cube (R102) | START (54.79, 6.96): back bumper on the audience wall, left bumper on the B/C seam, all of the robot in column C. Robot 16.4 x 13.7 in. in the CAD, 11.9 in. tall with the dropdown down (check it stowed) | |
 | G401 no driver input in AUTO; G305 AUTO timer on | Gamepad 1 is only read in INIT (the menu); nothing moves in INIT | |
 | R105 / G416: within 18 x 24 x 29 in. at all times | Dropdown down 19.2 in. long, at the top of its swing 21.4 in.; 13.7 in. wide | |
 | G402: the other side is theirs in AUTO (contact with their robot or controlling their elements there: MAJOR FOUL) | No part of the robot crosses the middle (x 72): heading rules keep the outline 5 in. off it (3 in. turning in place), and big turns near it go the long way round (`Heading.middleSafe`, `middleTurnVia`). Camera search areas stop at x 64 | Closest 0.4 in.; only a 10-13 in. shove toward the middle takes it over |
@@ -400,11 +402,16 @@ would then send the next load to the other CELL, which is still down. With the t
 Shooting OFF (test mode) and Paths only ignore what the camera sees about TIPs: nothing is shot, so the real HIVE
 never tips, and the robot drives the legs a match would.
 
-In the simulator (`tools/autosim/tipcheck.sh`) every auto, red and blue, both shooting modes, passes every check with
-the first TIP missing, the second, the first two, all of them, and a blind camera; with the answer 5 s late, all but
-GDN > MID with shooting on the move pass (a volley the late answer cut short is counted 4 when 1 was left). When every
-TIP happens it drives exactly as before. The HogRider with the preload's TIP missed shoots the alliance FLOWER's 4 into
-the near CELL before leaving it, and still ends with 2 TIPs. `ALLIANCE_FLOWER_TO_GARDEN` is never used for these
+It's OFF by default: turn it on in the init menu once the camera reliably sees the HIVE after a volley.
+
+In the simulator (`tools/autosim/tipcheck.sh`, which turns it on) every auto, red and blue, both shooting modes,
+passes every check with the first TIP missing, the second, the first two, all of them, the answer 5 s late, and a
+blind camera. When every TIP happens it drives exactly as before. Two things keep its detours safe: one that starts a
+few inches from the middle (a late answer at the top of the middle) first slides straight back onto our side before
+turning (G402), and the refill from the middle into the GARDEN (`MIDDLE_TO_GARDEN`, which comes in sideways) runs its
+last 16 in. at 12 in/s so it doesn't slide on into the red wall (`AutoPaths.SIDE_ARRIVAL`). A turn in place that can't
+clear the middle either way round also slides back first. The HogRider with the preload's TIP missed shoots the
+alliance FLOWER's 4 into the near CELL before leaving it. `ALLIANCE_FLOWER_TO_GARDEN` is never used for these
 detours (no auto drives it, and in the simulator it hits the audience wall at ~31 in/s). On the field: check that the
 camera sees the HIVE after a volley (telemetry says `checking the tip` until it does) and time `TIP_SETTLE_SEC` (film
 a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
@@ -417,11 +424,11 @@ a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
 2. Pick up from the alliance FLOWER (the dropdown goes down while it lines up)
 3. Back out and drive to the far FLOWER, shooting those into the far CELL once across the middle
 4. Pick up from the far FLOWER
-5. Back out and turn toward the middle, shooting those into the far CELL on the way (this tips the HIVE)
-6. Sweep the middle with the intake on, grabbing loose balls in the path, and keep going toward the GARDEN
-7. Shoot those into the near CELL on the way to the GARDEN
-8. Grab the balls in the GARDEN (skipped if AUTO is running late)
-9. Back out toward PARK, shooting those into the near CELL before it crosses the middle (it slows down for that),
+5. Back out and drive down the side (not through the middle) to the GARDEN, shooting those into the far CELL on the
+   way (this tips the HIVE)
+6. Line up beside the red wall facing the audience wall and drive straight into the GARDEN, all 4 POLLEN across the
+   front of the intake (skipped if AUTO is running late)
+7. Back out toward PARK, shooting those into the near CELL before it crosses the middle (it slows down for that),
    then park (if time is short, it shoots from where it is, but only if it can reach the up CELL)
 
 Every other auto is the same four pickups in a different order or with some left out:
@@ -431,10 +438,10 @@ Every other auto is the same four pickups in a different order or with some left
 | AF | alliance FLOWER (red wall) | line up, dropdown down, creep in; back straight out, dropdown up, then turn |
 | SF | far FLOWER (scoring side, far wall) | line up, dropdown down, creep in; back straight out, dropdown up, then turn |
 | MID | the middle (x = 58.75) | sweep y 112 to 32 with the intake on, grabbing loose balls, and keep going |
-| GDN | GARDEN (audience-side corner) | floor intake along the audience wall; the next leg backs out |
+| GDN | GARDEN (audience-side corner) | head on: line up beside the red wall facing the audience wall, drive straight in with all 4 across the intake; the next leg backs out |
 
 `Routine.java` holds one line per auto, e.g.
-`HOG_RIDER(..., need(7, 8.5, 7), need(4.5, 4.5), rest(moving(15.5, 11, 7, 4.5), stopped(19, 13, 8.5, 4.5)), AF, SF, MID, GDN)`.
+`HOG_RIDER(..., AF, SF, GDN)` (see the file for its time checks).
 `AutoBlocks.plan()` turns that into the full routine with one rule: shoot the preload on the way to the first
 pickup, each load on the way to the next pickup, and the last load on the way to PARK, each into the up CELL as
 above. The two `need(...)` values are time checks: skip the last pickup (then park from the one before), or shoot
@@ -443,10 +450,9 @@ measured from the start of the piece, the volley before it included; a third val
 robot is known empty there (no standing volley first). `rest(...)` is the time the plan still needs after each
 pickup, for each shooting mode (see the camera section).
 
-The other 13 autos are the fastest good order for each set of pickups, out of every order run in the simulator
-(`tools/autosim`): orders that would shoot a lowered CELL (no order of AF + GDN works at all), that only work if the
-middle finds no balls, that drive into a wall, or that have no clean path between two pickups (middle then far
-FLOWER, far FLOWER then GARDEN) were dropped. They're sorted by HIVE tips. The menu page
+The other 14 autos are the fastest good order for each set of pickups, out of every order run in the simulator
+(`tools/autosim`): orders that would shoot a lowered CELL, that only work if the middle finds no balls, that drive
+into a wall, or that have no clean path between two pickups were dropped. They're sorted by HIVE tips. The menu page
 (`tools/autosim/menu`, also the BIOBUZZ Auto Menu artifact) replays each one on the field from the simulator,
 lists every order tried and why it's out, filters by what your partner uses, and copies an alliance sheet.
 
@@ -518,9 +524,9 @@ Drawing a leg by hand instead:
 - [ ] POLLEN camera count: watch "POLLEN on board" while feeding balls in by hand at different speeds. Tune
       `PollenMap.INTAKE_MOUTH_IN` (where the rollers grab a ball) and `AutoBlocks.FULL_STOP_MS` (how long the intake
       runs after the 4th goes in).
-- [ ] `GARDEN_GRAB` stops the front plates 0.5 in. short of the red wall and runs the left side 0.6 in. off the
-      audience wall; in the simulator the robot touches at up to 12 in/s. If it bangs, move `GARDEN_GRAB` out another
-      inch.
+- [ ] GARDEN head on: `GARDEN_GRAB` stops the front plates 0.5 in. short of the audience wall and runs the right side
+      0.6 in. off the red wall; in the simulator the robot touches at up to 12 in/s. Check all 4 POLLEN go across the
+      intake. If it bangs, move `GARDEN_GRAB` out another inch.
 - [ ] `PARK` (13.5, 91.7, as drawn) gets one corner only 2.1 in. into the LOADING ZONE (y 96-120, from the drawing:
       check it against the tape). AUTO PARK is 5 points and half of the SWARM RP; a 2 in. short stop loses it. The
       old auto parked at (12, 108); `PARK` at y 96.5 would put it about 7 in. in for under 0.2 s.
