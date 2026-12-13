@@ -1513,7 +1513,7 @@ public class AutoBlocks {
                 pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i), // camera grabs floor balls; retry what it can't see
                 pickupDone(p));
         Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
-                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
+                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> skippedAt = p.exit)), pickup));
         Command main;
         if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
             main = Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds) + failedTipExtra(),
@@ -1533,6 +1533,7 @@ public class AutoBlocks {
      */
     private Command pickupDone(Pickup p) {
         return Commands.instant(() -> {
+            skippedAt = null;
             if (pickupSkipped) kept = 0;
             else if (p.load > 0) unshotLoad = true;
         });
@@ -1677,8 +1678,16 @@ public class AutoBlocks {
      * leg to {@code to}, which AutoPaths.travel re-plans from where the robot is, but never to the GARDEN, whose
      * start is against the audience wall (a re-planned leg ran into it at 23 in/s in the sim).
      */
+    /**
+     * The exit of a pickup the plan skipped (held POLLEN a volley didn't shoot): the plan carries on "from" there, but
+     * the robot never went in. It stands at the line-up, still aimed at the HIVE, so {@link #legTo} re-plans from
+     * where it is instead of the drawn leg, which starts inside the FLOWER and pulled it back in while it turned (sim,
+     * the 1.0 s feed, a late tip answer: 60-118 deg turned beside a FLOWER). Cleared once a pickup is taken.
+     */
+    private Pose skippedAt = null;
+
     private Leg legTo(Pose at, Pose to) {
-        if (follower.pose().distance(paths.pose(at)) <= AT_IN) {
+        if (at != skippedAt && follower.pose().distance(paths.pose(at)) <= AT_IN) {
             Leg leg = Leg.between(at, to);
             return leg == null || UNSAFE_LEGS.contains(leg) ? null : leg;
         }
