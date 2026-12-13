@@ -26,22 +26,25 @@ public final class FieldPoses {
         return new Pose(x, y, 0);
     }
 
-    /** The seam between TILE columns A and B, 24 in. from the red wall (TILES are 24 in. nominal, manual 9.2). */
-    public static final double START_SEAM_X = 24;
     /**
-     * Start, red: in TILE column B on the audience wall. Back bumper against the audience wall, left side on the
-     * A/B TILE seam, facing the far wall. (Blue is the same turned around: column E on the far wall, left side on
-     * the E/F seam, facing the audience.) Two hard references, so it's the same spot every match. The center of the
-     * wheels sits RobotShape.LEFT from the seam and RobotShape.BACK from the wall: (30.79, 6.96) from the CAD, which
-     * matches the visualizer file's (30.684, 6.983).
+     * The seam between TILE columns B and C, 48 in. from the red wall (TILES are 24 in. nominal, manual 9.2). Was the
+     * A/B seam (24 in.) until 2026-12-12: one TILE closer to the HIVE shoots the preload from closer.
+     */
+    public static final double START_SEAM_X = 48;
+    /**
+     * Start, red: in TILE column C on the audience wall. Back bumper against the audience wall, left side on the
+     * B/C TILE seam, facing the far wall. (Blue is the same turned around: column D on the far wall, left side on
+     * the D/E seam, facing the audience.) Two hard references, so it's the same spot every match. The center of the
+     * wheels sits RobotShape.LEFT from the seam and RobotShape.BACK from the wall: (54.79, 6.96) from the CAD (the
+     * visualizer file's start, (30.684, 6.983), was one TILE over).
      */
     public static final Pose START = pose(START_SEAM_X + RobotShape.LEFT, RobotShape.BACK, 90);
 
     /** Where to put the robot, in words, for the init screen and the menu page. */
     public static String placement(org.firstinspires.ftc.teamcode.Alliance alliance) {
         return alliance == org.firstinspires.ftc.teamcode.Alliance.RED
-                ? "TILE column B on the audience wall: back against the audience wall, left side on the A/B seam, facing the far wall"
-                : "TILE column E on the far wall: back against the far wall, left side on the E/F seam, facing the audience";
+                ? "TILE column C on the audience wall: back against the audience wall, left side on the B/C seam, facing the far wall"
+                : "TILE column D on the far wall: back against the far wall, left side on the D/E seam, facing the audience";
     }
 
     // ---- red alliance FLOWER (red wall, y ~ 47): dropdown pickup, then back straight out (+x)

@@ -20,12 +20,12 @@ Same start for every auto, set by two hard edges so it lands in the same spot ev
 
 | Alliance | TILE | How |
 |---|---|---|
-| Red  | column B, on the audience wall | back bumper against the audience wall, left side on the A/B seam, facing the far wall |
-| Blue | column E, on the far wall      | back bumper against the far wall, left side on the E/F seam, facing the audience |
+| Red  | column C, on the audience wall | back bumper against the audience wall, left side on the B/C seam, facing the far wall |
+| Blue | column D, on the far wall      | back bumper against the far wall, left side on the D/E seam, facing the audience |
 
-Columns A-C are red's side and D-F blue's (manual G304); the A/B seam is 24 in. from the red wall. 4 POLLEN
+Columns A-C are red's side and D-F blue's (manual G304); the B/C seam is 48 in. from the red wall (the start was one TILE further from the HIVE, on the A/B seam, until 2026-12-12). 4 POLLEN
 preloaded. `FieldPoses.START` is worked out from the robot's measurements in `RobotShape` (from the CAD: the center
-of the wheels is 6.79 in. from the left bumper and 6.96 in. from the back one, so START is (30.79, 6.96)): **tape-measure
+of the wheels is 6.79 in. from the left bumper and 6.96 in. from the back one, so START is (54.79, 6.96)): **tape-measure
 the robot and correct them if it differs**, or every path is off by the difference. The init screen shows the same
 words.
 
@@ -328,7 +328,7 @@ checks (`tools/autosim/check_verify.py` fails a run that breaks a checked one):
 
 | Rule | What the autos do | Simulator |
 |---|---|---|
-| G304 setup: fully on our side (columns A-C), touching the wall, out of the LOADING ZONE and every FLOWER, 4 POLLEN, inside an 18 in. cube (R102) | START (30.79, 6.96): back bumper on the audience wall, left bumper on the A/B seam. Robot 16.4 x 13.7 in. in the CAD, 11.9 in. tall with the dropdown down (check it stowed) | |
+| G304 setup: fully on our side (columns A-C), touching the wall, out of the LOADING ZONE and every FLOWER, 4 POLLEN, inside an 18 in. cube (R102) | START (54.79, 6.96): back bumper on the audience wall, left bumper on the B/C seam, all of the robot in column C. Robot 16.4 x 13.7 in. in the CAD, 11.9 in. tall with the dropdown down (check it stowed) | |
 | G401 no driver input in AUTO; G305 AUTO timer on | Gamepad 1 is only read in INIT (the menu); nothing moves in INIT | |
 | R105 / G416: within 18 x 24 x 29 in. at all times | Dropdown down 19.2 in. long, at the top of its swing 21.4 in.; 13.7 in. wide | |
 | G402: the other side is theirs in AUTO (contact with their robot or controlling their elements there: MAJOR FOUL) | No part of the robot crosses the middle (x 72): heading rules keep the outline 5 in. off it (3 in. turning in place), and big turns near it go the long way round (`Heading.middleSafe`, `middleTurnVia`). Camera search areas stop at x 64 | Closest 0.4 in.; only a 10-13 in. shove toward the middle takes it over |
