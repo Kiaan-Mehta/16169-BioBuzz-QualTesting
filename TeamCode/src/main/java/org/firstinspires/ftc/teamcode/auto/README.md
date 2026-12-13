@@ -8,7 +8,7 @@
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
 | Paths only | ON = drive the routine's paths, turns and waits and nothing else: no intake, dropdown, flywheel, turret, feeding, FLOWER hold, count checks, retries or camera grabs, and volleys are skipped without waiting. The robot makes the same decisions as in a match, so it drives the same legs. Load no POLLEN. The Driver Station says PATHS ONLY on the routine line |
 | Pause at each point | Paths only: stop and hold this long (0-10 s, 0.5 s steps) at the end of every path, so you can check the robot really is at the point the code drove it to. Telemetry's PAUSED line shows the point, where Pedro thinks the robot is, and the time left. Turn the Driver Station's 30 s auto timer off: with pauses the routine runs past 30 s, and Paths only never skips a path for time |
-| Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the 0.3 s feed so the timing stays close) and the count is the planned one, not the intake current's. Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
+| Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the feed time, `FEED_ALL_SEC`, so the timing stays close) and the count is the planned one, not the intake current's. Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
 | Shoot on the move | OFF (default) = stop, then shoot. ON = shoot while driving the next leg, with the turret leading for the robot's speed (TurretConstants.LEAD_MOVING_SHOTS). Always into the up CELL, from its side. OFF by default since the KilowattSim test (2026-12-08): moving volleys missed about a third; turn it on once moving shots go in on the field |
 | HIVE tip check | OFF (default) = trust the count, as before. ON = after a volley that should TIP the HIVE, the turret camera checks it did; if it didn't, the robot shoots that CELL again before moving on (see *Checking each TIP* below). Only matters with Shooting ON |
 
@@ -151,24 +151,28 @@ see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot |
 |---|---|---|---|---|
-| 2.5-3 tips: AF > SF > MID > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → middle → GARDEN | 18.4 s | 20.5 s |
-| 2.5 tips: GDN > SF > AF | `GDN_SF_AF` | GARDEN → far FLOWER → alliance FLOWER | 16.3 s | 18.5 s |
-| 2-2.5 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 16.2 s | 17.7 s |
-| 2-2.5 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 16.1 s | 16.7 s |
-| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 10.6 s | 13.2 s |
-| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 10.5 s | 12.2 s |
-| 1.5-2 tips: SF > MID | `SF_MID` | far FLOWER → middle | 12.9 s | 13.0 s |
-| 1.5-2 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 12.3 s | 13.6 s |
-| 1.5-2 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 12.4 s | 12.3 s |
-| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 5.9 s | 7.7 s |
-| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 5.7 s | 6.4 s |
-| 1.5 tips: SF | `SF_ONLY` | far FLOWER | 7.4 s | 8.5 s |
-| 1-1.5 tips: MID | `MID_ONLY` | middle | 9.9 s | 11.1 s |
-| 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 2.7 s | 3.8 s |
+| 2.5 tips: GDN > SF > AF | `GDN_SF_AF` | GARDEN → far FLOWER → alliance FLOWER | 18.2 s | 22.0 s |
+| 2 tips: AF > SF > MID > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → middle → GARDEN | 20.6 s | 23.8 s |
+| 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 16.7 s | 19.3 s |
+| 2 tips: AF > MID > GDN | `AF_MID_GDN` | alliance FLOWER → middle → GARDEN | 17.1 s | 18.4 s |
+| 2 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 18.3 s | 20.3 s |
+| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 11.0 s | 14.8 s |
+| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 12.5 s | 15.8 s |
+| 1.5 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 13.1 s | 13.7 s |
+| 1.5 tips: SF > MID | `SF_MID` | far FLOWER → middle | 14.3 s | 14.6 s |
+| 1.5 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 14.5 s | 15.0 s |
+| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 6.9 s | 7.8 s |
+| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 8.5 s | 9.2 s |
+| 1.5 tips: SF | `SF_ONLY` | far FLOWER | 8.5 s | 10.1 s |
+| 1 tip: MID | `MID_ONLY` | middle | 11.3 s | 11.8 s |
+| 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 3.7 s | 4.5 s |
 
-HogRider used to take 26-28 s; it is now about 18.4 s (23.4 s with the POLLEN camera), which leaves 5-11 s for a
-start delay, retries or the camera. The 0.3 s feed alone took up to 2.3 s off an auto when shooting on the move (3.4 s
-when stopping), and the same-loop hand-offs and the other changes below another 1-3 s per auto (all 14: 161 to
+Times are with the 1.0 s feed (`IntakeConstants.FEED_ALL_SEC`) since 2026-12-12: each volley feeds 0.7 s longer than
+the 0.3 s it had before, which put HogRider from 18.6 to 20.6 s moving and 21.1 to 23.8 s stopping. The routine set
+and the tip counts were also re-picked then: the committed `Routine.java` no longer matched what the simulator gave
+for the code (its labels said HogRider makes 2.5-3 tips; the simulator, before the feed change too, says 2). Earlier,
+HogRider took 26-28 s; it got down to about 18.4 s, and the 0.3 s feed was part of that. The same-loop hand-offs and
+the other changes below took 1-3 s off each auto (all 14: 161 to
 143 s moving). Keeping the dropdown and corners off the FLOWERS and walls (the robot's real shape, from the CAD) and
 the robot on our side of the middle (G402) put 0-2.5 s back (143 to 157 s). Times are with the intake current calibrated (the camera column is in the menu
 page); uncalibrated, an auto with the middle is about 0.5 s slower because it still shoots after an empty middle.
@@ -178,10 +182,16 @@ Where the speed came from is the next section.
 
 - **The flywheel never stops in auto** (`AutoBlocks.KEEP_FLYWHEEL_SPINNING`). It holds the speed for the up CELL from
   START to the end, so a volley only waits for aim and the feed. Turn it off if the battery sags in TeleOp.
-- **A 0.3 s feed.** All 4 POLLEN leave in about 0.2 s, so auto feeds for `AutoBlocks.FEED_SEC` = 0.3 s. TeleOp
-  still uses `IntakeConstants.FEED_ALL_SEC` = 1.0; lower it too once you trust 0.3. A moving volley now needs
-  0.85 s on the up CELL's half (0.2 s settle + 0.3 s feed + 0.35 s margin, was 1.55 s), so more volleys fit on
-  the move. Lengthen it if a ball is ever left behind: a missed ball costs far more than 0.1 s.
+- **The same feed and shot boost as TeleOp.** Auto feeds for `IntakeConstants.FEED_ALL_SEC` (1.0 s), the burst the
+  shot table is tuned with, and starts the flywheel's shot boost (`Flywheel.startShotBoost`, `FlywheelConstants.SHOT_BOOST*`)
+  every time the feed starts, as `FlywheelCommands.boostedFeed` does. Until 2026-12-12 auto fed for its own 0.3 s
+  and, with the flywheel always on, never boosted. A moving volley needs 1.55 s on the up CELL's half (0.2 s settle
+  + 1.0 s feed + 0.35 s margin). Lower `FEED_ALL_SEC` (TeleOp too) once a timed volley of 4 shows it can be shorter.
+- **Done shooting before a FLOWER.** On a leg that starts on the up CELL's half and ends at a FLOWER's line-up point,
+  a moving volley has to be over `AutoBlocks.VOLLEY_FLOWER_ROOM_IN` (12 in.) before the line-up point, so the robot
+  turns from its aim heading on the move; the leg is slowed for it, as for the middle. With the 1.0 s feed the
+  preload volley on the way to the alliance FLOWER otherwise ran past the line-up point and the robot turned 111 deg
+  next to the FLOWER.
 - **Aim, then line up, while driving** (`Heading.aim`, `Aim`). While a volley is still to come the robot turns as far
   toward the next pickup's heading as the turret allows (`Aim.AIM_REACH_DEG` = 45 off the up CELL, well inside the
   +/-90 turret); once the volley is out it turns the rest of the way on the move, so it rarely stops to turn. Near a
@@ -505,7 +515,7 @@ Drawing a leg by hand instead:
 - [ ] POLLEN camera: check `Pickup` camera areas and `PollenConstants.PICKUP_TIMEOUT_MS` on the field before turning
       it on in a match.
 - [ ] Intake current: calibrate `AMPS_WITH_BALLS` with the Intake Current Test, then run an auto and watch
-      "POLLEN on board" (source, zero, DISAGREE). Time a volley of 4 to confirm `AutoBlocks.FEED_SEC` = 0.3 is enough.
+      "POLLEN on board" (source, zero, DISAGREE). Time a volley of 4 to see how short `IntakeConstants.FEED_ALL_SEC` (1.0) could be.
 - [ ] POLLEN camera count: watch "POLLEN on board" while feeding balls in by hand at different speeds. Tune
       `PollenMap.INTAKE_MOUTH_IN` (where the rollers grab a ball) and `AutoBlocks.FULL_STOP_MS` (how long the intake
       runs after the 4th goes in).
@@ -555,8 +565,8 @@ Almost everything here is new files. Only four files the rest of the team also e
 | `subsystems/pollen/PollenTracker.java` | `sightings()` added (every POLLEN in view, not just the nearest) |
 | `subsystems/pollen/PollenCommands.java` | one line: no `Command.NOOP` (it hangs in Ivy 1.1.1, see above) |
 
-`IntakeConstants` is untouched: the count's settings are in `IntakeCountConstants`, and auto's feed time is
-`AutoBlocks.FEED_SEC`, so tuning the intake on master can't conflict with this.
+`IntakeConstants` is untouched: the count's settings are in `IntakeCountConstants`. Auto's feed time is
+`IntakeConstants.FEED_ALL_SEC` (since 2026-12-12), so changing it changes auto's timing: rerun `tools/autosim/run.sh`.
 
 **Until it's merged:** try not to edit those four files on master. If someone does, press "Update branch" on the pull
 request (it merges master in) and let Robot checks run. If git reports a conflict:
