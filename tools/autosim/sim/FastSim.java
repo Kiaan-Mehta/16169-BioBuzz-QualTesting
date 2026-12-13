@@ -166,6 +166,7 @@ public class FastSim {
         if (custom == null) BioBuzzAuto.routine = Routine.valueOf(a[1]);
         if (custom != null && custom.length == 1 && custom[0].isEmpty()) custom = new String[0];
         if (a.length > 2) AutoBlocks.SHOOT_WHILE_DRIVING = Boolean.parseBoolean(a[2]);
+        AutoBlocks.CHECK_TIPS = Boolean.getBoolean("checktips"); // -Dchecktips=true: HIVE tip check on (tipcheck.sh); off by default like the robot
         double limit = a.length > 3 ? Double.parseDouble(a[3]) : 34;
         SimDrive drive = new SimDrive();
         SIMLOC = new SimLoc(drive);

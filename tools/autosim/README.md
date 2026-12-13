@@ -18,7 +18,7 @@ Each run checks every volley's counted number against what was really in the rob
     ./verify.sh > verify.txt && python3 check_verify.py verify.txt   # pass/fail, as CI runs it
     SIM_OPTS=-Dshooter=real ./verify.sh   # the same, with the turret and flywheel taking real time
     ./sweep.sh > sweep.txt && python3 check_verify.py sweep.txt   # the same matrix under 16 more settings (~15 min; CAMS=off: half)
-    ./tipcheck.sh                                                  # the HIVE tip check: TIPs that don't happen, a late or blind camera
+    ./tipcheck.sh                                                  # the HIVE tip check: TIPs that don't happen, a late or blind camera  (turns the tip check on; it is off by default)
     ./pinsweep.sh > pins.txt && python3 check_verify.py pins.txt  # pinned by another robot for 2 s at 14 times (DUR=4 for 4 s)
 
 One run, from `.build`:

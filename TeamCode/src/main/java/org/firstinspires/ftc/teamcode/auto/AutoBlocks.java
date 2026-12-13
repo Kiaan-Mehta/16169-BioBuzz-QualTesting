@@ -219,9 +219,9 @@ public class AutoBlocks {
      * is still down: it shoots the same CELL again, refilling from the nearest pickup it hasn't used on that CELL's
      * half (start side: alliance FLOWER or GARDEN; far side: far FLOWER; else the middle), and keeps doing that while
      * AUTO time allows; once the HIVE tips it carries on with the plan's pickups it hasn't taken, then PARK.
-     * Off = trust the count, as before. Only when shooting (not TEST MODE or PATHS ONLY).
+     * Off (the default) = trust the count, as before. Only when shooting (not TEST MODE or PATHS ONLY).
      */
-    public static boolean CHECK_TIPS = true;
+    public static boolean CHECK_TIPS = false;
     /**
      * Refill time checks (seconds): taking each pickup from where it starts (sim: a FLOWER 1.5-2 s when the intake
      * current reads 4, up to ~3 s holding the whole FLOWER_HOLD_SEC; the GARDEN 0.6-1.4 s; the middle ~2 s; rounded
