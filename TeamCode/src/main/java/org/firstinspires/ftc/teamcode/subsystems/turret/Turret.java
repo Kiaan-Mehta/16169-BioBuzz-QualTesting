@@ -54,6 +54,17 @@ public class Turret {
     private long lastNanos = 0;
     private double lastDt = 0;
 
+    // Still hold (TurretConstants.STILL_HOLD_DEG): the tracking angle kept while the robot is still.
+    private boolean holding = false;
+    private double heldRad = 0;
+    // What changed since the robot stopped, for telemetry (finding what makes a parked turret move).
+    private long stillSinceNanos = -1;
+    private double stillHeading = 0, stillDesiredRad = 0, stillMeasuredRad = 0;
+    private double[] stillCorrection = {0, 0};
+    private double lastHeading = 0;
+    /** Sum of the pose shifts {@link #correctPose} applied, so telemetry can show the whole camera correction. */
+    private double shiftedX = 0, shiftedY = 0;
+
     public Turret(HardwareMap hardwareMap, Supplier<Pose> poseSupplier, HiveTracker tracker) {
         this.servoA = new AxonServo(hardwareMap, SERVO_A_NAME, FEEDBACK_NAME);
         this.servoB = new AxonServo(hardwareMap, SERVO_B_NAME, "");
@@ -79,8 +90,24 @@ public class Turret {
         history.add(now, pose, measuredRad);
         tracker.update(history);
 
-        desiredRad = mode == Mode.TRACK ? trackingAngle(pose) : fixedRad;
-        commandedRad = reachableAngle(desiredRad + trimRad);
+        double[] v = history.velocity(0.1);
+        boolean still = Math.hypot(v[0], v[1]) < STILL_SPEED_IN_PER_SEC
+                && Math.abs(Math.toDegrees(v[2])) < STILL_TURN_DEG_PER_SEC;
+        lastHeading = pose.heading();
+        desiredRad = mode == Mode.TRACK ? trackingAngle(pose, v) : fixedRad;
+        trackStill(still, now);
+
+        double aimRad = desiredRad;
+        if (mode == Mode.TRACK && still && STILL_HOLD_DEG > 0) {
+            if (!holding || Math.abs(Angle.normalizeSigned(desiredRad - heldRad)) > Math.toRadians(STILL_HOLD_DEG)) {
+                heldRad = desiredRad;
+                holding = true;
+            }
+            aimRad = heldRad;
+        } else {
+            holding = false;
+        }
+        commandedRad = reachableAngle(aimRad + trimRad);
         writeServos(commandedRad);
     }
 
@@ -96,11 +123,32 @@ public class Turret {
         if (shift == null) return null;
         localizer.shift(shift[0], shift[1]);
         history.shift(shift[0], shift[1]);
+        shiftedX += shift[0];
+        shiftedY += shift[1];
         return shift;
     }
 
-    private double trackingAngle(Pose pose) {
-        double[] v = history.velocity(0.1);
+    /** Remember where things stood when the robot stopped, for the "Still for" telemetry line. */
+    private void trackStill(boolean still, long now) {
+        if (!still) {
+            stillSinceNanos = -1;
+            return;
+        }
+        if (stillSinceNanos >= 0) return;
+        stillSinceNanos = now;
+        stillHeading = lastHeading;
+        stillDesiredRad = desiredRad;
+        stillMeasuredRad = measuredRad;
+        stillCorrection = totalCorrection();
+    }
+
+    /** The whole camera correction: what the tracker still holds plus what was already moved into the pose. */
+    private double[] totalCorrection() {
+        double[] c = tracker.correction();
+        return new double[]{c[0] - shiftedX, c[1] - shiftedY};
+    }
+
+    private double trackingAngle(Pose pose, double[] v) {
         double t = AIM_LOOKAHEAD_SEC;
         double heading = pose.heading() + v[2] * t;
         double x = pose.x() + v[0] * t;
@@ -241,6 +289,20 @@ public class Turret {
                 servoA.feedbackVolts());
         telemetry.addData("Turret reachable / on target", "%b / %b", reachable, isOnTarget());
         telemetry.addData("Trim (deg)", "%.1f", trimDegrees());
+        if (stillSinceNanos < 0) {
+            telemetry.addData("Still hold", "robot moving");
+        } else {
+            // While parked, which of these moves tells what moves the turret: heading = Pinpoint gyro drift,
+            // camera correction = the camera moving the aim, measured alone = the turret moving on its own.
+            double[] c = totalCorrection();
+            telemetry.addData("Still for", "%.0f s%s: aim %+.1f deg, heading %+.1f deg, camera (%+.1f, %+.1f) in, "
+                            + "turret measured %+.1f deg",
+                    (System.nanoTime() - stillSinceNanos) / 1e9, holding ? " (holding)" : "",
+                    Math.toDegrees(Angle.normalizeSigned(desiredRad - stillDesiredRad)),
+                    Math.toDegrees(Angle.normalizeSigned(lastHeading - stillHeading)),
+                    c[0] - stillCorrection[0], c[1] - stillCorrection[1],
+                    Math.toDegrees(measuredRad - stillMeasuredRad));
+        }
         telemetry.addData("Raised CELL", "%s (camera confirmed: %b)", tracker.raisedCell(), tracker.hasSeenHive());
         telemetry.addData("Aim point", "(%.1f, %.1f)  dist %.1f  lead %.1f in", aim[0], aim[1], targetDistance, lead);
         telemetry.addData("Camera correction (not yet in pose)", "(%.1f, %.1f)", corr[0], corr[1]);
