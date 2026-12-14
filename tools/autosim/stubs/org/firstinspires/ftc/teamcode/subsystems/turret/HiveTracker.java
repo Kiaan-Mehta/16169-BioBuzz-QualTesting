@@ -45,4 +45,4 @@ public class HiveTracker { public enum Cell { SCORING, AUDIENCE }
  /** Expected TIPs so far (sim reports). */
  public int expectedTips(){ return expected; }
  public double[] aimPoint(){ poll(); return new double[]{ alliance == Alliance.RED ? 59.25 : 84.75, raised == Cell.AUDIENCE ? 63.2 : 80.8 }; } public double[] correction(){ return new double[]{0,0}; } public boolean hasSeenHive(){ return false; }
- public VisionPortal.CameraState cameraState(){ return VisionPortal.CameraState.STREAMING; } public void close(){} }
+ public VisionPortal.CameraState cameraState(){ return VisionPortal.CameraState.STREAMING; } public void close(){} public void closeInBackground(){ close(); } }
