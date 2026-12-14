@@ -428,8 +428,13 @@ public class FastSim {
             if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { shootLoops++; worst = Math.max(worst, Math.abs(check.turretAngleFrom(p)));
                 if (!check.canShootFrom(p)) { badLoops++; if (a.length > 4 && a[4].equals("x")) tl.add(String.format("   !! %5.2fs %s at (%.1f, %.1f, %.0f deg) turret %.0f deg, side ok %b, raised %s",
                     t, last, p.x(), p.y(), Math.toDegrees(p.heading()), check.turretAngleFrom(p), check.onRaisedSide(p), robot.tracker.raisedCell())); } }
-            if (loopN++ % 5 == 0 && (doneAt < 0 || t <= doneAt + 0.5))
-                rec.append(String.format("[%.1f,%.1f,%.1f,%.0f,%d],", t, p.x(), p.y(), Math.toDegrees(p.heading()), robot.intake.mode().ordinal()));
+            // frame: t, x, y, heading, intake mode, then (for the video, render.py) dropdown up 0-1, turret deg (the up
+            // CELL, within its travel), POLLEN on board, raised CELL; -Drecordevery=1 records every loop (default 5)
+            if (loopN++ % Integer.getInteger("recordevery", 5) == 0 && (doneAt < 0 || t <= doneAt + 0.5))
+                rec.append(String.format("[%.2f,%.2f,%.2f,%.1f,%d,%.2f,%.1f,%d,\"%s\"],", t, p.x(), p.y(), Math.toDegrees(p.heading()), robot.intake.mode().ordinal(),
+                        robot.dropdown.upness(), Math.max(org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.MIN_ANGLE_DEG,
+                                Math.min(org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.MAX_ANGLE_DEG, org.firstinspires.ftc.teamcode.subsystems.turret.Turret.desiredDeg.getAsDouble())),
+                        in.balls, robot.tracker.raisedCell()));
             // a match ends at 30 s; PATHS ONLY runs with the Driver Station's 30 s timer off, Pedro holding the last point
             if (doneAt > 0 && t > (AutoBlocks.PATHS_ONLY ? doneAt + 3.0 : Math.max(doneAt + 0.3, 30.0))) break;
             simclock.Clock.advanceMs(20);
