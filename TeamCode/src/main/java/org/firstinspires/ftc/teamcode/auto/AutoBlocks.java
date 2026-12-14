@@ -49,6 +49,13 @@ public class AutoBlocks {
      * from the wall in front: a FLOWER hangs there. Raised automatically once the robot has backed out that far.
      */
     public static double DROPDOWN_WALL_CLEAR = 5;
+    /**
+     * On the way to a FLOWER, lower the dropdown once the robot is this close (in.) to the line-up and the swing has
+     * room, so it is already down when the robot gets there. Lowered only at the line-up, it came down after the robot
+     * had rolled up to the FLOWER (video, 2026-12-13) and landed on the FLOWER's post instead of under its POLLEN.
+     * 0 = only at the line-up, as before.
+     */
+    public static double DROPDOWN_EARLY_IN = 30;
     /** Let the last POLLEN reach the transfer before feeding starts. */
     public static double INTAKE_SETTLE_MS = 200;
     /**
@@ -357,6 +364,11 @@ public class AutoBlocks {
             robot.dropdown.stow();
             stowWhenClear = false;
         }
+        if (dropEarlyAt != null && !stowWhenClear && !robot.dropdown.isDeployed()
+                && follower.pose().distance(dropEarlyAt) <= DROPDOWN_EARLY_IN && dropdownCanSwing()) {
+            robot.dropdown.deploy();
+            dropEarlyAt = null;
+        }
         preAimTurret();
         boolean intaking = robot.intake.mode() == Intake.Mode.INTAKE && !robot.intake.unjamming();
         if (currentCounts())
@@ -644,11 +656,15 @@ public class AutoBlocks {
                 backOnLine(legs), ifLinedUp(legs, sequential(step(label(legs), AutoCommands.follow(follower, () -> in, false)), driven())));
         return sequential(
                 IntakeCommands.intake(robot.intake),
-                Commands.instant(() -> stowWhenClear = false),
-                parallel(lineUp(legs), sequential( // dropdown goes down while it lines up
+                Commands.instant(() -> { stowWhenClear = false; dropEarlyAt = null; }),
+                parallel(lineUp(legs), sequential( // dropdown goes down while it lines up (already down: lowered early)
                         // (at most until the line-up is given up on: pinned, it may never have room)
-                        race(Commands.waitUntil(this::dropdownCanSwing), Commands.waitMs(LINE_UP_PIN_MS)),
-                        Commands.conditional(this::dropdownCanSwing, IntakeCommands.deployDropdown(robot.dropdown), Commands.instant(() -> {})))),
+                        race(Commands.waitUntil(() -> robot.dropdown.isDeployed() || dropdownCanSwing()), Commands.waitMs(LINE_UP_PIN_MS)),
+                        // already down: still settle as long as lowering it would take (the creep started while
+                        // the robot was still sliding off the leg and passed 0.8 in. from blue's alliance FLOWER)
+                        Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
+                                IntakeCommands.deployDropdown(robot.dropdown),
+                                Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000)))),
                 backOnLine(legs), // pushed meanwhile
                 // (pinned where its swing had no room: down now, if it has room here)
                 Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
@@ -727,6 +743,21 @@ public class AutoBlocks {
 
     /** Raise the dropdown as soon as its swing has room ({@link #update}). */
     private boolean stowWhenClear = false;
+
+    /** The line-up of the FLOWER the robot is driving to: {@link #update} lowers the dropdown near it (DROPDOWN_EARLY_IN). */
+    private Pose dropEarlyAt = null;
+
+    /** Before the drive to a pickup: arm the early drop if it's a FLOWER. */
+    private Command dropEarlyFor(Pickup p) {
+        return Commands.instant(() -> dropEarlyAt = !PATHS_ONLY && DROPDOWN_EARLY_IN > 0
+                && (p == Pickup.AF || p == Pickup.SF) ? paths.pose(p.entry) : null);
+    }
+
+    /** A FLOWER pickup that won't be taken: no early drop, and raise the dropdown if it already went down. */
+    private void dropEarlyOff() {
+        dropEarlyAt = null;
+        if (!robot.dropdown.isStowed()) stowWhenClear = true;
+    }
 
     /**
      * True if the dropdown can go up or down without its swing coming within DROPDOWN_WALL_CLEAR of a wall (or the
@@ -1512,8 +1543,8 @@ public class AutoBlocks {
         Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = i; taken.add(p); pickupSkipped = false; }),
                 pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i), // camera grabs floor balls; retry what it can't see
                 pickupDone(p));
-        Command piece = sequential(shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
-                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> skippedAt = p.exit)), pickup));
+        Command piece = sequential(dropEarlyFor(p), shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
+                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> { skippedAt = p.exit; dropEarlyOff(); })), pickup));
         Command main;
         if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
             main = Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds) + failedTipExtra(),
@@ -1710,9 +1741,9 @@ public class AutoBlocks {
                         step("count check", countDecides(() -> ballCounter.measured() && liveCount() >= Math.min(MAX_HELD, q.load))),
                         Commands.instant(() -> {})),
                 pickupDone(q));
-        return sequential(Commands.instant(() -> taken.add(q)), shootDuring(onBoard, leg, sure),
+        return sequential(Commands.instant(() -> taken.add(q)), dropEarlyFor(q), shootDuring(onBoard, leg, sure),
                 Commands.conditional(() -> mustSkipPickup(q),
-                        step("skip " + q.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> {})), pickup));
+                        step("skip " + q.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(this::dropEarlyOff)), pickup));
     }
 
     /**
