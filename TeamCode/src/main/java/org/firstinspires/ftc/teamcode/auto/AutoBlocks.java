@@ -57,6 +57,13 @@ public class AutoBlocks {
      */
     public static double DROPDOWN_EARLY_IN = 30;
     /**
+     * Leaving a FLOWER, the dropdown goes back up only once its swing is this far (in.) from the wall and the FLOWER
+     * (more than DROPDOWN_WALL_CLEAR, which lowering uses) and at least DROPDOWN_STOW_DELAY_MS after the pickup ended:
+     * raised as soon as it had 5 in. of room, it came up too close to the FLOWER (2026-12-14). EST.
+     */
+    public static double DROPDOWN_STOW_CLEAR = 10;
+    public static long DROPDOWN_STOW_DELAY_MS = 400;
+    /**
      * Off (the default for now): every volley uses the one shot table as tuned (FlywheelConstants TABLE_*, the 4-ball
      * entry of BALL_COUNT_RPM_OFFSET, which is 0), whatever the count. On: the ball-count offset follows the POLLEN
      * on board (counted, else planned), for once there is a table per count.
@@ -373,7 +380,7 @@ public class AutoBlocks {
         lastUpdateNanos = now;
         Aim.setCell(robot.tracker.aimPoint());
         Heading.robotHeading = follower.pose().heading();
-        if (stowWhenClear && dropdownCanSwing()) {
+        if (stowWhenClear && elapsedMs(stowAskedNanos) >= DROPDOWN_STOW_DELAY_MS && dropdownCanSwing(DROPDOWN_STOW_CLEAR)) {
             robot.dropdown.stow();
             stowWhenClear = false;
         }
@@ -572,7 +579,7 @@ public class AutoBlocks {
                                                 sequential(Commands.waitUntil(() -> spareMs(i) < RETRY_GIVE_UP_MS),
                                                         step("retry: out of time", Commands.instant(() -> {})))),
                                         // cut off at a FLOWER: the dropdown goes up once the robot has backed out (update)
-                                        Commands.instant(() -> stowWhenClear = true)),
+                                        Commands.instant(this::askStow)),
                                 Commands.instant(() -> {}))),
                 // No time to take it again: still give the count its moment (at most COUNT_DECIDE_MS after the
                 // pickup drive), so the volley right after is counted (HIVE count, the ball-count shot speed)
@@ -686,7 +693,7 @@ public class AutoBlocks {
                         step(label(legs), AutoCommands.follow(follower, () -> in, false)),
                         flowerHold(),
                         driven()), () -> robot.dropdown.isDeployed()),
-                Commands.instant(() -> stowWhenClear = true));
+                Commands.instant(this::askStow));
     }
 
     /**
@@ -756,6 +763,13 @@ public class AutoBlocks {
 
     /** Raise the dropdown as soon as its swing has room ({@link #update}). */
     private boolean stowWhenClear = false;
+    private long stowAskedNanos = 0;
+
+    /** Raise the dropdown once it has room (DROPDOWN_STOW_CLEAR) and DROPDOWN_STOW_DELAY_MS have passed. */
+    private void askStow() {
+        stowWhenClear = true;
+        stowAskedNanos = System.nanoTime();
+    }
 
     /** The line-up of the FLOWER the robot is driving to: {@link #update} lowers the dropdown near it (DROPDOWN_EARLY_IN). */
     private Pose dropEarlyAt = null;
@@ -769,7 +783,7 @@ public class AutoBlocks {
     /** A FLOWER pickup that won't be taken: no early drop, and raise the dropdown if it already went down. */
     private void dropEarlyOff() {
         dropEarlyAt = null;
-        if (!robot.dropdown.isStowed()) stowWhenClear = true;
+        if (!robot.dropdown.isStowed()) askStow();
     }
 
     /**
@@ -778,11 +792,16 @@ public class AutoBlocks {
      * still rolling in toward the FLOWER waits until it has stopped short of it).
      */
     public boolean dropdownCanSwing() {
+        return dropdownCanSwing(DROPDOWN_WALL_CLEAR);
+    }
+
+    /** {@link #dropdownCanSwing()} with its own clearance (in.). */
+    public boolean dropdownCanSwing(double clear) {
         Pose p = follower.pose();
         Velocity v = follower.velocity();
         double t = IntakeConstants.DROPDOWN_MOVE_SEC;
         Pose then = new Pose(p.x() + v.vx * t, p.y() + v.vy * t, p.heading() + v.omega * t);
-        return Math.min(RobotShape.swingWallGap(p), RobotShape.swingWallGap(then)) >= DROPDOWN_WALL_CLEAR;
+        return Math.min(RobotShape.swingWallGap(p), RobotShape.swingWallGap(then)) >= clear;
     }
 
     /** When the last pickup drive ended: the last ball's current shows up from then on. */
