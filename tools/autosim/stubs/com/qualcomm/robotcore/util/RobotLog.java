@@ -6,6 +6,9 @@ public class RobotLog {
         System.err.println("[" + tag + "] " + msg + ": " + t);
     }
 
+    public static void ii(String tag, String msg) {
+    }
+
     public static void ee(String tag, String msg) {
         System.err.println("[" + tag + "] " + msg);
     }
