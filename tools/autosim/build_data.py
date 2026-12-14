@@ -18,6 +18,9 @@ for m in re.finditer(r"public static final Pose (\w+) = pose\(([\d.\-+ /*A-Z_]+)
 # START = pose(START_SEAM_X + RobotShape.LEFT, RobotShape.BACK, 90)
 seam = float(re.search(r"START_SEAM_X = ([\d.]+)", fp).group(1))
 poses["START"] = [round(seam + robot["left"], 3), robot["back"], 90.0]
+# TUNED_SHOT = pose(START.x(), START.y() + n, 90)
+m = re.search(r"TUNED_SHOT = pose\(START\.x\(\), START\.y\(\) \+ ([\d.]+), ([\d.\-]+)\)", fp)
+if m: poses["TUNED_SHOT"] = [poses["START"][0], round(robot["back"] + float(m.group(1)), 3), float(m.group(2))]
 
 legs = []
 for m in re.finditer(r"^\s+([A-Z_]+)\((Heading\.\w+\([^)]*\)),\s*(.*?)\),?;?\s*(//.*)?$", open(AUTO + "Leg.java").read(), re.M):

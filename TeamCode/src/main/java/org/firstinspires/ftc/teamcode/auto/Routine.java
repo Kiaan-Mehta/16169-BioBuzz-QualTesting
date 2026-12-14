@@ -30,10 +30,10 @@ import java.util.function.Function;
  * GDN = GARDEN. HOG_RIDER is the team's own drawn auto and the default.
  */
 public enum Routine {
-    HOG_RIDER("2.5 tips: AF > SF > GDN (HogRider)", "alliance FLOWER, far FLOWER, GARDEN; shots: near (tip), far, far (tip), near; sim 21.1 s, start delay up to 7.5 s",
-            need(10.5, 10.5), need(5.5, 5.5), rest(moving(16.5, 10.5, 5.5), stopped(18, 10.5, 5.5)), AF, SF, GDN),
-    AF_SF_MID_GDN("2.5 tips: AF > SF > MID > GDN", "alliance FLOWER, far FLOWER, middle, GARDEN; shots: near (tip), far, far (tip), near; sim 23.5 s, start delay up to 5.5 s",
-            need(8, 8.5), need(5.5, 5.5), rest(moving(19, 13, 8, 5.5), stopped(20.5, 13, 8.5, 5.5)), AF, SF, MID, GDN),
+    HOG_RIDER("2.5 tips: AF > SF > GDN (HogRider)", "alliance FLOWER, far FLOWER, GARDEN; shots: near (tip), far, far (tip), near; sim 23.0 s, start delay up to 6 s",
+            need(12, 12), need(7.5, 7), rest(moving(18.5, 12, 7.5), stopped(19.5, 12, 7)), AF, SF, GDN),
+    AF_SF_MID_GDN("2.5 tips: AF > SF > MID > GDN", "alliance FLOWER, far FLOWER, middle, GARDEN; shots: near (tip), far, far (tip), near; sim 25.4 s, start delay up to 3.5 s",
+            need(10, 10), need(7.5, 7.5), rest(moving(21, 15, 10, 7.5), stopped(22, 14.5, 10, 7.5)), AF, SF, MID, GDN),
     AF_SF_MID("2 tips: AF > SF > MID", "alliance FLOWER, far FLOWER, middle; shots: near (tip), far, far (tip); sim 19.7 s, start delay up to 9 s",
             need(9, 9), need(4.5, 4.5), rest(moving(15.5, 9, 4.5), stopped(16.5, 9, 4.5)), AF, SF, MID),
     GDN_SF_MID("2 tips: GDN > SF > MID", "GARDEN, far FLOWER, middle; shots: near (tip), far, far (tip); sim 19.8 s, start delay up to 9 s",

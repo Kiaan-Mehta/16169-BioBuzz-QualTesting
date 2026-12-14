@@ -152,8 +152,8 @@ see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
-| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 21.1 s | 22.3 s |
-| 2.5 tips: AF > SF > MID > GDN | `AF_SF_MID_GDN` | alliance FLOWER → far FLOWER → middle → GARDEN | 23.5 s | 24.7 s |
+| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 23.8 s |
+| 2.5 tips: AF > SF > MID > GDN | `AF_SF_MID_GDN` | alliance FLOWER → far FLOWER → middle → GARDEN | 25.4 s | 26.3 s |
 | 2 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 19.7 s | 20.7 s |
 | 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 19.8 s | 21.5 s |
 | 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 15.3 s | 16.2 s |
@@ -167,6 +167,12 @@ see `tools/autosim`): time the real robot.
 Since 2026-12-13 a volley only goes from in front of the up CELL's opening (`HiveSide.SHOOT_MIN_FRONT_IN`,
 `SHOOT_MAX_SIDE_DEG`): the alliance FLOWER only, the GARDEN only and the middle only had nowhere to shoot their
 load on the way to PARK, so they left the menu.
+
+**The last volley from the tuned spot** (`AutoBlocks.TUNED_LAST_SHOT`, on): when the last load is for the near CELL
+and there's time, the robot drives to `FieldPoses.TUNED_SHOT` (in front of our HIVE on the start's line, 6 in. off the
+audience wall so it can turn), shoots from there, where the shot table is tuned, then parks: the autos ending at the
+GARDEN shot from its corner before, 43 deg to the side and 72 in. away. It costs HogRider about 1.5 s. Legs
+`*_TO_TUNED_SHOT` and `TUNED_SHOT_TO_PARK` (LegGen).
 
 Times are with the 1.0 s feed (`IntakeConstants.FEED_ALL_SEC`) since 2026-12-12: each volley feeds 0.7 s longer than
 the 0.3 s it had before, which put HogRider from 16.1 to 18.3 s moving and 19.2 to 21.9 s stopping. The routines were

@@ -62,6 +62,13 @@ public class AutoBlocks {
      * on board (counted, else planned), for once there is a table per count.
      */
     public static boolean SHOT_COUNT_OFFSET = false;
+    /**
+     * On: when the last load is for the near CELL and the routine has the time (its time checks include it), drive
+     * to FieldPoses.TUNED_SHOT, in front of our HIVE on the start's line where the shot table is tuned, and shoot
+     * from there, instead of from wherever the last pickup left the robot (the GARDEN's corner: 43 deg to the side,
+     * 72 in. away). Off: as before.
+     */
+    public static boolean TUNED_LAST_SHOT = true;
     /** Let the last POLLEN reach the transfer before feeding starts. */
     public static double INTAKE_SETTLE_MS = 200;
     /**
@@ -1846,10 +1853,31 @@ public class AutoBlocks {
     /** {@code noneIsEmpty}: see {@link #shootDuring(int, Leg, boolean)}. */
     private Command toPark(Pose from, int balls, double[] parkNeeds, boolean noneIsEmpty) {
         Command go = shootDuring(balls, travel(from, FieldPoses.PARK), noneIsEmpty);
+        Leg there = TUNED_LAST_SHOT ? Leg.between(from, FieldPoses.TUNED_SHOT) : null;
+        if (there != null) // the last volley from the tuned spot when it's for the near CELL (else as before)
+            go = Commands.conditional(() -> shooting() && !knownEmpty() && planned(balls) > 0
+                    && hive.canShootFrom(paths.pose(FieldPoses.TUNED_SHOT)), tunedShot(balls, there), go);
         if (parkNeeds == null) return go;
         Command shootHereInstead = Commands.conditional(() -> !knownEmpty() && hive.onRaisedSide(follower.pose()),
                 sequential(faceHive(), shootHere(balls)), step("no volley from here: park anyway", go));
         return ifTimeLeft(needs(parkNeeds), go, shootHereInstead);
+    }
+
+    /**
+     * Drive to FieldPoses.TUNED_SHOT without shooting on the way, face the HIVE, shoot what's on board, then park
+     * (a volley that didn't fire is tried again there first, as any leg to PARK does).
+     */
+    private Command tunedShot(int balls, Leg there) {
+        Path[] active = {null};
+        Command drive = sequential(leaveFlower(), Commands.instant(() -> {
+                    active[0] = paths.travel(there);
+                    setShotCount(onBoard() >= 0 ? onBoard() : planned(balls));
+                    Aim.startLeg(follower.pose().heading());
+                }),
+                step(there.name(), AutoCommands.followLeg(follower, () -> active[0], () -> paths.travel(there), p -> active[0] = p,
+                        AutoPaths.REROUTE_IN + 4, PIN_RETRY_FAR_IN, sec -> sec < PIN_TRY_SEC)));
+        return sequential(drive, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
+                toPark(FieldPoses.TUNED_SHOT, 0, null, true)); // 0 = empty unless the volley kept some (planned: kept)
     }
 
     /**
