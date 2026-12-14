@@ -318,7 +318,7 @@ public class ServoCalibration extends OpMode {
     public void stop() {
         allOff();
         for (Step step : steps) step.exit();
-        if (turret != null) turret.tracker().close();
+        if (turret != null) turret.tracker().closeInBackground(); // quick stop(): see Robot.stop
         if (saves()) writeFile();
     }
 

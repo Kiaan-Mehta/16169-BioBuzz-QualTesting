@@ -541,6 +541,19 @@ public class HiveTracker {
         portal.close();
     }
 
+    /**
+     * {@link #close()} on its own thread, so an OpMode's stop() returns at once (Robot.stop): closing the portal while
+     * the camera is busy can take longer than the 900 ms the SDK allows stop(), which restarts the app. Any error is
+     * logged, not thrown.
+     */
+    public void closeInBackground() {
+        Thread t = new Thread(() -> {
+            try { close(); } catch (Throwable e) { com.qualcomm.robotcore.util.RobotLog.ee("HiveTracker", e, "camera close"); }
+        }, "HiveTracker close");
+        t.setDaemon(true);
+        t.start();
+    }
+
     private Cell cellFromName(String clusterName) {
         if (!alliance.ownsCluster(clusterName)) return null;
         if (clusterName.endsWith("SCORING")) return Cell.SCORING;

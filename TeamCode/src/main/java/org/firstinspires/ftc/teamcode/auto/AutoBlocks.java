@@ -406,6 +406,14 @@ public class AutoBlocks {
             for (; cameraSeenIn < pollenMap.collected(); cameraSeenIn++)
                 cameraIns.add(new long[] {System.nanoTime(), ballCounter.count()});
         }
+        if (keepIntakeSince != 0) { // FLOWER_INTAKE_AFTER_SEC
+            if (robot.intake.mode() != Intake.Mode.INTAKE) keepIntakeSince = 0; // a volley took the intake
+            else if (elapsedMs(keepIntakeSince) >= FLOWER_INTAKE_AFTER_SEC * 1000
+                    && !RobotShape.inFlowerZone(follower.pose()) && robot.dropdown.isStowed()) {
+                if (onBoard() < 0) robot.intake.stop();
+                keepIntakeSince = 0;
+            }
+        }
         // G407 guard: never keep intaking with 4 on board (needs a count: the intake current or the camera). With
         // both, onBoard() adds balls the camera saw go in that the current hasn't caught up with yet.
         if (onBoard() < MAX_HELD || ballCounter.measuringFull()) {
@@ -531,9 +539,24 @@ public class AutoBlocks {
      */
     private Command fullByPlan(Pickup p) {
         return Commands.instant(() -> {
-            if (onBoard() < 0 && p.load >= MAX_HELD && robot.intake.mode() == Intake.Mode.INTAKE) robot.intake.stop();
+            if (onBoard() >= 0 || p.load < MAX_HELD || robot.intake.mode() != Intake.Mode.INTAKE) return;
+            if (p == Pickup.AF || p == Pickup.SF) { // not yet: see FLOWER_INTAKE_AFTER_SEC
+                keepIntakeSince = System.nanoTime();
+                return;
+            }
+            robot.intake.stop();
         });
     }
+
+    /**
+     * After a FLOWER pickup with nothing counting the POLLEN, the intake used to stop the moment the hold ended, with
+     * the POLLEN the dropdown had pulled out still at the intake's mouth: they were left on the floor (video,
+     * 2026-12-14). Now it runs on, backing out included, until at least this long after the hold, the robot out of
+     * the FLOWER's zone and the dropdown back up; then it stops (the G407 fallback above). A volley takes it over
+     * meanwhile as usual.
+     */
+    public static double FLOWER_INTAKE_AFTER_SEC = 1.0;
+    private long keepIntakeSince = 0;
 
     /** A red-side rectangle {x0, y0, x1, y1} as field coordinates for our alliance. */
     private double[] fieldRect(double[] red) {

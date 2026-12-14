@@ -153,6 +153,9 @@ public abstract class BioBuzzAuto extends OpMode {
         }
     }
 
+    /** The step listener there was before the match log's (null on the robot). */
+    private java.util.function.Consumer<String> logBefore = null;
+
     @Override
     public void start() {
         AutoCommands.PAUSE_AT_END_SEC = AutoBlocks.PATHS_ONLY ? pauseSec : 0; // read when the routine is built, just below
@@ -168,6 +171,25 @@ public abstract class BioBuzzAuto extends OpMode {
         robot.correctPose = !AutoBlocks.PATHS_ONLY;
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);
+        // Every step into the Robot Controller's match log (FIRST/matchlogs on the Control Hub: REV Hardware Client >
+        // Logs, or Android Studio's Device Explorer), with the time, where the robot thinks it is and what it thinks
+        // it holds: a run on the field can then be read step by step, skips and volleys that didn't fire included.
+        final AutoBlocks b = blocks;
+        final java.util.function.Consumer<String> before = logBefore = AutoCommands.stepListener; // kept, passed on
+        AutoCommands.stepListener = label -> {
+            if (before != null) before.accept(label);
+            try {
+                Pose p = follower.pose();
+                com.qualcomm.robotcore.util.RobotLog.ii("16169Auto", String.format(java.util.Locale.US,
+                        "%5.2f s | %s | (%.1f, %.1f, %.0f deg) | POLLEN %s | HIVE %s | flywheel %.0f rpm",
+                        30 - clock.secondsLeft(), label, p.x(), p.y(), Math.toDegrees(p.heading()),
+                        b.countText(), b.hive().status(), robot.flywheel.rpm()));
+            } catch (RuntimeException e) {
+                // logging must never stop the auto
+            }
+        };
+        com.qualcomm.robotcore.util.RobotLog.ii("16169Auto", "START " + routine.label + (AutoBlocks.PATHS_ONLY ? " PATHS ONLY"
+                : AutoBlocks.SHOOTING ? "" : " SHOOTING OFF") + " | start delay " + startDelaySec + " s");
         schedule(sequential(
                 AutoCommands.step("start delay", Commands.waitMs(startDelaySec * 1000)),
                 routine.build(blocks)));
@@ -196,11 +218,20 @@ public abstract class BioBuzzAuto extends OpMode {
     }
 
     @Override
-    public void stop() {
+    public void stop() { // quick and never throws: see Robot.stop (900 ms, or the app restarts and disconnects)
+        AutoCommands.stepListener = logBefore;
         if (follower != null && robot != null) {
-            MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
+            try {
+                MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
+            } catch (RuntimeException e) {
+                com.qualcomm.robotcore.util.RobotLog.ee("BioBuzzAuto", e, "save for TeleOp");
+            }
             robot.stop();
         }
-        Scheduler.reset();
+        try {
+            Scheduler.reset();
+        } catch (RuntimeException e) {
+            com.qualcomm.robotcore.util.RobotLog.ee("BioBuzzAuto", e, "scheduler reset");
+        }
     }
 }

@@ -4,6 +4,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer;
@@ -88,9 +89,15 @@ public class Robot {
         dropdown.addTelemetry(telemetry);
     }
 
+    /**
+     * At the end of an OpMode, STOP included. The SDK gives stop() 900 ms; past that it restarts the Robot Controller
+     * app ("stuck in stop()"), which disconnects the Driver Station. Closing the turret camera's VisionPortal can take
+     * that long, or fail, while it is busy (pressing STOP in the middle of auto disconnected the robot, 2026-12-14),
+     * so the motors stop first and the camera closes on its own thread. Nothing here can throw out of stop().
+     */
     public void stop() {
-        flywheel.stop();
-        intake.stop();
-        tracker.close();
+        try { flywheel.stop(); } catch (RuntimeException e) { RobotLog.ee("Robot", e, "flywheel stop"); }
+        try { intake.stop(); } catch (RuntimeException e) { RobotLog.ee("Robot", e, "intake stop"); }
+        tracker.closeInBackground();
     }
 }
