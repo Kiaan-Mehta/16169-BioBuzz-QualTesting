@@ -166,6 +166,7 @@ public class FastSim {
         if (custom == null) BioBuzzAuto.routine = Routine.valueOf(a[1]);
         if (custom != null && custom.length == 1 && custom[0].isEmpty()) custom = new String[0];
         if (a.length > 2) AutoBlocks.SHOOT_WHILE_DRIVING = Boolean.parseBoolean(a[2]);
+        AutoBlocks.SHOT_COUNT_OFFSET = Boolean.getBoolean("shotcount"); // -Dshotcount=true: ball-count offset per volley; off like the robot
         AutoBlocks.CHECK_TIPS = Boolean.getBoolean("checktips"); // -Dchecktips=true: HIVE tip check on (tipcheck.sh); off by default like the robot
         double limit = a.length > 3 ? Double.parseDouble(a[3]) : 34;
         SimDrive drive = new SimDrive();
@@ -447,7 +448,7 @@ public class FastSim {
             org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated() ? "intake-current" : cam ? "camera" : "planned",
             fedTrue, fedCounted, countOff, skipped, retries, String.join("; ", volleyLog));
         if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
-        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d%n", shootLoops, badLoops, worst, robot.flywheel.boosts);
+        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d  shot count offset=%s%n", shootLoops, badLoops, worst, robot.flywheel.boosts, AutoBlocks.SHOT_COUNT_OFFSET ? "on" : "off");
         if (((AutoBlocks) bf2.get(op)).countText().startsWith("by the plan:")) System.out.println("count: " + ((AutoBlocks) bf2.get(op)).countText());
         StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
         cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");

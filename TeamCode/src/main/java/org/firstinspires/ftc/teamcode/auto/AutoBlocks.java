@@ -56,6 +56,12 @@ public class AutoBlocks {
      * 0 = only at the line-up, as before.
      */
     public static double DROPDOWN_EARLY_IN = 30;
+    /**
+     * Off (the default for now): every volley uses the one shot table as tuned (FlywheelConstants TABLE_*, the 4-ball
+     * entry of BALL_COUNT_RPM_OFFSET, which is 0), whatever the count. On: the ball-count offset follows the POLLEN
+     * on board (counted, else planned), for once there is a table per count.
+     */
+    public static boolean SHOT_COUNT_OFFSET = false;
     /** Let the last POLLEN reach the transfer before feeding starts. */
     public static double INTAKE_SETTLE_MS = 200;
     /**
@@ -1247,7 +1253,7 @@ public class AutoBlocks {
      */
     private void setShotCount(int balls) {
         if (!shooting()) return;
-        if (balls >= 1) robot.flywheel.setBallCount(Math.min(balls, MAX_HELD));
+        if (balls >= 1 && SHOT_COUNT_OFFSET) robot.flywheel.setBallCount(Math.min(balls, MAX_HELD));
         else robot.flywheel.resetBallCount();
     }
 
