@@ -77,6 +77,13 @@ public final class FieldPoses {
     public static final double LOADING_ZONE_DEPTH = 11, LOADING_ZONE_Y0 = 96, LOADING_ZONE_Y1 = 120;
     // ---- end of auto                                                         visualizer Path 12
     //      Only ~4 in of the robot reaches the red LOADING ZONE (y 96-120) here; the old auto parked at (12, 108).
+    /**
+     * The tuned shot: in front of our HIVE on the start's line (START's x), where the shot table was tuned, 6 in. off
+     * the audience wall so the robot can turn there (CORNER_RADIUS 11.6 in.). Where the last volley goes from when it
+     * is for the near CELL and there's time (AutoBlocks.TUNED_LAST_SHOT), instead of from the edge of the field.
+     */
+    public static final Pose TUNED_SHOT = pose(START.x(), START.y() + 6, 90);
+
     public static final Pose PARK = pose(13.5, 91.715, 113.5); // drawn x = 12.127: 1.4 in. more room from the wall
 
     /** Middle of our HIVE (TurretConstants: 12.75 in. toward our wall from field center). Legs that carry a volley

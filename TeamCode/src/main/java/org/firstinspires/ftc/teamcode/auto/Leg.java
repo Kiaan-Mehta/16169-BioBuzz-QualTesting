@@ -37,22 +37,27 @@ public enum Leg {
     ALLIANCE_FLOWER_TO_MIDDLE(Heading.aim(-90), ALLIANCE_FLOWER_GRAB, ctrl(45.004, 46.813), ctrl(3.000, 99.000), ctrl(58.750, 120.000), MIDDLE_TOP), // ~2.3 s
     ALLIANCE_FLOWER_TO_GARDEN(Heading.aim(270), ALLIANCE_FLOWER_GRAB, ctrl(25.004, 46.813), ctrl(36.000, 33.000), ctrl(11.000, 32.000), GARDEN_LINEUP), // ~1.5 s
     ALLIANCE_FLOWER_TO_PARK(Heading.faceHive(), ALLIANCE_FLOWER_GRAB, ctrl(39.004, 46.813), ctrl(18.000, 81.000), ctrl(15.750, 86.358), PARK), // ~1.7 s
+    ALLIANCE_FLOWER_TO_TUNED_SHOT(Heading.faceHive(), ALLIANCE_FLOWER_GRAB, ctrl(21.004, 46.813), ctrl(45.000, 18.000), ctrl(49.895, 15.480), TUNED_SHOT), // ~1.6 s
     SCORING_FLOWER_TO_ALLIANCE_FLOWER(Heading.aim(180), SCORING_FLOWER_GRAB, ctrl(46.662, 119.278), ctrl(27.000, 105.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~2.1 s
     SCORING_FLOWER_TO_MIDDLE(Heading.aim(-90), SCORING_FLOWER_GRAB, ctrl(46.662, 119.278), ctrl(52.706, 119.639), ctrl(58.750, 120.000), MIDDLE_TOP), // ~1.0 s
     SCORING_FLOWER_TO_GARDEN(Heading.aim(270), SCORING_FLOWER_GRAB, ctrl(46.662, 113.278), ctrl(12.000, 96.000), ctrl(42.000, 18.000), ctrl(11.000, 32.000), GARDEN_LINEUP), // ~2.5 s
     SCORING_FLOWER_TO_PARK(Heading.faceHive(), SCORING_FLOWER_GRAB, ctrl(46.662, 119.278), ctrl(15.000, 96.000), ctrl(14.250, 93.858), PARK), // ~1.5 s
+    SCORING_FLOWER_TO_TUNED_SHOT(Heading.faceHive(), SCORING_FLOWER_GRAB, ctrl(46.662, 107.278), ctrl(0.000, 78.000), ctrl(48.000, 12.000), ctrl(51.395, 12.480), TUNED_SHOT), // ~2.7 s
     MIDDLE_TO_ALLIANCE_FLOWER(Heading.aim(180), MIDDLE_END, ctrl(58.750, 24.000), ctrl(24.000, 36.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~1.3 s
     MIDDLE_TO_SCORING_FLOWER(Heading.aim(90), MIDDLE_END, ctrl(58.750, 24.000), ctrl(66.000, 108.000), ctrl(66.000, 96.000), ctrl(46.541, 110.995), SCORING_FLOWER_LINEUP), // ~2.2 s
     MIDDLE_TO_GARDEN(Heading.aim(270), MIDDLE_END, ctrl(58.750, 24.000), ctrl(39.000, 15.000), ctrl(11.000, 32.000), GARDEN_LINEUP), // ~1.4 s
     MIDDLE_TO_PARK(Heading.faceHive(), MIDDLE_END, ctrl(58.750, 24.000), ctrl(21.000, 39.000), ctrl(14.627, 83.795), PARK), // ~2.0 s
+    MIDDLE_TO_TUNED_SHOT(Heading.faceHive(), MIDDLE_END, ctrl(58.750, 24.000), ctrl(60.000, 15.000), ctrl(57.395, 13.980), TUNED_SHOT), // ~0.7 s
     GARDEN_TO_ALLIANCE_FLOWER(Heading.aim(180), GARDEN_GRAB, ctrl(7.500, 18.000), ctrl(15.000, 12.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~1.4 s
     GARDEN_TO_SCORING_FLOWER(Heading.aim(90), GARDEN_GRAB, ctrl(7.500, 18.000), ctrl(48.000, 42.000), ctrl(6.000, 78.000), ctrl(46.541, 110.995), SCORING_FLOWER_LINEUP), // ~2.6 s
     GARDEN_TO_MIDDLE(Heading.aim(-90), GARDEN_GRAB, ctrl(7.500, 18.000), ctrl(48.000, 12.000), ctrl(0.000, 120.000), ctrl(58.750, 120.000), MIDDLE_TOP), // ~2.8 s
     GARDEN_TO_PARK(Heading.faceHive(), GARDEN_GRAB, ctrl(7.500, 26.000), ctrl(42.000, 27.000), ctrl(16.724, 84.394), PARK), // ~2.1 s
+    GARDEN_TO_TUNED_SHOT(Heading.faceHive(), GARDEN_GRAB, ctrl(7.500, 18.000), ctrl(54.000, 12.000), ctrl(54.395, 12.480), TUNED_SHOT), // ~1.5 s
     PARK_TO_ALLIANCE_FLOWER(Heading.aim(180), PARK, ctrl(14.250, 90.858), ctrl(15.000, 90.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~1.5 s
     PARK_TO_SCORING_FLOWER(Heading.aim(90), PARK, ctrl(14.250, 92.358), ctrl(15.000, 93.000), ctrl(46.541, 110.995), SCORING_FLOWER_LINEUP), // ~1.4 s
     PARK_TO_MIDDLE(Heading.aim(-90), PARK, ctrl(14.250, 92.358), ctrl(15.000, 93.000), ctrl(58.750, 120.000), MIDDLE_TOP), // ~1.6 s
-    PARK_TO_GARDEN(Heading.aim(270), PARK, ctrl(16.214, 84.189), ctrl(39.000, 21.000), ctrl(11.000, 32.000), GARDEN_LINEUP); // ~1.9 s
+    PARK_TO_GARDEN(Heading.aim(270), PARK, ctrl(16.214, 84.189), ctrl(39.000, 21.000), ctrl(11.000, 32.000), GARDEN_LINEUP), // ~1.9 s
+    TUNED_SHOT_TO_PARK(Heading.faceHive(), TUNED_SHOT, ctrl(50.304, 19.584), ctrl(27.000, 54.000), ctrl(16.196, 84.183), PARK); // ~2.2 s
 
     public final Heading heading;
     private final Pose[] points;

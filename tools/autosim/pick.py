@@ -65,7 +65,10 @@ def guards(order, *runs):
             continue
         tl = r["timeline"]
         last = start_of(tl, NAME[prev] + "_TO_" + NAME[order[-1]]) if order else None
-        park = start_of(tl, NAME[order[-1] if order else "START"] + "_TO_PARK")
+        # (the end may go by the tuned shot first: AutoBlocks.TUNED_LAST_SHOT)
+        end = NAME[order[-1] if order else "START"]
+        park = start_of(tl, end + "_TO_TUNED_SHOT")
+        if park is None: park = start_of(tl, end + "_TO_PARK")
         if last is not None and len(order) > 1:
             g["last"] = max(g["last"] or 0, half_up(r["done"] - last + 1.0))
         if park is not None:
@@ -78,7 +81,9 @@ def rest(order, *runs):
     out = []
     for i, p in enumerate(order):
         leg = NAME[p] + "_TO_" + NAME[order[i + 1] if i + 1 < len(order) else "PARK"]
-        v = [x["done"] - t for x in runs if x and x.get("ok") for t in [start_of(x["timeline"], leg)] if t is not None]
+        alt = NAME[p] + "_TO_TUNED_SHOT" if i + 1 == len(order) else leg
+        v = [x["done"] - t for x in runs if x and x.get("ok")
+             for t in [start_of(x["timeline"], alt) if start_of(x["timeline"], alt) is not None else start_of(x["timeline"], leg)] if t is not None]
         out.append(half_up(max(v) + 1.0) if v else 30)
     return out
 

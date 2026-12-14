@@ -4,7 +4,7 @@
 
 | Line | D-pad left/right changes |
 |---|---|
-| Routine | HogRider (default) and the 14 other autos below, plus Path test |
+| Routine | HogRider (default) and the 10 other autos below, plus Path test |
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
 | Paths only | ON = drive the routine's paths, turns and waits and nothing else: no intake, dropdown, flywheel, turret, feeding, FLOWER hold, count checks, retries or camera grabs, and volleys are skipped without waiting. The robot makes the same decisions as in a match, so it drives the same legs. Load no POLLEN. The Driver Station says PATHS ONLY on the routine line |
 | Pause at each point | Paths only: stop and hold this long (0-10 s, 0.5 s steps) at the end of every path, so you can check the robot really is at the point the code drove it to. Telemetry's PAUSED line shows the point, where Pedro thinks the robot is, and the time left. Turn the Driver Station's 30 s auto timer off: with pauses the routine runs past 30 s, and Paths only never skips a path for time |
@@ -70,8 +70,9 @@ paste into `IntakeCountConstants`. Each level must be clearly higher than the on
   Not while the current is already a quarter of a ball above empty: that's a ball still coming in (the last one of
   the middle sweep, say), and it gets shot.
 - **HIVE:** each volley reports the counted number, so tip tracking follows what really went in.
-- **Shot speed:** auto sets the team's ball-count offset (`FlywheelConstants.BALL_COUNT_RPM_OFFSET`, set by hand in
-  TeleOp) to the count: when each leg starts, so the flywheel is already at that speed, and again as the volley
+- **Shot speed:** for now every volley uses the one shot table as tuned (`AutoBlocks.SHOT_COUNT_OFFSET` off, the
+  default: the ball count stays 4, whose offset is 0). With it on, auto sets the team's ball-count offset
+  (`FlywheelConstants.BALL_COUNT_RPM_OFFSET`, set by hand in TeleOp) to the count: when each leg starts, so the flywheel is already at that speed, and again as the volley
   starts, one count for the whole volley. Without a count it uses the plan (4 for a full pickup, the default 4 for
   the middle's loose POLLEN). Every auto feed also starts the team's shot boost, as TeleOp's do.
 - **A dead reading:** a running roller bed always draws current. If the reading stays under 30% of the calibrated
@@ -149,23 +150,29 @@ MID the middle, GDN GARDEN). A .5 means the up CELL is at least half way to the 
 means it depends on how many loose balls the middle run finds. Times are from the simulator (the real auto code,
 see `tools/autosim`): time the real robot.
 
-| Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot |
+| Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
-| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 18.3 s | 21.9 s |
-| 2.5 tips: GDN > SF > MID > AF | `GDN_SF_MID_AF` | GARDEN → far FLOWER → middle → alliance FLOWER | 23.3 s | 26.1 s |
-| 2 tips: SF > MID > AF | `SF_MID_AF` | far FLOWER → middle → alliance FLOWER | 18.3 s | 19.4 s |
-| 2 tips: GDN > MID > AF | `GDN_MID_AF` | GARDEN → middle → alliance FLOWER | 18.6 s | 19.4 s |
-| 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 18.6 s | 21.3 s |
-| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 12.6 s | 15.8 s |
-| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 13.0 s | 16.8 s |
-| 1.5 tips: SF > MID | `SF_MID` | far FLOWER → middle | 14.2 s | 14.6 s |
-| 1.5 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 14.4 s | 14.9 s |
-| 1.5 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 14.5 s | 14.6 s |
-| 1.5 tips: AF | `AF_ONLY` | alliance FLOWER | 8.4 s | 9.2 s |
-| 1.5 tips: SF | `SF_ONLY` | far FLOWER | 8.5 s | 10.1 s |
-| 1.5 tips: GDN | `GDN_ONLY` | GARDEN | 8.6 s | 9.2 s |
-| 1 tip: MID | `MID_ONLY` | middle | 11.3 s | 11.8 s |
-| 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 3.7 s | 4.5 s |
+| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 23.8 s |
+| 2.5 tips: AF > SF > MID > GDN | `AF_SF_MID_GDN` | alliance FLOWER → far FLOWER → middle → GARDEN | 25.4 s | 26.3 s |
+| 2 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 19.7 s | 20.7 s |
+| 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 19.8 s | 21.5 s |
+| 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 15.3 s | 16.2 s |
+| 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 15.4 s | 17.0 s |
+| 1.5 tips: SF > MID | `SF_MID` | far FLOWER → middle | 13.9 s | 13.9 s |
+| 1.5 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 14.6 s | 15.2 s |
+| 1.5 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 14.7 s | 14.8 s |
+| 1.5 tips: SF | `SF_ONLY` | far FLOWER | 9.5 s | 9.5 s |
+| 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 4.7 s | 4.7 s |
+
+Since 2026-12-13 a volley only goes from in front of the up CELL's opening (`HiveSide.SHOOT_MIN_FRONT_IN`,
+`SHOOT_MAX_SIDE_DEG`): the alliance FLOWER only, the GARDEN only and the middle only had nowhere to shoot their
+load on the way to PARK, so they left the menu.
+
+**The last volley from the tuned spot** (`AutoBlocks.TUNED_LAST_SHOT`, on): when the last load is for the near CELL
+and there's time, the robot drives to `FieldPoses.TUNED_SHOT` (in front of our HIVE on the start's line, 6 in. off the
+audience wall so it can turn), shoots from there, where the shot table is tuned, then parks: the autos ending at the
+GARDEN shot from its corner before, 43 deg to the side and 72 in. away. It costs HogRider about 1.5 s. Legs
+`*_TO_TUNED_SHOT` and `TUNED_SHOT_TO_PARK` (LegGen).
 
 Times are with the 1.0 s feed (`IntakeConstants.FEED_ALL_SEC`) since 2026-12-12: each volley feeds 0.7 s longer than
 the 0.3 s it had before, which put HogRider from 16.1 to 18.3 s moving and 19.2 to 21.9 s stopping. The routines were
@@ -450,7 +457,7 @@ measured from the start of the piece, the volley before it included; a third val
 robot is known empty there (no standing volley first). `rest(...)` is the time the plan still needs after each
 pickup, for each shooting mode (see the camera section).
 
-The other 14 autos are the fastest good order for each set of pickups, out of every order run in the simulator
+The other 10 autos are the fastest good order for each set of pickups, out of every order run in the simulator
 (`tools/autosim`): orders that would shoot a lowered CELL, that only work if the middle finds no balls, that drive
 into a wall, or that have no clean path between two pickups were dropped. They're sorted by HIVE tips. The menu page
 (`tools/autosim/menu`, also the BIOBUZZ Auto Menu artifact) replays each one on the field from the simulator,

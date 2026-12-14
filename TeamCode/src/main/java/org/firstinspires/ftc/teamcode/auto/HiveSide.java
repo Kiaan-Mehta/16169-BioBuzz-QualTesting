@@ -45,6 +45,15 @@ public class HiveSide {
      * missed (2026-12-08). On the real field check where a shot stops going in.
      */
     public static double SIDE_MARGIN_IN = 4;
+    /**
+     * Only shoot from in front of the up CELL's opening, on the side it faces: at least this far (in.) out from it
+     * (TurretConstants RAISED_CELL_REACH: the opening is only 8.8 in. past the HIVE's middle, so the old 4 in. past the
+     * middle had the robot between the middle and the opening, the POLLEN having to come back into it: impossible,
+     * 2026-12-13), and no more than SHOOT_MAX_SIDE_DEG off to the side of straight in front, where the CELL's side
+     * would be in the way. Also never closer than the shot table's shortest distance. EST: check on the field.
+     */
+    public static double SHOOT_MIN_FRONT_IN = 20;
+    public static double SHOOT_MAX_SIDE_DEG = 55;
     /** No shooting from under the HIVE frame (49.5 x 39 in. at field center) plus about an inch. */
     public static double FRAME_HALF_X = 25.7, FRAME_HALF_Y = 20.5;
     /** Stay this far inside the turret's travel limits, so it isn't aiming at a hard stop. */
@@ -76,7 +85,13 @@ public class HiveSide {
         double x = alliance == Alliance.RED ? pose.x() : 144 - pose.x();
         double y = alliance == Alliance.RED ? pose.y() : 144 - pose.y();
         if (Math.abs(x - 72) < FRAME_HALF_X && Math.abs(y - 72) < FRAME_HALF_Y) return false;
-        return tracker.raisedCell() == nearCell() ? y < MIDLINE_Y - SIDE_MARGIN_IN : y > MIDLINE_Y + SIDE_MARGIN_IN;
+        boolean near = tracker.raisedCell() == nearCell();
+        if (near ? y >= MIDLINE_Y - SIDE_MARGIN_IN : y <= MIDLINE_Y + SIDE_MARGIN_IN) return false;
+        double[] a = tracker.aimPoint();
+        double ax = alliance == Alliance.RED ? a[0] : 144 - a[0], ay = alliance == Alliance.RED ? a[1] : 144 - a[1];
+        double out = near ? ay - y : y - ay, side = Math.abs(x - ax); // in front of the opening, and off to its side
+        if (out < SHOOT_MIN_FRONT_IN || Math.toDegrees(Math.atan2(side, out)) > SHOOT_MAX_SIDE_DEG) return false;
+        return Math.hypot(side, out) >= org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.TABLE_DISTANCE_IN[0];
     }
 
     /** Turret angle (deg, 0 = robot front, + = left) that points at the up CELL from {@code pose}. */

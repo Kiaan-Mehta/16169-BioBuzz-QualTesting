@@ -166,6 +166,7 @@ public class FastSim {
         if (custom == null) BioBuzzAuto.routine = Routine.valueOf(a[1]);
         if (custom != null && custom.length == 1 && custom[0].isEmpty()) custom = new String[0];
         if (a.length > 2) AutoBlocks.SHOOT_WHILE_DRIVING = Boolean.parseBoolean(a[2]);
+        AutoBlocks.SHOT_COUNT_OFFSET = Boolean.getBoolean("shotcount"); // -Dshotcount=true: ball-count offset per volley; off like the robot
         AutoBlocks.CHECK_TIPS = Boolean.getBoolean("checktips"); // -Dchecktips=true: HIVE tip check on (tipcheck.sh); off by default like the robot
         double limit = a.length > 3 ? Double.parseDouble(a[3]) : 34;
         SimDrive drive = new SimDrive();
@@ -427,8 +428,13 @@ public class FastSim {
             if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { shootLoops++; worst = Math.max(worst, Math.abs(check.turretAngleFrom(p)));
                 if (!check.canShootFrom(p)) { badLoops++; if (a.length > 4 && a[4].equals("x")) tl.add(String.format("   !! %5.2fs %s at (%.1f, %.1f, %.0f deg) turret %.0f deg, side ok %b, raised %s",
                     t, last, p.x(), p.y(), Math.toDegrees(p.heading()), check.turretAngleFrom(p), check.onRaisedSide(p), robot.tracker.raisedCell())); } }
-            if (loopN++ % 5 == 0 && (doneAt < 0 || t <= doneAt + 0.5))
-                rec.append(String.format("[%.1f,%.1f,%.1f,%.0f,%d],", t, p.x(), p.y(), Math.toDegrees(p.heading()), robot.intake.mode().ordinal()));
+            // frame: t, x, y, heading, intake mode, then (for the video, render.py) dropdown up 0-1, turret deg (the up
+            // CELL, within its travel), POLLEN on board, raised CELL; -Drecordevery=1 records every loop (default 5)
+            if (loopN++ % Integer.getInteger("recordevery", 5) == 0 && (doneAt < 0 || t <= doneAt + 0.5))
+                rec.append(String.format("[%.2f,%.2f,%.2f,%.1f,%d,%.2f,%.1f,%d,\"%s\"],", t, p.x(), p.y(), Math.toDegrees(p.heading()), robot.intake.mode().ordinal(),
+                        robot.dropdown.upness(), Math.max(org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.MIN_ANGLE_DEG,
+                                Math.min(org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.MAX_ANGLE_DEG, org.firstinspires.ftc.teamcode.subsystems.turret.Turret.desiredDeg.getAsDouble())),
+                        in.balls, robot.tracker.raisedCell()));
             // a match ends at 30 s; PATHS ONLY runs with the Driver Station's 30 s timer off, Pedro holding the last point
             if (doneAt > 0 && t > (AutoBlocks.PATHS_ONLY ? doneAt + 3.0 : Math.max(doneAt + 0.3, 30.0))) break;
             simclock.Clock.advanceMs(20);
@@ -447,7 +453,7 @@ public class FastSim {
             org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated() ? "intake-current" : cam ? "camera" : "planned",
             fedTrue, fedCounted, countOff, skipped, retries, String.join("; ", volleyLog));
         if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
-        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d%n", shootLoops, badLoops, worst, robot.flywheel.boosts);
+        System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d  shot count offset=%s%n", shootLoops, badLoops, worst, robot.flywheel.boosts, AutoBlocks.SHOT_COUNT_OFFSET ? "on" : "off");
         if (((AutoBlocks) bf2.get(op)).countText().startsWith("by the plan:")) System.out.println("count: " + ((AutoBlocks) bf2.get(op)).countText());
         StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
         cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");
