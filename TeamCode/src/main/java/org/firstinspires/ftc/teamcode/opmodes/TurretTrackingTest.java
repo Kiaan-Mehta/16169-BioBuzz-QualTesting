@@ -172,7 +172,7 @@ public class TurretTrackingTest extends OpMode {
     public void stop() {
         if (flywheel != null) flywheel.stop();
         if (intake != null) intake.stop();
-        if (turret != null) turret.tracker().close();
+        if (turret != null) turret.tracker().closeInBackground(); // quick stop(): see Robot.stop
         Scheduler.reset();
     }
 }

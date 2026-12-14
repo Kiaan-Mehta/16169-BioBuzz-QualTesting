@@ -196,11 +196,19 @@ public abstract class BioBuzzAuto extends OpMode {
     }
 
     @Override
-    public void stop() {
+    public void stop() { // quick and never throws: see Robot.stop (900 ms, or the app restarts and disconnects)
         if (follower != null && robot != null) {
-            MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
+            try {
+                MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
+            } catch (RuntimeException e) {
+                com.qualcomm.robotcore.util.RobotLog.ee("BioBuzzAuto", e, "save for TeleOp");
+            }
             robot.stop();
         }
-        Scheduler.reset();
+        try {
+            Scheduler.reset();
+        } catch (RuntimeException e) {
+            com.qualcomm.robotcore.util.RobotLog.ee("BioBuzzAuto", e, "scheduler reset");
+        }
     }
 }

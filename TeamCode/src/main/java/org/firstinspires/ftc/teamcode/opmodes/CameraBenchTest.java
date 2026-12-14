@@ -544,6 +544,6 @@ public class CameraBenchTest extends OpMode {
 
     @Override
     public void stop() {
-        if (tracker != null) tracker.close();
+        if (tracker != null) tracker.closeInBackground(); // quick stop(): see Robot.stop
     }
 }

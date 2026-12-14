@@ -776,7 +776,7 @@ public class TurretCameraCalibration extends OpMode {
 
     @Override
     public void stop() {
-        if (turret != null) turret.tracker().close();
+        if (turret != null) turret.tracker().closeInBackground(); // quick stop(): see Robot.stop
     }
 
     private static double sq(double v) {
