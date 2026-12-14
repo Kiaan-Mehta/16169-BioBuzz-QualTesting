@@ -186,4 +186,13 @@ public final class TurretConstants {
     // ---------------- Aiming ----------------
     /** Turret is "on target" when the estimated angle is within this of the desired angle. */
     public static double ON_TARGET_TOLERANCE_DEG = 2.0;
+    /**
+     * Hold still while the robot is still (2026-12-13, the turret crept while parked): each camera frame and each
+     * feedback reading nudges the aim a little, so a parked robot's turret wandered. While the robot moves under
+     * STILL_SPEED_IN_PER_SEC and turns under STILL_TURN_DEG_PER_SEC, the tracking turret keeps its angle until
+     * the aim has moved more than this. Trim, a new raised CELL and any real move still go through. 0 = off.
+     */
+    public static double STILL_HOLD_DEG = 0.75;
+    public static double STILL_SPEED_IN_PER_SEC = 1.0;
+    public static double STILL_TURN_DEG_PER_SEC = 2.0;
 }

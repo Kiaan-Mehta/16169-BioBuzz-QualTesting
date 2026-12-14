@@ -36,9 +36,9 @@ public final class FlywheelConstants {
     // ---------------- Velocity control (power = kS + kV * target + kP * error, scaled to 12 V) ----------------
     // Tune kV first: with kP = 0, set kV so the measured RPM matches the target, then add kP for recovery
     // after each shot.
-    public static double KS = 0.0950;
-    public static double KV = 0.0001998;
-    public static double KP = 0.00400;
+    public static double KS = 0.0867;
+    public static double KV = 0.0001668;
+    public static double KP = 0.00200;
     public static double NOMINAL_VOLTAGE = 13.0;
     /**
      * Below target by more than this, ignore the formula and apply full power (spin-up and recovery after a
@@ -70,7 +70,7 @@ public final class FlywheelConstants {
      * target (before the first ball arrives, after the last, or with nothing loaded), so it can't run away.
      * Tune the shot table with the boost set the way it will be in matches: it changes how far every ball goes.
      */
-    public static boolean SHOT_BOOST = true;
+    public static boolean SHOT_BOOST = false;
     /** From the feed starting to the boost starting. Raise it if ball 1 starts going long. */
     public static double SHOT_BOOST_DELAY_SEC = 0.0;
     /** How long the boost lasts; cover the whole burst (about 0.23 s from ball 1 to ball 4 in the video). */
