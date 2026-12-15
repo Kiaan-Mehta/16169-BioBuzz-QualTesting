@@ -137,7 +137,9 @@ public final class Heading {
                 double left = Math.max(1e-6, (1 - Aim.releasedAt) * Aim.ALIGN_BY);
                 double s = Math.max(0, Math.min(1, (curve.pathCompletion(t) - Aim.releasedAt) / left));
                 s = s * s * (3 - 2 * s); // ease in and out
-                h = from + Angle.normalizeSigned(end - from) * s;
+                // arriving to shoot standing: end facing the up CELL, not the pickup (Aim.startLegFacingCell)
+                double to = Aim.faceCellAtEnd ? Math.atan2(Aim.cellY - at.y(), Aim.cellX - at.x()) : end;
+                h = from + Angle.normalizeSigned(to - from) * s;
             }
             return flowerSafe(at, wallSafe(at.x(), at.y(), h));
         });
