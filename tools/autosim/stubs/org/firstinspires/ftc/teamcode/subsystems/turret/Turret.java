@@ -7,12 +7,15 @@ package org.firstinspires.ftc.teamcode.subsystems.turret;
  */
 public class Turret { public static final boolean REAL = "real".equals(System.getProperty("shooter"));
  public static java.util.function.DoubleSupplier desiredDeg = () -> 0, distanceIn = () -> 60;
+ public enum Mode { TRACK, FIXED }
  public boolean tracking; public double angle = 0, hold = 0; long last = 0;
+ public Mode mode(){ return tracking ? Mode.TRACK : Mode.FIXED; }
  public void update(){ long now = System.nanoTime(); double dt = last == 0 ? 0 : (now - last) / 1e9; last = now; if (!REAL) return;
   double want = Math.max(TurretConstants.MIN_ANGLE_DEG, Math.min(TurretConstants.MAX_ANGLE_DEG, tracking ? desiredDeg.getAsDouble() : hold));
   double step = TurretConstants.SERVO_MAX_DEG_PER_SEC * dt; angle += Math.max(-step, Math.min(step, want - angle)); }
  public void track(){ tracking = true; } public void holdAngle(double deg){ tracking = false; hold = deg; }
  public boolean isOnTarget(){ if (simclock.Faults.on("turretstuck")) return false; return REAL ? tracking && Math.abs(desiredDeg.getAsDouble() - angle) < TurretConstants.ON_TARGET_TOLERANCE_DEG : tracking; }
- public double aimErrorDegrees(){ return REAL ? Math.abs(Math.max(TurretConstants.MIN_ANGLE_DEG, Math.min(TurretConstants.MAX_ANGLE_DEG, desiredDeg.getAsDouble())) - angle) : 0; }
- public boolean reachable(){ return !simclock.Faults.on("turretstuck"); }
+ public double aimErrorDegrees(){ return REAL ? Math.abs(Math.max(TurretConstants.MIN_ANGLE_DEG, Math.min(TurretConstants.MAX_ANGLE_DEG, tracking ? desiredDeg.getAsDouble() : hold)) - angle) : 0; }
+ // as the real one: about the angle it is told (a FIXED hold inside the travel reads reachable, whatever the CELL)
+ public boolean reachable(){ if (simclock.Faults.on("turretstuck")) return false; double a = tracking ? desiredDeg.getAsDouble() : hold; return !REAL || (a >= TurretConstants.MIN_ANGLE_DEG && a <= TurretConstants.MAX_ANGLE_DEG); }
  public double targetDistance(){ return REAL ? distanceIn.getAsDouble() : 60; } }

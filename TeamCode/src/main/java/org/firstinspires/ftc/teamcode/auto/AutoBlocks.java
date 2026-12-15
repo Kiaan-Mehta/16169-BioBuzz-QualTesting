@@ -28,6 +28,7 @@ import org.firstinspires.ftc.teamcode.subsystems.pollen.PollenMap;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Flywheel;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
+import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
 /**
@@ -1299,11 +1300,20 @@ public class AutoBlocks {
     public static boolean PRE_AIM_TURRET = true;
     public static double PRE_AIM_TURN_DEG = 20;
     private boolean turretTracks = false, preAiming = false;
+    /** While a volley runs (nanoTime), pre-aim stays off; it lapses by itself if the volley is cut off. */
+    private long volleyAimUntil = 0;
     /** The heading a turn in place ({@link #turnTo}) is turning to, NaN if none. */
     private double turnGoal = Double.NaN;
 
     private void preAimTurret() {
         if (!PRE_AIM_TURRET || !turretTracks) return;
+        if (System.nanoTime() < volleyAimUntil) { // a volley aims and feeds by tracking only (Ethan's isOnTarget)
+            if (preAiming) {
+                robot.turret.track();
+                preAiming = false;
+            }
+            return;
+        }
         Double want = null;
         if (follower.following()) turnGoal = Double.NaN; // a turn in place cut short: a leg has taken over
         Pose closest = follower.following() ? follower.closestPose() : null; // (null before a leg has a point)
@@ -1337,8 +1347,12 @@ public class AutoBlocks {
         if (!SHOOTING) return Commands.waitMs(feedSec() * 1000); // TEST MODE: no flywheel, turret or feeding
         if (KEEP_FLYWHEEL_SPINNING) { // already at speed (see plan): aim, check, feed
             long[] from = {0};
-            return race(
-                    sequential(Commands.instant(() -> from[0] = System.nanoTime()), TurretCommands.track(robot.turret),
+            return sequential(race(
+                    sequential(Commands.instant(() -> {
+                                from[0] = System.nanoTime();
+                                volleyAimUntil = from[0] + (long) ((SHOOT_TIMEOUT_MS + 200) * 1e6);
+                                preAiming = false; // (the turret is told to track just below)
+                            }), TurretCommands.track(robot.turret),
                             Commands.waitUntil(() -> shooterReady(from[0])),
                             Commands.instant(() -> {
                                 if (strictlyReady()) return;
@@ -1346,7 +1360,8 @@ public class AutoBlocks {
                                 AutoCommands.setStep(AutoCommands.currentStep + " (close enough: " + notReadyWhy() + ")");
                             }),
                             gatedFeed(from)),
-                    Commands.waitMs(SHOOT_TIMEOUT_MS));
+                    Commands.waitMs(SHOOT_TIMEOUT_MS)),
+                    Commands.instant(() -> volleyAimUntil = 0));
         }
         return race(
                 FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake)),
@@ -1388,27 +1403,36 @@ public class AutoBlocks {
 
     /**
      * A volley that has waited FORCE_FIRE_AFTER_MS without the shooter reading ready fires anyway once it is close:
-     * the flywheel within FORCE_RPM_SHARE of its target, the turret reaching the CELL and within FORCE_TURRET_DEG of
-     * its aim, the hood within FORCE_HOOD_DEG. Before this, a shooter that settled just outside its ready tolerance
+     * the flywheel within FORCE_RPM_SHARE of its target and the hood within FORCE_HOOD_DEG. The turret is never let
+     * off: it must be on target by Ethan's own rule, as in TeleOp (Turret.isOnTarget: tracking, the up CELL inside
+     * MIN/MAX_ANGLE_DEG, within ON_TARGET_TOLERANCE_DEG). Until 2026-12-15 it was let off to FORCE_TURRET_DEG of its
+     * aim, and while auto's pre-aim held the turret at a fixed angle mid-turn that aim wasn't the CELL at all, so the
+     * volley after the first FLOWER could fire at the wrong spot. Before this, a shooter that settled just outside its ready tolerance
      * (READY_TOLERANCE_RPM 50, an untuned KV / KP, a hood feedback reading off) never fired: each volley timed out
      * (SHOOT_TIMEOUT_MS), the robot kept the preload, and so it skipped every pickup (G407: never more than 4 on
      * board). That is what the field test of 2026-12-12 with shooting on looked like: no dropdown, no intake. A
      * shooter that isn't close (a dead flywheel) still doesn't feed. Telemetry's step says what wasn't ready.
      */
-    public static double FORCE_FIRE_AFTER_MS = 1200, FORCE_RPM_SHARE = 0.06, FORCE_TURRET_DEG = 6, FORCE_HOOD_DEG = 4;
+    public static double FORCE_FIRE_AFTER_MS = 1200, FORCE_RPM_SHARE = 0.06, FORCE_HOOD_DEG = 4;
 
     /**
      * Once a volley has started feeding, keep feeding while the flywheel dips after each POLLEN, as TeleOp's one
-     * boosted burst does (FlywheelCommands.boostedFeed): only a lost aim (turret off the CELL by more than
-     * FORCE_TURRET_DEG, or the robot pushed out of reach) pauses it. Until 2026-12-14 every dip past the ready
+     * boosted burst does (FlywheelCommands.boostedFeed): only a lost aim (the turret no longer tracking,
+     * the CELL outside its MIN/MAX_ANGLE_DEG travel, or the robot pushed out of reach) pauses it (stillAimed). Until 2026-12-14 every dip past the ready
      * tolerance paused the feed until the wheel was back, so on the robot a volley stuttered (4-5 s at the start in
      * IMG_4085 / IMG_4086), could run out of SHOOT_TIMEOUT_MS before it had fed VOLLEY_DONE_SHARE of its time, and
      * then counted as not fired: auto believed it still held POLLEN and skipped the next FLOWER (G407 guard).
      */
     public static boolean FEED_THROUGH_DIP = true;
 
+    /**
+     * Once feeding: the turret still tracking the up CELL and it still inside the turret's travel (Ethan's
+     * MIN/MAX_ANGLE_DEG). Like TeleOp, which doesn't re-check the aim once it feeds; but a robot shoved so the CELL
+     * leaves the travel (the turret against its stop) or a turret no longer tracking stops the feed. Until
+     * 2026-12-15 this was "reachable and within FORCE_TURRET_DEG", which a turret held at a fixed angle passed.
+     */
     private boolean stillAimed() {
-        return robot.turret.reachable() && robot.turret.aimErrorDegrees() <= FORCE_TURRET_DEG;
+        return robot.turret.mode() == Turret.Mode.TRACK && robot.turret.reachable();
     }
 
     /** A volley this auto fired close enough rather than ready ({@link #notReadyWait}). */
@@ -1421,7 +1445,7 @@ public class AutoBlocks {
     private boolean closeEnough() {
         double target = robot.flywheel.targetRpm();
         return target > 0 && Math.abs(robot.flywheel.rpm() - target) <= FORCE_RPM_SHARE * target
-                && robot.turret.reachable() && robot.turret.aimErrorDegrees() <= FORCE_TURRET_DEG
+                && robot.turret.isOnTarget() // never let off (see FORCE_FIRE_AFTER_MS)
                 && robot.flywheel.hoodErrorDegrees() <= FORCE_HOOD_DEG;
     }
 
@@ -1441,7 +1465,8 @@ public class AutoBlocks {
                 w.add(String.format(java.util.Locale.US, "hood off %.1f deg", robot.flywheel.hoodErrorDegrees()));
         }
         if (!robot.turret.isOnTarget())
-            w.add(!robot.turret.reachable() ? "turret can't reach the CELL"
+            w.add(robot.turret.mode() != Turret.Mode.TRACK ? "turret not tracking"
+                    : !robot.turret.reachable() ? "turret can't reach the CELL"
                     : String.format(java.util.Locale.US, "turret off %.1f deg", robot.turret.aimErrorDegrees()));
         if (!canShootHere()) w.add("up CELL out of reach from here");
         return w.isEmpty() ? "ready" : String.join(", ", w);

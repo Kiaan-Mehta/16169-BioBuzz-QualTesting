@@ -68,6 +68,8 @@ public class FastSim {
             if (simclock.Faults.on("pin")) { vf = vs = w = 0; return; } // pinned by another robot
             if (d.coast) { vf=coast(vf,NF,dt); vs=coast(vs,NS,dt); w=coast(w,NW,dt); }
             else { vf += AF*(d.p.forward()-vf/VF)*dt; vs += AS*(d.p.strafe()-vs/VS)*dt; w += AW*(d.p.turn()-w/WMAX)*dt; }
+            // -Dfault=slowturn: a robot that turns no faster than ~35 deg/s (still turning when a volley starts)
+            if (simclock.Faults.on("slowturn")) w = Math.max(-0.6, Math.min(0.6, w));
             double c=Math.cos(pose.heading()), s=Math.sin(pose.heading()); double h = pose.heading()+w*dt;
             pose = new Pose(pose.x()+(vf*c-vs*s)*dt, pose.y()+(vf*s+vs*c)*dt, ((h%(2*Math.PI))+2*Math.PI)%(2*Math.PI));
             walls();
@@ -235,7 +237,7 @@ public class FastSim {
         String bump = System.getProperty("bump"); boolean bumped = false;
         StringBuilder rec = new StringBuilder(), recSteps = new StringBuilder(), recEv = new StringBuilder(); int loopN = 0;
         String last = ""; List<String> tl = new ArrayList<>(); double doneAt = -1;
-        HiveSide check = new HiveSide(robot.tracker); int badLoops = 0, shootLoops = 0; double worst = 0;
+        HiveSide check = new HiveSide(robot.tracker); int badLoops = 0, shootLoops = 0, untracked = 0; double worst = 0, aimWorst = 0;
         // -Dshooter=real: the turret swings to the up CELL from where the robot is, the flywheel spins for the real distance
         org.firstinspires.ftc.teamcode.subsystems.turret.Turret.desiredDeg = () -> check.turretAngleFrom(f.pose());
         org.firstinspires.ftc.teamcode.subsystems.turret.Turret.distanceIn = () -> { double[] aim = robot.tracker.aimPoint(); return Math.hypot(aim[0] - f.pose().x(), aim[1] - f.pose().y()); };
@@ -425,6 +427,9 @@ public class FastSim {
                         recEv.append(String.format("[%.2f,\"pick\",%.1f,%.1f],", t, b[0], b[1])); } }
             }
             if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { shootLoops++; worst = Math.max(worst, Math.abs(check.turretAngleFrom(p)));
+                // where the turret really points vs the up CELL (-Dshooter=real), and feeding while not tracking it
+                if (!robot.turret.tracking) untracked++;
+                if (org.firstinspires.ftc.teamcode.subsystems.turret.Turret.REAL) aimWorst = Math.max(aimWorst, Math.abs(check.turretAngleFrom(p) - robot.turret.angle));
                 if (!check.canShootFrom(p)) { badLoops++; if (a.length > 4 && a[4].equals("x")) tl.add(String.format("   !! %5.2fs %s at (%.1f, %.1f, %.0f deg) turret %.0f deg, side ok %b, raised %s",
                     t, last, p.x(), p.y(), Math.toDegrees(p.heading()), check.turretAngleFrom(p), check.onRaisedSide(p), robot.tracker.raisedCell())); } }
             // frame: t, x, y, heading, intake mode, then (for the video, render.py) dropdown up 0-1, turret deg (the up
@@ -453,6 +458,7 @@ public class FastSim {
             fedTrue, fedCounted, countOff, skipped, retries, String.join("; ", volleyLog));
         if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
         System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d%n", shootLoops, badLoops, worst, robot.flywheel.boosts);
+        System.out.printf("turret while feeding: not tracking=%d loops  worst off the CELL=%.1f deg (-Dshooter=real)%n", untracked, aimWorst);
         if (((AutoBlocks) bf2.get(op)).countText().startsWith("by the plan:")) System.out.println("count: " + ((AutoBlocks) bf2.get(op)).countText());
         StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
         cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");

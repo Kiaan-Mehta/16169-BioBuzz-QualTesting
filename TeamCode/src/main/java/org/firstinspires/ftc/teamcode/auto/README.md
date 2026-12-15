@@ -231,7 +231,11 @@ Where the speed came from is the next section.
 3 s and keep the POLLEN, and the auto then skipped every pickup so it would never hold more than 4 (G407): it drove
 the paths with no dropdown and no intake. That is what the field test of 2026-12-12 with shooting on looked like. Now,
 after `FORCE_FIRE_AFTER_MS` (1.2 s), it fires anyway if the shooter is close: the flywheel within 6% of its target
-(`FORCE_RPM_SHARE`), the turret reaching the CELL within 6 deg, the hood within 4 deg. The step line then says
+(`FORCE_RPM_SHARE`) and the hood within 4 deg. The turret is never let off: like TeleOp it must be on target by
+Ethan's rule (`Turret.isOnTarget`: tracking, the up CELL inside `MIN/MAX_ANGLE_DEG`, within
+`ON_TARGET_TOLERANCE_DEG` 2 deg). Until 2026-12-15 it was let off to 6 deg, and while auto's pre-aim held the turret
+at a fixed angle mid-turn, "reachable" and that 6 deg were about the fixed angle, not the CELL; auto's pre-aim is now
+off while a volley aims and feeds. The step line then says
 `(close enough: flywheel 3420 / 3600 rpm)`, and a volley that still doesn't fire says why (`volley didn't fire (...;
 flywheel 0 / 3600 rpm)`). If you see `close enough` often, the flywheel's KV / KP or the hood feedback needs tuning:
 it costs 1.2 s a volley. A dead flywheel (0 rpm) still doesn't fire, and then the pickups are still skipped. In the
@@ -241,7 +245,8 @@ start delay). What's left is with shoot on the move: the preload volley, which c
 still be firing when the robot reaches the alliance FLOWER.
 
 **Feeding through the flywheel's dip** (`FEED_THROUGH_DIP`, 2026-12-14). Once a volley starts feeding it keeps
-feeding while the flywheel slows after each POLLEN, as TeleOp's one boosted burst does; only a lost aim pauses it.
+feeding while the flywheel slows after each POLLEN, as TeleOp's one boosted burst does; only a lost aim pauses it
+(the turret no longer tracking, or the CELL outside its `MIN/MAX_ANGLE_DEG` travel).
 Before, every dip past the ready tolerance paused the feed, so on the robot a volley stuttered (4-5 s at the start of
 IMG_4085 / IMG_4086), could hit the 3 s timeout with less than 80% of its feed done, and counted as not fired. The
 auto then believed it still held POLLEN and skipped the far FLOWER (G407 guard): the "won't go to the second FLOWER"
