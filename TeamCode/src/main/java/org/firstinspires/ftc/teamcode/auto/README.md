@@ -394,8 +394,8 @@ limits). Travel legs handle that with `Heading.aim` (above). A standing shot tur
 on the pickup's line), so a FLOWER is never entered mid-turn. With the aim heading the turret's range barely matters
 any more. Every turret number the auto uses comes from Ethan's `TurretConstants` (travel, rate, on-target tolerance,
 `STILL_HOLD_DEG`), and the volleys aim with the team's `TurretCommands.track`; the auto has no turret limits of its own.
-Shooting uses the one shot table (`FlywheelConstants.TABLE_*`) with the default count of 4 (`AutoBlocks.SHOT_COUNT_OFFSET`
-off), like TeleOp.
+Shooting uses the one shot table (`FlywheelConstants.TABLE_*`), like TeleOp (the ball-count offset was removed
+2026-12-14).
 
 **The HIVE didn't tip** (tip check off, `AutoBlocks.RETRY_MISSED_TIP`). A volley that should have tipped the HIVE but
 missed leaves the camera seeing the old CELL still up. The robot then holds a load it can't shoot from the far
