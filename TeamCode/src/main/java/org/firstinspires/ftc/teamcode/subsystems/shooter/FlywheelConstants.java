@@ -114,17 +114,6 @@ public final class FlywheelConstants {
     public static double[] TABLE_RPM = {3200, 3350, 3700, 4100, 4500};
     public static double[] TABLE_SHOT_DEG = {72, 66, 70, 64, 60};
 
-    /**
-     * Speed added to the shot table by how many balls are loaded, set by hand in TeleOp (TeleOpControls.BALL_COUNT).
-     * Auto sets it before each volley from the intake-current count, or the plan when that isn't calibrated (4 for a
-     * full pickup). Index 0 = 1 ball ... index 3 = 4 balls. A lone ball goes long: with nothing behind it the
-     * transfer speeds up faster and pushes it in harder, so its offset will be negative. Tune each count in Servo
-     * Calibration's SHOT_TABLE mode (Back = ball count). Keep 4 at 0: the table itself is tuned with 4 balls.
-     */
-    public static double[] BALL_COUNT_RPM_OFFSET = {0, 0, 0, 0};
-    /** The ball count to assume unless the driver says otherwise; TeleOp goes back to it after every shot. */
-    public static int DEFAULT_BALL_COUNT = 4;
-
     /** Speed to idle at between shots so recovery is faster (0 = coast). */
     public static double IDLE_RPM = 1500.0;
     /**

@@ -64,12 +64,6 @@ public class AutoBlocks {
     public static double DROPDOWN_STOW_CLEAR = 10;
     public static long DROPDOWN_STOW_DELAY_MS = 400;
     /**
-     * Off (the default for now): every volley uses the one shot table as tuned (FlywheelConstants TABLE_*, the 4-ball
-     * entry of BALL_COUNT_RPM_OFFSET, which is 0), whatever the count. On: the ball-count offset follows the POLLEN
-     * on board (counted, else planned), for once there is a table per count.
-     */
-    public static boolean SHOT_COUNT_OFFSET = false;
-    /**
      * On: when the last load is for the near CELL and the routine has the time (its time checks include it), drive
      * to FieldPoses.TUNED_SHOT, in front of our HIVE on the start's line where the shot table is tuned, and shoot
      * from there, instead of from wherever the last pickup left the robot (the GARDEN's corner: 43 deg to the side,
@@ -1446,7 +1440,6 @@ public class AutoBlocks {
                 Commands.lazy(() -> {
                     HiveTracker.Cell target = hive.volleyStarts();
                     int n = onBoard() >= 0 ? onBoard() : planned(balls); // counted (intake current, camera) if we can, else the plan
-                    setShotCount(n); // one count for the whole volley
                     return sequential(
                             Commands.instant(() -> volleyFedSec = 0),
                             step((PATHS_ONLY ? "PATHS ONLY: skip " : SHOOTING ? "shoot " : "SHOOTING OFF: skip ") + n + " into the "
@@ -1472,7 +1465,6 @@ public class AutoBlocks {
             unshotLoad = false;
             hive.scored(target, n);
             ballCounter.shot();
-            if (shooting()) robot.flywheel.resetBallCount(); // empty: back to the default, as TeleOp does after a shot
             cameraIns.clear();
             if (INTAKE_ON_AFTER_VOLLEY && currentCounts()) robot.intake.intake();
             fromPickups = 0;
@@ -1484,18 +1476,6 @@ public class AutoBlocks {
         hive.scored(target, out);
         kept = n - out;
         AutoCommands.setStep(String.format(java.util.Locale.US, "volley didn't fire (fed %.2f s; %s): keeping %d", volleyFedSec, notReadyWhy(), kept));
-    }
-
-    /**
-     * The team's ball-count speed offset (FlywheelConstants.BALL_COUNT_RPM_OFFSET, set by hand in TeleOp): auto sets
-     * it to the POLLEN on board, counted by the intake current, else the plan; nothing known (a planned 0: the
-     * middle's loose POLLEN) = the default count. Set when each leg starts, so the wheel is already at that speed for
-     * the volley on it, and again as the volley starts, from the count then: one count for the whole volley.
-     */
-    private void setShotCount(int balls) {
-        if (!shooting()) return;
-        if (balls >= 1 && SHOT_COUNT_OFFSET) robot.flywheel.setBallCount(Math.min(balls, MAX_HELD));
-        else robot.flywheel.resetBallCount();
     }
 
     /** The planned POLLEN on board for a volley planned with {@code balls}: what a volley that didn't fire kept. */
@@ -1550,7 +1530,6 @@ public class AutoBlocks {
         Command pick = Commands.instant(() -> {
             active[0] = paths.travel(leg);
             cap[0] = 0;
-            setShotCount(onBoard() >= 0 ? onBoard() : planned(balls)); // the wheel gets to this count's speed on the way
         });
         // Pinned: keep trying the leg for PIN_TRY_SEC; one to PARK keeps trying while AUTO lasts (PARK is points).
         boolean toPark = leg.end() == FieldPoses.PARK;
@@ -2139,7 +2118,6 @@ public class AutoBlocks {
         Path[] active = {null};
         Command drive = sequential(leaveFlower(), Commands.instant(() -> {
                     active[0] = paths.travel(there);
-                    setShotCount(onBoard() >= 0 ? onBoard() : planned(balls));
                     Aim.startLeg(follower.pose().heading());
                 }),
                 step(there.name(), AutoCommands.followLeg(follower, () -> active[0], () -> paths.travel(there), p -> active[0] = p,

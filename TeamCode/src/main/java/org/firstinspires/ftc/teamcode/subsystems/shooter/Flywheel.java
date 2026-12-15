@@ -54,8 +54,6 @@ public class Flywheel {
     private long boostEndNanos = -1;
     private boolean boostingNow = false;
 
-    /** Balls loaded (1-4; TeleOp: set by hand, auto: counted); picks the BALL_COUNT_RPM_OFFSET entry. */
-    private int ballCount = DEFAULT_BALL_COUNT;
 
     // Shot detector
     private double lastTargetRpm = 0;
@@ -198,35 +196,11 @@ public class Flywheel {
         hood.setShotAngle(shotDeg);
     }
 
-    /** Balls loaded, 1-4 (TeleOp: set by hand; auto: counted). Changes the target through BALL_COUNT_RPM_OFFSET. */
-    public void setBallCount(int balls) {
-        ballCount = Math.max(1, Math.min(BALL_COUNT_RPM_OFFSET.length, balls));
-    }
-
-    /** One fewer ball, wrapping from 1 back to 4 (a single button can pick any count). */
-    public void cycleBallCount() {
-        setBallCount(ballCount <= 1 ? BALL_COUNT_RPM_OFFSET.length : ballCount - 1);
-    }
-
-    public void resetBallCount() {
-        setBallCount(DEFAULT_BALL_COUNT);
-    }
-
-    public int ballCount() {
-        return ballCount;
-    }
-
-    /** Speed added for the current ball count. */
-    public double ballCountRpmOffset() {
-        return BALL_COUNT_RPM_OFFSET[Math.max(0, Math.min(BALL_COUNT_RPM_OFFSET.length, ballCount) - 1)];
-    }
-
     /**
-     * Speed and hood angle for a shot from this horizontal distance (inches), from the shot table plus the
-     * ball-count offset.
+     * Speed and hood angle for a shot from this horizontal distance (inches), from the shot table.
      */
     public void setTargetForDistance(double distanceInches) {
-        setTargetRpm(rpmForDistance(distanceInches) + ballCountRpmOffset());
+        setTargetRpm(rpmForDistance(distanceInches));
         setShotAngle(shotAngleForDistance(distanceInches));
     }
 
@@ -323,7 +297,6 @@ public class Flywheel {
                 hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts());
         telemetry.addData("Shooter ready (wheel / hood)", "%b (%b / %b)", isReady(),
                 readySinceNanos >= 0, hood.isReady());
-        telemetry.addData("Balls loaded", "%d  (%+.0f rpm)", ballCount, ballCountRpmOffset());
         telemetry.addData("Shot boost", SHOT_BOOST
                 ? String.format(Locale.US, "%.2f s after feed for %.2f s, power %.2f%s", SHOT_BOOST_DELAY_SEC,
                         SHOT_BOOST_SEC, SHOT_BOOST_POWER, boostingNow ? "  BOOSTING" : "")
