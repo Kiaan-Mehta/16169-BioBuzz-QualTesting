@@ -332,6 +332,14 @@ FLOWER or the wall it hangs on. What the autos do about that:
   `DROP_ALIGN_DEG`, `DROP_MAX_TURN_DEG_PER_SEC`); any turn in place over 15 deg raises it first
   (`TURN_DROPDOWN_DOWN_DEG`), and after a FLOWER it is all the way up before the next leg turns the robot. In the
   simulator the robot now turns at most 50 deg/s (a 3-4 deg line-up correction) while the dropdown is anywhere but up.
+- **Leaving a FLOWER: back out, dropdown up, then turn** (2026-12-14: backing only to the zone's edge, 20.7 in. from
+  the wall, left the dropdown 6 in. to swing; a hair short by odometry it stayed down, the robot turned, and it
+  snapped). The robot now backs straight out to `RobotShape.LEAVE_FLOWER_IN` (25.4 in.) and waits until the dropdown
+  is up before anything turns; if its swing ever has no room, it backs out more first. With a volley due after the
+  FLOWER (`SHOOT_LEAVING_FLOWER`), it drives the next leg's own curve to the first point it can shoot from (at
+  least `SHOT_OUT_MIN_IN` 36 in. out, `SHOT_MIN_DIST_IN`-`SHOT_MAX_DIST_IN` 32-60 in. from the CELL), heading held
+  square until the dropdown is up and it is out of the zone, then turns to the HIVE while rolling in (the last
+  `EXIT_SHOT_SLOW_IN` 14 in. at 12 in/s), stops facing it, shoots, and carries on along the leg. No pause-and-spin.
 - **Ease off before leaving.** Pressing in held the last POLLEN in the FLOWER's bottom (video 2026-12-14). After the
   press the robot backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the dropdown down and the intake on and waits there
   until `FLOWER_EASE_OFF_SEC` (0.6 s) is up, so the last one rolls into the intake, then backs out as before.

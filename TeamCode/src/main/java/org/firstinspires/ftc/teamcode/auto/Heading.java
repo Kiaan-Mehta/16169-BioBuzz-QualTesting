@@ -138,8 +138,10 @@ public final class Heading {
                 double s = Math.max(0, Math.min(1, (curve.pathCompletion(t) - Aim.releasedAt) / left));
                 s = s * s * (3 - 2 * s); // ease in and out
                 // arriving to shoot standing: end facing the up CELL, not the pickup (Aim.startLegFacingCell)
-                double to = Aim.faceCellAtEnd ? Math.atan2(Aim.cellY - at.y(), Aim.cellX - at.x()) : end;
-                h = from + Angle.normalizeSigned(to - from) * s;
+                // (one fixed heading: aiming at the CELL from each point swings the robot round when it passes close)
+                double to = Aim.faceCellAtEnd && !Double.isNaN(Aim.endHeading) ? Aim.endHeading : end;
+                // dropdown still coming up after a FLOWER: no turn yet (Aim.waitDropdown)
+                h = Aim.waitDropdown ? from : from + Angle.normalizeSigned(to - from) * s;
             }
             return flowerSafe(at, wallSafe(at.x(), at.y(), h));
         });

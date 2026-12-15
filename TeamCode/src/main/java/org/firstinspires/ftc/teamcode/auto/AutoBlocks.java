@@ -384,6 +384,8 @@ public class AutoBlocks {
             robot.dropdown.deploy();
             dropEarlyAt = null;
         }
+        if (Aim.waitDropdown && exitShotPath != null && robot.dropdown.isStowed() && !RobotShape.inFlowerZone(follower.pose()))
+            Aim.releaseAt(completionOn(exitShotPath), follower.pose().heading());
         preAimTurret();
         boolean intaking = robot.intake.mode() == Intake.Mode.INTAKE && !robot.intake.unjamming();
         if (currentCounts())
@@ -1003,13 +1005,29 @@ public class AutoBlocks {
      * still coming up).
      */
     private Command dropdownUpToLeave() {
-        return Commands.conditional(() -> !PATHS_ONLY && !robot.dropdown.isStowed() && !RobotShape.inFlowerZone(follower.pose())
-                        && dropdownCanSwing(),
-                step("dropdown up before the next leg", sequential(Commands.instant(() -> {
+        return Commands.conditional(() -> !PATHS_ONLY && !robot.dropdown.isStowed() && !RobotShape.inFlowerZone(follower.pose()),
+                step("dropdown up before the next leg", dropdownUpNow()), Commands.instant(() -> {}));
+    }
+
+    /**
+     * Raise the dropdown and wait until it is up. If its swing has no room where the robot is (a wall or FLOWER ahead),
+     * back straight away from that wall until it has, first: it never stays down for a turn because of that.
+     */
+    private Command dropdownUpNow() {
+        return sequential(
+                Commands.conditional(() -> !dropdownCanSwing(), Commands.lazy(() -> {
+                    Pose p = follower.pose();
+                    double need = RobotShape.DROPDOWN_SWING_REACH + DROPDOWN_WALL_CLEAR + 1 - wallAhead(p.x(), p.y(), p.heading());
+                    if (need <= 0) return Commands.instant(() -> {});
+                    Pose back = new Pose(p.x() - need * Math.cos(p.heading()), p.y() - need * Math.sin(p.heading()), p.heading());
+                    return step("back out: room to raise the dropdown", AutoCommands.follow(follower,
+                            () -> com.pedropathing.api.Paths.line(follower.pose(), back).constant(p.heading()), false));
+                }), Commands.instant(() -> {})),
+                Commands.instant(() -> {
                     stowWhenClear = false;
                     robot.dropdown.stow();
-                }), race(Commands.waitUntil(robot.dropdown::isStowed), Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000 + 100)))),
-                Commands.instant(() -> {}));
+                }),
+                race(Commands.waitUntil(robot.dropdown::isStowed), Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000 + 100)));
     }
 
     /**
@@ -1020,13 +1038,9 @@ public class AutoBlocks {
     public static double TURN_DROPDOWN_DOWN_DEG = 15;
 
     private Command dropdownUpToTurn(java.util.function.DoubleSupplier fieldHeading) {
-        return Commands.conditional(() -> !robot.dropdown.isStowed() && dropdownCanSwing()
+        return Commands.conditional(() -> !PATHS_ONLY && !robot.dropdown.isStowed()
                         && Math.abs(angleError(follower.pose().heading(), fieldHeading.getAsDouble())) > Math.toRadians(TURN_DROPDOWN_DOWN_DEG),
-                step("dropdown up before turning", sequential(Commands.instant(() -> {
-                    stowWhenClear = false;
-                    robot.dropdown.stow();
-                }), Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000))),
-                Commands.instant(() -> {}));
+                step("dropdown up before turning", dropdownUpNow()), Commands.instant(() -> {}));
     }
 
     /**
@@ -1519,7 +1533,102 @@ public class AutoBlocks {
     public Command shootDuring(int balls, Leg leg, boolean noneIsEmpty) {
         // Leaving a FLOWER: back straight out of its zone first (square to it, dropdown up at the edge), so the
         // volley's timing and aim start from where the robot can turn.
-        return sequential(leaveFlower(), dropdownUpToLeave(), shootDuringFromHere(balls, leg, noneIsEmpty));
+        Command plain = sequential(leaveFlower(), dropdownUpToLeave(), shootDuringFromHere(balls, leg, noneIsEmpty));
+        if (!SHOOT_LEAVING_FLOWER || SHOOT_WHILE_DRIVING) return plain;
+        double[][] found = {null}; // {t, x, y, heading} (exitShotSpot)
+        return Commands.conditional(() -> RobotShape.inFlowerZone(follower.pose()) && volleyDue(balls, noneIsEmpty)
+                        && (found[0] = exitShotSpot(leg)) != null,
+                exitShot(balls, leg, noneIsEmpty, found), plain);
+    }
+
+    /**
+     * A volley is due right after a FLOWER (the robot can shoot from the next leg's first stretch): instead of backing
+     * out, pausing and spinning in place to shoot (2026-12-14: before the dropdown was up, which snapped it), back
+     * straight out on a path to {@code spot}, the heading held square until the dropdown is up and the robot is out of
+     * the FLOWER's zone, then turning to face the up CELL on the way; stop there, shoot, and carry on along the leg.
+     */
+    public static boolean SHOOT_LEAVING_FLOWER = true;
+    /**
+     * The stop for that volley: the first point of the next leg at least SHOT_OUT_MIN_IN from the FLOWER's wall (room
+     * to turn after the dropdown is up), SHOT_MIN_DIST_IN-SHOT_MAX_DIST_IN from the up CELL, and one it can shoot
+     * from (HiveSide.canShootFrom, facing it).
+     */
+    public static double SHOT_OUT_MIN_IN = 36, SHOT_MIN_DIST_IN = 32, SHOT_MAX_DIST_IN = 60;
+    /** At the stop: shoot once facing within EXIT_SHOT_AIM_DEG of the HIVE and not turning (at most EXIT_SHOT_TURN_MS). */
+    public static double EXIT_SHOT_AIM_DEG = 10, EXIT_SHOT_TURN_MS = 800;
+    /**
+     * The turn to the HIVE only starts once the dropdown is up, ~35 in. from the far FLOWER's wall, and the stop must
+     * be within ~43 in. of it (in front of the CELL's opening): so the last EXIT_SHOT_SLOW_IN in. go at
+     * EXIT_SHOT_SLOW_SPEED in/s and the robot turns while rolling in, instead of stopping and then turning.
+     */
+    public static double EXIT_SHOT_SLOW_IN = 14, EXIT_SHOT_SLOW_SPEED = 12;
+
+    /** The path being driven to an exit shot, while its heading waits for the dropdown (update releases it). */
+    private Path exitShotPath = null;
+
+    private boolean volleyDue(int balls, boolean noneIsEmpty) {
+        return !(parkOnly || knownEmpty() || ((noneIsEmpty || kept == 0) && planned(balls) <= 0));
+    }
+
+    /** {t on the leg, x, y, heading facing the up CELL} of the exit shot's stop, or null if the leg has none. */
+    private double[] exitShotSpot(Leg leg) {
+        Path p = paths.get(leg);
+        double facing = follower.pose().heading(); // at the FLOWER: square to its wall
+        double[] cell = robot.tracker.aimPoint();
+        for (int k = 1; k <= 60; k++) {
+            double t = k / 60.0;
+            com.pedropathing.math.Vector2D v = p.curve.get(t);
+            if (wallAhead(v.x(), v.y(), facing) < SHOT_OUT_MIN_IN) continue;
+            double d = Math.hypot(cell[0] - v.x(), cell[1] - v.y());
+            if (d < SHOT_MIN_DIST_IN || d > SHOT_MAX_DIST_IN) continue;
+            double h = Math.atan2(cell[1] - v.y(), cell[0] - v.x());
+            if (hive.canShootFrom(new Pose(v.x(), v.y(), h))) return new double[] {t, v.x(), v.y(), h};
+        }
+        return null;
+    }
+
+    private Command exitShot(int balls, Leg leg, boolean noneIsEmpty, double[][] found) {
+        Path[] approach = {null};
+        Pose[] spot = {null};
+        return sequential(
+                Commands.instant(() -> {
+                    double[] f = found[0];
+                    spot[0] = new Pose(f[1], f[2], f[3]);
+                    Aim.startLegFacingCell(follower.pose().heading(), f[3]);
+                    Aim.waitDropdown = true;
+                    // the ease-off already let the last POLLEN in: up as soon as its swing has room (no stow delay)
+                    if (!robot.dropdown.isStowed()) { stowWhenClear = true; stowAskedNanos = System.nanoTime() - DROPDOWN_STOW_DELAY_MS * 1_000_000L; }
+                    // the last EXIT_SHOT_SLOW_IN slower, so the turn (which waits for the dropdown) happens rolling in
+                    approach[0] = paths.slowEnd(paths.legUntil(leg, f[0], Heading.aim(0)), 200, EXIT_SHOT_SLOW_IN,
+                            EXIT_SHOT_SLOW_SPEED, Heading.aim(0));
+                    exitShotPath = approach[0];
+                }),
+                step("back out, turn to the HIVE once the dropdown is up", AutoCommands.follow(follower, () -> approach[0], false)),
+                Commands.instant(() -> {
+                    exitShotPath = null;
+                    Aim.waitDropdown = false;
+                    follower.hold(spot[0]); // stop there, facing the HIVE (it coasted round without this)
+                }),
+                dropdownUpToLeave(), // (up already, unless something kept it down)
+                // the turn may finish at the stop (it only starts with the dropdown up): shoot once it has
+                race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), spot[0].heading())) <= Math.toRadians(EXIT_SHOT_AIM_DEG)
+                        && notTurning()), Commands.waitMs(EXIT_SHOT_TURN_MS)),
+                Commands.waitMs(INTAKE_SETTLE_MS),
+                turnAndShoot(balls, () -> spot[0]),
+                Commands.instant(() -> { if (kept < 0) kept = 0; }), // it fired: empty, no volley on the rest of the leg
+                shootDuringFromHere(balls, leg, noneIsEmpty));
+    }
+
+    /** How far (0-1) along {@code path} the robot is. */
+    private double completionOn(Path path) {
+        if (path == null) return 0;
+        return Math.max(0, Math.min(1, path.curve.pathCompletion(AutoPaths.closestT(path, follower.pose().toVector2D()))));
+    }
+
+    /** Distance (in.) from a point to the wall in the direction {@code heading} faces (square to it). */
+    private static double wallAhead(double x, double y, double heading) {
+        double ux = Math.cos(heading), uy = Math.sin(heading);
+        return Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 144 - x : x) : (uy > 0 ? 144 - y : y);
     }
 
     private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty) {
@@ -1540,7 +1649,10 @@ public class AutoBlocks {
         }, p -> active[0] = p, AutoPaths.REROUTE_IN + 4, toPark ? AutoCommands.STALL_FAR_IN : PIN_RETRY_FAR_IN,
                 sec -> sec < PIN_TRY_SEC || (toPark && !PATHS_ONLY && clock.secondsLeft() > PARK_TRY_UNTIL_SEC)));
         // No volley on the leg itself: turn smoothly to where the next pickup starts while driving (Heading.aim).
-        Command plainLeg = sequential(Commands.instant(() -> Aim.startLeg(follower.pose().heading())), go);
+        Command plainLeg = sequential(Commands.instant(() -> {
+            Aim.startLeg(follower.pose().heading());
+            Aim.releasedAt = completionOn(active[0]); // (partway along it after an exit shot)
+        }), go);
         Command first = sequential(Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, follower::pose), plainLeg);
         // The intake current says the robot is empty (a pickup found nothing): no aiming, no volley, just drive.
         Command empty = sequential(Commands.conditional(() -> parkOnly,
@@ -1552,7 +1664,10 @@ public class AutoBlocks {
             boolean toFlower = FACE_HIVE_BEFORE_FLOWER
                     && (leg.end() == FieldPoses.ALLIANCE_FLOWER_LINEUP || leg.end() == FieldPoses.SCORING_FLOWER_LINEUP);
             Command endLeg = !toFlower ? plainLeg : sequential(Commands.instant(() -> {
-                if (hive.onRaisedSide(paths.pose(leg.end()))) Aim.startLegFacingCell(follower.pose().heading());
+                Pose end = paths.pose(leg.end());
+                double[] cell = robot.tracker.aimPoint();
+                if (hive.onRaisedSide(end))
+                    Aim.startLegFacingCell(follower.pose().heading(), Math.atan2(cell[1] - end.y(), cell[0] - end.x()));
                 else Aim.startLeg(follower.pose().heading());
             }), go);
             java.util.function.DoubleSupplier back = toFlower ? () -> paths.pose(leg.end()).heading() : () -> active[0].get(1).heading();
@@ -2116,7 +2231,7 @@ public class AutoBlocks {
     /** Drive {@code there} (ends at the tuned spot) with no volley on the way, then face the HIVE and shoot. */
     private Command shootFromTunedSpot(int balls, Leg there) {
         Path[] active = {null};
-        Command drive = sequential(leaveFlower(), Commands.instant(() -> {
+        Command drive = sequential(leaveFlower(), dropdownUpToLeave(), Commands.instant(() -> {
                     active[0] = paths.travel(there);
                     Aim.startLeg(follower.pose().heading());
                 }),
