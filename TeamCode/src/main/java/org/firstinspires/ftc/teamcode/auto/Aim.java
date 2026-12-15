@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.auto;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
+import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
+
 /**
  * What the robot's heading should do on the travel leg it's driving now ({@link Heading#aim}): keep the up CELL
  * inside the turret's reach while a volley is still to come, then turn to the heading the next pickup starts with,
@@ -13,10 +15,18 @@ public final class Aim {
     private Aim() {}
 
     /**
-     * While a volley is to come, the robot turns toward the next pickup only until the up CELL is this far off its
-     * front (deg). The turret reaches +/-90, but the chassis lags its target heading while driving, so stay well inside.
+     * While a volley is to come, the robot turns toward the next pickup only until the up CELL is this far inside the
+     * turret's travel (deg): the chassis lags its target heading while driving, so stay well inside. The reach itself
+     * is the turret's own limits (TurretConstants.MIN/MAX_ANGLE_DEG, +/-132 deg since the 2026-12-02 gear train); it
+     * was a fixed 45 deg, from when the turret swung +/-90.
      */
-    public static double AIM_REACH_DEG = 45;
+    public static double AIM_LAG_DEG = 45;
+
+    /** How far (deg) off the front the up CELL may be while a volley is to come ({@link #AIM_LAG_DEG}). */
+    static double reachDeg() {
+        double travel = Math.min(TurretConstants.MAX_ANGLE_DEG, -TurretConstants.MIN_ANGLE_DEG);
+        return Math.max(0, travel - AIM_LAG_DEG);
+    }
     /**
      * Once the volley is done, finish turning to the end heading by this share of the rest of the leg (the robot
      * should be lined up before it slows down at the end).

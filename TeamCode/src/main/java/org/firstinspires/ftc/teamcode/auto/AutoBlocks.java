@@ -385,7 +385,8 @@ public class AutoBlocks {
             stowWhenClear = false;
         }
         if (dropEarlyAt != null && !stowWhenClear && !robot.dropdown.isDeployed()
-                && follower.pose().distance(dropEarlyAt) <= DROPDOWN_EARLY_IN && dropdownCanSwing()) {
+                && follower.pose().distance(dropEarlyAt) <= DROPDOWN_EARLY_IN && dropdownCanSwing()
+                && !dropWouldBeUndone()) {
             robot.dropdown.deploy();
             dropEarlyAt = null;
         }
@@ -720,6 +721,7 @@ public class AutoBlocks {
                 ifLinedUp(legs, sequential(
                         step(label(legs), AutoCommands.follow(follower, () -> in, false)),
                         flowerHold(in),
+                        flowerEaseOff(),
                         driven()), () -> robot.dropdown.isDeployed()),
                 Commands.instant(this::askStow));
     }
@@ -757,7 +759,7 @@ public class AutoBlocks {
      * in, so 3 more = ~2.3 s. MEASURE: time how long the robot takes to pull all 4 from a FLOWER once it is in
      * place, and set this to that. Ends early when the intake current (calibrated) reads 4. 0 = don't wait.
      */
-    public static double FLOWER_HOLD_SEC = 3.0; // 2.3 until 2026-12-14: the robot left POLLEN behind
+    public static double FLOWER_HOLD_SEC = 2.5; // then FLOWER_EASE_OFF_SEC; 2.3 until 2026-12-14, 3.0 for a day
     /**
      * While holding at a FLOWER, keep aiming this far (in.) past where the robot is, straight ahead on the line it
      * came in on: it creeps in until the FLOWER stops it and then keeps pushing gently (about 20% power).
@@ -841,6 +843,42 @@ public class AutoBlocks {
     }
 
     /**
+     * After the press at a FLOWER: back off a little (FLOWER_EASE_OFF_IN at FLOWER_EASE_OFF_POWER), dropdown still down
+     * and the intake still on, and wait there until FLOWER_EASE_OFF_SEC is up, so the last POLLEN, held in the FLOWER's
+     * bottom by the robot pressing in (video 2026-12-14: the last one stayed there), can roll down into the intake
+     * before the robot leaves. Not when the count already reads 4. 0 s = off.
+     */
+    public static double FLOWER_EASE_OFF_SEC = 0.6, FLOWER_EASE_OFF_IN = 1.5, FLOWER_EASE_OFF_POWER = 0.25;
+
+    private Command flowerEaseOff() {
+        if (FLOWER_EASE_OFF_SEC <= 0) return Commands.instant(() -> {});
+        Pose[] from = {null}, stay = {null};
+        return Commands.conditional(() -> !(currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD),
+                step("ease off: let the last POLLEN roll in", sequential(
+                        Commands.instant(() -> {
+                            from[0] = follower.pose();
+                            stay[0] = null;
+                            robot.intake.intake();
+                        }),
+                        race(Commands.infinite(() -> {
+                                    Pose p0 = from[0], p = follower.pose();
+                                    double h = p0.heading(), ux = Math.cos(h), uy = Math.sin(h);
+                                    double back = -((p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy);
+                                    if (stay[0] == null && back >= FLOWER_EASE_OFF_IN) stay[0] = new Pose(p.x(), p.y(), h);
+                                    if (stay[0] == null) {
+                                        double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
+                                                FLOWER_PUSH_TURN_K * angleError(p.heading(), h)));
+                                        follower.manual(-FLOWER_EASE_OFF_POWER, 0, turn);
+                                    } else {
+                                        follower.hold(stay[0]);
+                                    }
+                                }),
+                                Commands.waitMs(FLOWER_EASE_OFF_SEC * 1000)),
+                        Commands.instant(() -> follower.hold(follower.pose())))),
+                Commands.instant(() -> {}));
+    }
+
+    /**
      * How far (in.) the lowered dropdown's front edge is from the wall the robot faces (odometry). At the grab
      * points: alliance FLOWER 0.8 in., far FLOWER 4.5 in.
      */
@@ -867,6 +905,15 @@ public class AutoBlocks {
     private Command dropEarlyFor(Pickup p) {
         return Commands.instant(() -> dropEarlyAt = !PATHS_ONLY && DROPDOWN_EARLY_IN > 0
                 && (p == Pickup.AF || p == Pickup.SF) ? paths.pose(p.entry) : null);
+    }
+
+    /**
+     * True if the robot still holds POLLEN it must shoot before the FLOWER it's driving to, and can't from that
+     * FLOWER's line-up (the up CELL is on the other half): the pickup will be skipped or put off (retryTip), so don't
+     * lower the dropdown for it. Before 2026-12-14 it went down, then the pickup was skipped (video 2026-12-14).
+     */
+    private boolean dropWouldBeUndone() {
+        return shooting() && !knownEmpty() && (unshotLoad || kept > 0) && !hive.onRaisedSide(dropEarlyAt);
     }
 
     /** A FLOWER pickup that won't be taken: no early drop, and raise the dropdown if it already went down. */
@@ -1170,7 +1217,7 @@ public class AutoBlocks {
      * While the robot is still turning (more than PRE_AIM_TURN_DEG from the heading its path wants here), point the
      * turret where the up CELL will be once it has turned, instead of chasing it (the robot turns faster than the
      * turret swings) or leaving it against its stop: a volley after a big turn (backing out of the far FLOWER) then
-     * doesn't wait for the turret to swing across (0.5 s in the sim at 180 deg/s). Tracks normally otherwise.
+     * doesn't wait for the turret to swing across (TurretConstants.SERVO_MAX_DEG_PER_SEC). Tracks normally otherwise.
      */
     public static boolean PRE_AIM_TURRET = true;
     public static double PRE_AIM_TURN_DEG = 20;
@@ -1668,7 +1715,7 @@ public class AutoBlocks {
         List<Command> steps = new ArrayList<>();
         steps.add(trackHive());
         steps.add(measurePreloadCurrent());
-        steps.add(planFrom(0, FieldPoses.START, HiveSide.PRELOAD, lastNeeds, parkNeeds, order));
+        steps.add(planFrom(0, FieldPoses.START, HiveSide.PRELOAD, lastNeeds, parkNeeds, order, true));
         return wrap(steps);
     }
 
@@ -1677,15 +1724,24 @@ public class AutoBlocks {
      * shooting what's on board, take it, and so on, then PARK. Before every leg after the first, the HIVE tip check
      * ({@link #tipChecked}) may take over.
      */
-    private Command planFrom(int i, Pose at, int onBoard, double[] lastNeeds, double[] parkNeeds, Pickup[] order) {
+    private Command planFrom(int i, Pose at, int onBoard, double[] lastNeeds, double[] parkNeeds, Pickup[] order,
+                             boolean mayRetry) {
         if (i == order.length) return tipChecked(at, onBoard, order, i,
                 sequential(toPark(at, onBoard, parkNeeds), afterPark(new ArrayList<>())));
         Pickup p = order[i];
         Command pickup = sequential(Commands.instant(() -> { kept = -1; pickupIndex = i; taken.add(p); pickupSkipped = false; }),
                 pickupStarts(p), p.take(this), cameraCleanup(p, i), retryIfShort(p, i), // camera grabs floor balls; retry what it can't see
                 pickupDone(p));
-        Command piece = sequential(dropEarlyFor(p), shootDuring(onBoard, travel(at, p.entry)), Commands.conditional(() -> mustSkipPickup(p),
-                step("skip " + p.label + ": still holding POLLEN a volley didn't shoot", Commands.instant(() -> { skippedAt = p.exit; dropEarlyOff(); })), pickup));
+        Command skip = step("skip " + p.label + ": still holding POLLEN a volley didn't shoot",
+                Commands.instant(() -> { skippedAt = p.exit; dropEarlyOff(); }));
+        // Holding POLLEN it couldn't shoot here (the up CELL out of reach: the HIVE didn't tip): shoot it from the tuned
+        // spot and take this pickup after all, instead of skipping it (see retryTip).
+        Leg backToShoot = Leg.between(p.exit, FieldPoses.TUNED_SHOT);
+        if (mayRetry && backToShoot != null)
+            skip = Commands.conditional(() -> shouldRetryTip(p), sequential(Commands.instant(this::dropEarlyOff),
+                    retryTip(backToShoot, onBoard, i, lastNeeds, parkNeeds, order)), skip);
+        Command piece = sequential(dropEarlyFor(p), shootDuring(onBoard, travel(at, p.entry)),
+                Commands.conditional(() -> mustSkipPickup(p), skip, pickup));
         Command main;
         if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
             main = Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds) + failedTipExtra(),
@@ -1693,7 +1749,15 @@ public class AutoBlocks {
                             sequential(toPark(p.exit, p.load, parkNeeds), afterPark(new ArrayList<>())))),
                     toPark(at, onBoard, parkNeeds));
         } else {
-            main = sequential(piece, planFrom(i + 1, p.exit, p.load, lastNeeds, parkNeeds, order));
+            main = sequential(piece, planFrom(i + 1, p.exit, p.load, lastNeeds, parkNeeds, order, mayRetry));
+        }
+        // Before the leg: the camera already says the HIVE didn't tip, and neither here nor this pickup can reach the
+        // up CELL: shoot from the tuned spot first rather than carry the load to a pickup it then has to skip.
+        Leg firstToShoot = i > 0 && mayRetry ? Leg.between(at, FieldPoses.TUNED_SHOT) : null;
+        if (firstToShoot != null) {
+            int held = onBoard;
+            main = Commands.conditional(() -> !SHOOT_WHILE_DRIVING && holds(held) && shouldRetryTip(p),
+                    retryTip(firstToShoot, held, i, lastNeeds, parkNeeds, order), main);
         }
         // the preload's leg comes first: no volley before it to check
         return i == 0 ? main : tipChecked(at, onBoard, order, i, main);
@@ -1996,6 +2060,12 @@ public class AutoBlocks {
      * (a volley that didn't fire is tried again there first, as any leg to PARK does).
      */
     private Command tunedShot(int balls, Leg there) {
+        return sequential(shootFromTunedSpot(balls, there), Commands.instant(() -> parkOnly = true),
+                toPark(FieldPoses.TUNED_SHOT, 0, null, true));
+    }
+
+    /** Drive {@code there} (ends at the tuned spot) with no volley on the way, then face the HIVE and shoot. */
+    private Command shootFromTunedSpot(int balls, Leg there) {
         Path[] active = {null};
         Command drive = sequential(leaveFlower(), Commands.instant(() -> {
                     active[0] = paths.travel(there);
@@ -2007,9 +2077,36 @@ public class AutoBlocks {
         return sequential(drive, Commands.waitMs(INTAKE_SETTLE_MS),
                 // the volley gives way to PARK: cut off once only TUNED_PARK_SEC are left
                 race(turnAndShoot(balls, () -> legEndOrHere(active[0])),
-                        Commands.waitUntil(() -> !PATHS_ONLY && clock.secondsLeft() <= TUNED_PARK_SEC)),
-                Commands.instant(() -> parkOnly = true),
-                toPark(FieldPoses.TUNED_SHOT, 0, null, true));
+                        Commands.waitUntil(() -> !PATHS_ONLY && clock.secondsLeft() <= TUNED_PARK_SEC)));
+    }
+
+    /**
+     * The HIVE didn't tip (a volley missed, the camera put the old CELL back up) and the robot holds POLLEN it can't
+     * shoot from where it is or from pickup {@code p}'s start: before 2026-12-14 it kept the load and skipped every
+     * pickup after (G407: never more than 4), e.g. it skipped the far FLOWER and drove on to the GARDEN with the
+     * preload's TIP missed (video 2026-12-14, tip check off). Now, if the tuned spot reaches the up CELL and AUTO has
+     * RETRY_TIP_MIN_SEC left, it shoots there ({@link #retryTip}). Once per auto. The full tip check (CHECK_TIPS) has
+     * its own plan for this and turns this off.
+     */
+    private boolean shouldRetryTip(Pickup p) {
+        return RETRY_MISSED_TIP && !tipCheckOn() && shooting() && !knownEmpty()
+                && !hive.onRaisedSide(follower.pose()) && !hive.onRaisedSide(paths.pose(p.entry))
+                && hive.canShootFrom(paths.pose(FieldPoses.TUNED_SHOT)) && secondsLeft() >= RETRY_TIP_MIN_SEC;
+    }
+
+    public static boolean RETRY_MISSED_TIP = true;
+    /** AUTO seconds a missed-TIP retry needs left: to the tuned spot, a volley, then a pickup and PARK (EST). */
+    public static double RETRY_TIP_MIN_SEC = 12;
+
+    /**
+     * Drive {@code there} (to the tuned spot), shoot what's on board ({@code balls} planned) into the up CELL, then carry on with the plan from
+     * pickup {@code i}, starting from START (the tuned spot is 6 in. in front of it, so every START leg starts here).
+     */
+    private Command retryTip(Leg there, int balls, int i, double[] lastNeeds, double[] parkNeeds, Pickup[] order) {
+        return sequential(step("the HIVE didn't tip: shoot it again from in front of it", Commands.instant(() -> {})),
+                shootFromTunedSpot(balls, there), // balls: the planned load (a held volley's kept wins, see planned)
+                Commands.instant(() -> { if (kept < 0) kept = 0; }), // it fired: empty (no volley on the next leg)
+                planFrom(i, FieldPoses.START, 0, lastNeeds, parkNeeds, order, false));
     }
 
     /**

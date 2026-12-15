@@ -199,8 +199,8 @@ Where the speed came from is the next section.
   middle. With the 1.0 s feed the preload volley on the way to the alliance FLOWER otherwise ran past the line-up point
   and the robot turned 111 deg next to the FLOWER.
 - **Aim, then line up, while driving** (`Heading.aim`, `Aim`). While a volley is still to come the robot turns as far
-  toward the next pickup's heading as the turret allows (`Aim.AIM_REACH_DEG` = 45 off the up CELL, well inside the
-  +/-90 turret); once the volley is out it turns the rest of the way on the move, so it rarely stops to turn. Near a
+  toward the next pickup's heading as the turret allows (the turret's own `TurretConstants.MIN/MAX_ANGLE_DEG`,
+  +/-132, less `Aim.AIM_LAG_DEG` = 45 for the chassis lagging its heading: 87 off the up CELL); once the volley is out it turns the rest of the way on the move, so it rarely stops to turn. Near a
   wall the heading stays close to square so the robot's corners don't hit it.
 - **No standing shots near the middle.** A volley must finish on the up CELL's half. If the leg crosses the middle too
   soon for that at full speed, the robot drives that first part just slow enough to finish the volley before it
@@ -321,10 +321,13 @@ FLOWER or the wall it hangs on. What the autos do about that:
   2026-12-14), so it stops on the grab point (was 1.2-2 in. into the wall before this).
 - **Straight in, then press.** Arriving lined up with the dropdown already down and no longer sliding sideways, it
   drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). At the FLOWER it presses in at a
-  set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (3.0 s) or until the count reads 4, going deeper
+  set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (2.5 s) or until the count reads 4, going deeper
   until the FLOWER stops it, at most until the wedge is `FLOWER_WEDGE_GAP_IN` (1 in.) from the wall by odometry.
   Until 2026-12-14 it held a point 2 in. ahead instead, which Pedro turns into about 0.23 power: on the robot
   (IMG_4086) it stopped short, crept in, and left the POLLEN in the FLOWER.
+- **Ease off before leaving.** Pressing in held the last POLLEN in the FLOWER's bottom (video 2026-12-14). After the
+  press the robot backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the dropdown down and the intake on and waits there
+  until `FLOWER_EASE_OFF_SEC` (0.6 s) is up, so the last one rolls into the intake, then backs out as before.
 - **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
   from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
   (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall
@@ -377,12 +380,24 @@ the lowered CELL scores nothing and can stop the TIP (manual 10.5.1). So `HiveSi
   (`TIP_AT` = 8 POLLEN, the 3 staged NECTAR counting as 4: the preload tips it, then 2 full loads per tip). The camera still wins if it sees something else;
 - keep the POLLEN rather than shoot the lowered CELL if the robot never reaches the right half.
 
-The turret only swings `TurretConstants.MIN/MAX_ANGLE_DEG` (+/-90) from the robot's front, so the robot also has
+The turret only swings `TurretConstants.MIN/MAX_ANGLE_DEG` (+/-132, the 2026-12-02 gear train) from the robot's front, so the robot also has
 to face the HIVE well enough for the turret to reach the up CELL (`HiveSide.turretReaches`, 5 deg inside the
 limits). Travel legs handle that with `Heading.aim` (above). A standing shot turns the robot first
 (`AutoBlocks.faceHive`), and every pickup lines up with its first leg before it starts (`lineUp`, holding the robot
 on the pickup's line), so a FLOWER is never entered mid-turn. With the aim heading the turret's range barely matters
-any more: in the simulator, +/-130 deg instead of +/-90 saves under 1 s on any auto.
+any more. Every turret number the auto uses comes from Ethan's `TurretConstants` (travel, rate, on-target tolerance,
+`STILL_HOLD_DEG`), and the volleys aim with the team's `TurretCommands.track`; the auto has no turret limits of its own.
+Shooting uses the one shot table (`FlywheelConstants.TABLE_*`) with the default count of 4 (`AutoBlocks.SHOT_COUNT_OFFSET`
+off), like TeleOp.
+
+**The HIVE didn't tip** (tip check off, `AutoBlocks.RETRY_MISSED_TIP`). A volley that should have tipped the HIVE but
+missed leaves the camera seeing the old CELL still up. The robot then holds a load it can't shoot from the far
+FLOWER, and it used to skip every pickup after that (G407) and drive on (video 2026-12-14: dropdown down at the far
+FLOWER, then off to the GARDEN). Now, holding POLLEN with the up CELL out of reach from where it is and from the next
+pickup, it drives to the tuned spot in front of the HIVE, shoots it again (which should tip it), and carries on with
+the plan from START, the time checks still deciding the last pickup and PARK. Once per auto, only with
+`RETRY_TIP_MIN_SEC` (12 s) left. The dropdown no longer goes down on the way to a FLOWER the robot would have to skip
+like that.
 
 `TIP_AT` was measured on the team's HIVE (2026-12-08): 8 POLLEN tip an empty CELL, 3 NECTAR + 4 POLLEN the starting
 one, 3 + 3 doesn't. Telemetry shows `HIVE: far CELL (SCORING) up, 4 in it, 1 tip`.

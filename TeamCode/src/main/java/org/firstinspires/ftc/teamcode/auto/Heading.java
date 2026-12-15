@@ -56,7 +56,7 @@ public final class Heading {
     }
 
     /**
-     * For legs that carry a volley: the front (and so the turret, which only swings +/-90 deg) points at our HIVE
+     * For legs that carry a volley: the front (and so the middle of the turret's MIN/MAX_ANGLE_DEG travel) points at our HIVE
      * until {@code until} of the leg is driven, then turns smoothly to {@code endDeg}, the heading the next pickup
      * starts with. {@code until} = 1 faces the HIVE all the way.
      */
@@ -125,10 +125,11 @@ public final class Heading {
                 // As near the end heading as the turret allows, keeping the corners off any wall close by; if the wall
                 // rule would take the CELL out of reach, face the CELL as squarely as the wall allows instead.
                 double cell = Math.atan2(Aim.cellY - at.y(), Aim.cellX - at.x());
-                double reach = Math.toRadians(Aim.AIM_REACH_DEG);
+                double reach = Math.toRadians(Aim.reachDeg());
                 double d = Angle.normalizeSigned(end - cell);
                 h = wallSafe(at.x(), at.y(), cell + Math.max(-reach, Math.min(reach, d)));
-                if (Math.abs(Angle.normalizeSigned(cell - h)) > Math.toRadians(TurretConstants.MAX_ANGLE_DEG - HiveSide.TURRET_MARGIN_DEG - 10))
+                if (Math.abs(Angle.normalizeSigned(cell - h)) > Math.toRadians(Math.min(TurretConstants.MAX_ANGLE_DEG,
+                        -TurretConstants.MIN_ANGLE_DEG) - HiveSide.TURRET_MARGIN_DEG - 10))
                     h = wallSafe(at.x(), at.y(), cell);
                 return flowerSafe(at, h);
             } else {
