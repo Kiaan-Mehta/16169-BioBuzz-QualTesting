@@ -242,6 +242,15 @@ passes; with the realistic shooter model (`-Dshooter=real`) 60 fewer runs fail (
 start delay). What's left is with shoot on the move: the preload volley, which can't know the shooter is slow, can
 still be firing when the robot reaches the alliance FLOWER.
 
+**Feeding through the flywheel's dip** (`FEED_THROUGH_DIP`, 2026-12-14). Once a volley starts feeding it keeps
+feeding while the flywheel slows after each POLLEN, as TeleOp's one boosted burst does; only a lost aim pauses it.
+Before, every dip past the ready tolerance paused the feed, so on the robot a volley stuttered (4-5 s at the start of
+IMG_4085 / IMG_4086), could hit the 3 s timeout with less than 80% of its feed done, and counted as not fired. The
+auto then believed it still held POLLEN and skipped the far FLOWER (G407 guard): the "won't go to the second FLOWER"
+runs. **At the tuned spot** the volley is cut off once only `TUNED_PARK_SEC` (4.5 s) are left, and the robot then
+drives to PARK with no more volleys (before, a volley that didn't fire there was tried again and the robot sat there
+to the end).
+
 **Pinned.** Another robot holding ours still (the stall guard sees no movement for 0.7 s):
 
 - **On a travel leg** (`AutoCommands.followLeg`): it holds still for `PIN_RETRY_MS` (0.4 s), not pushing into what
@@ -308,8 +317,14 @@ FLOWER or the wall it hangs on. What the autos do about that:
   (`AutoBlocks.DROPDOWN_WALL_CLEAR`), both where the robot is and where it will be when the 0.3 s move ends. At a
   FLOWER that is about 19.4 in. out from its wall: down at the line-up point, up once the robot has backed out.
   Before this, raising it at the alliance FLOWER grab swung it 0.6 in. past the wall line.
-- **Slow at the end.** The pickup creeps in and does the last 5 in. at 5 in/s (`FLOWER_END_IN`, `FLOWER_END_SPEED`),
-  so it stops on the grab point (0.1-0.6 in. past it in the simulator, was 1.2-2 in. into the wall).
+- **Slow at the end.** The pickup does the last 5 in. at 10 in/s (`FLOWER_END_IN`, `FLOWER_END_SPEED`; 5 in/s until
+  2026-12-14), so it stops on the grab point (was 1.2-2 in. into the wall before this).
+- **Straight in, then press.** Arriving lined up with the dropdown already down and no longer sliding sideways, it
+  drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). At the FLOWER it presses in at a
+  set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (3.0 s) or until the count reads 4, going deeper
+  until the FLOWER stops it, at most until the wedge is `FLOWER_WEDGE_GAP_IN` (1 in.) from the wall by odometry.
+  Until 2026-12-14 it held a point 2 in. ahead instead, which Pedro turns into about 0.23 power: on the robot
+  (IMG_4086) it stopped short, crept in, and left the POLLEN in the FLOWER.
 - **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
   from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
   (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall
@@ -518,7 +533,9 @@ Drawing a leg by hand instead:
       the 3.57 in. deep Retrieval Opening, so with a 4.5 in. FLOWER the alliance grab pushes the wedge about 0.5-0.8
       in. into that extrusion (G406 / G418 if it shoves the FLOWER), and the far grab only reaches 0.5 in. into the
       opening. Push the robot in slowly by hand, note where the wedge does its job, set both `*_FLOWER_GRAB` from
-      that and rerun `run.sh`.
+      that and rerun `run.sh`. Meanwhile the press at the FLOWER (`FLOWER_WEDGE_GAP_IN`) takes both to the same
+      depth, the wedge 1 in. from the wall: the alliance grab is already there, the far one goes ~3.5 in. deeper.
+      Watch that 0.35 power doesn't shove a FLOWER (G406 / G418); lower `FLOWER_PUSH_POWER` if it does.
 - [ ] Wedge height: down, the wedge's lowest edge is 0.43 in. above the TILES in the CAD, 0.03 in. over the FLOWER's
       0.4 in. lower ring. If the real dropdown sits any lower it will catch the ring: check it rides over.
 - [ ] POLLEN camera position: the CAD has the PollenCam 7.54 in. ahead of center and 5.49 in. up, but
