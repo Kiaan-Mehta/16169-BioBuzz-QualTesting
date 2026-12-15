@@ -332,6 +332,17 @@ FLOWER or the wall it hangs on. What the autos do about that:
   `DROP_ALIGN_DEG`, `DROP_MAX_TURN_DEG_PER_SEC`); any turn in place over 15 deg raises it first
   (`TURN_DROPDOWN_DOWN_DEG`), and after a FLOWER it is all the way up before the next leg turns the robot. In the
   simulator the robot now turns at most 50 deg/s (a 3-4 deg line-up correction) while the dropdown is anywhere but up.
+- **Leaving a FLOWER: back out, dropdown up, then turn** (2026-12-14: backing only to the zone's edge, 20.7 in. from
+  the wall, left the dropdown 6 in. to swing; a hair short by odometry it stayed down, the robot turned, and it
+  snapped). The robot now backs straight out to `RobotShape.LEAVE_FLOWER_IN` (25.4 in.) and waits until the dropdown
+  is up before anything turns; if its swing ever has no room, it backs out more first. With a volley due after the
+  FLOWER (`SHOOT_LEAVING_FLOWER`), it drives the next leg's own curve to the first point it can shoot from (at
+  least `SHOT_OUT_MIN_IN` 36 in. out, `SHOT_MIN_DIST_IN`-`SHOT_MAX_DIST_IN` 32-60 in. from the CELL), heading held
+  square until the dropdown is up and it is out of the zone, then turns to the HIVE while rolling in (the last
+  `EXIT_SHOT_SLOW_IN` 14 in. at 12 in/s), stops facing it, shoots, and carries on along the leg. No pause-and-spin.
+  It turns there only if it got within `EXIT_SHOT_REACHED_IN` (4 in.) of that point with the dropdown up and out of
+  the zone; if the drive stalls short (pinned, blocked), it shoots from where it stopped without turning to the CELL
+  (2026-12-15: a sim pin turned it 50-99 deg in the zone with the dropdown down).
 - **Ease off before leaving.** Pressing in held the last POLLEN in the FLOWER's bottom (video 2026-12-14). After the
   press the robot backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the dropdown down and the intake on and waits there
   until `FLOWER_EASE_OFF_SEC` (0.6 s) is up, so the last one rolls into the intake, then backs out as before.
@@ -489,7 +500,8 @@ Every other auto is the same four pickups in a different order or with some left
 `AutoBlocks.plan()` turns that into the full routine with one rule: shoot the preload on the way to the first
 pickup, each load on the way to the next pickup, and the last load on the way to PARK, each into the up CELL as
 above. The two `need(...)` values are time checks: skip the last pickup (then park from the one before), or shoot
-instead of parking, when AUTO is too short (if it can't shoot from where it is, it heads for PARK anyway). They're
+instead of parking, when AUTO is too short (if it can't shoot from where it is, it heads for PARK anyway; after
+shooting instead, it still parks if the drive there fits in the time left). They're
 measured from the start of the piece, the volley before it included; a third value is for stop-to-shoot when the
 robot is known empty there (no standing volley first). `rest(...)` is the time the plan still needs after each
 pickup, for each shooting mode (see the camera section).

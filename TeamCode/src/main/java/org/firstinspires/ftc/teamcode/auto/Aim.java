@@ -36,6 +36,10 @@ public final class Aim {
     static volatile boolean aiming = false;
     /** The leg ends with a standing volley: turn on the way so the robot arrives facing the up CELL (startLegFacingCell). */
     static volatile boolean faceCellAtEnd = false;
+    /** Hold the heading (no turn) until AutoBlocks.update sees the dropdown up and the robot out of the FLOWER's zone. */
+    static volatile boolean waitDropdown = false;
+    /** With faceCellAtEnd: the heading to end at (field, rad), facing the up CELL from where the robot stops. */
+    static volatile double endHeading = Double.NaN;
     /** Path completion (0-1) and robot heading (field, rad) when aiming ended; NaN heading = use the end heading. */
     static volatile double releasedAt = 0, releasedHeading = Double.NaN;
     /** The up CELL, field coordinates (AutoBlocks.update keeps it current). */
@@ -44,6 +48,8 @@ public final class Aim {
     public static void reset() {
         aiming = false;
         faceCellAtEnd = false;
+        waitDropdown = false;
+        endHeading = Double.NaN;
         releasedAt = 0;
         releasedHeading = Double.NaN;
     }
@@ -52,6 +58,8 @@ public final class Aim {
     static void startAiming() {
         aiming = true;
         faceCellAtEnd = false;
+        waitDropdown = false;
+        endHeading = Double.NaN;
         releasedAt = 0;
         releasedHeading = Double.NaN;
     }
@@ -60,6 +68,8 @@ public final class Aim {
     static void startLeg(double heading) {
         aiming = false;
         faceCellAtEnd = false;
+        waitDropdown = false;
+        endHeading = Double.NaN;
         releasedAt = 0;
         releasedHeading = heading;
     }
@@ -69,9 +79,17 @@ public final class Aim {
      * so the robot arrives facing the up CELL and stops there to shoot, instead of arriving facing the FLOWER and
      * spinning round to shoot and back (2026-12-14: with the dropdown down that snapped it).
      */
-    static void startLegFacingCell(double heading) {
+    static void startLegFacingCell(double heading, double end) {
         startLeg(heading);
         faceCellAtEnd = true;
+        endHeading = end;
+    }
+
+    /** From {@code completion} (0-1) of the leg, at {@code heading}: turn from here on (ends a waitDropdown hold). */
+    static void releaseAt(double completion, double heading) {
+        releasedAt = Math.max(0, Math.min(1, completion));
+        releasedHeading = heading;
+        waitDropdown = false;
     }
 
     /** The volley is done (or skipped): from here, turn to the end heading. */

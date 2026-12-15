@@ -229,6 +229,22 @@ public class AutoPaths {
         return heading.applyTo(line(now, target), alliance);
     }
 
+    /**
+     * {@code leg} (as drawn) from its start to curve parameter {@code t}, where the robot stops: the same curve, cut
+     * short (de Casteljau). For the volley after a FLOWER (AutoBlocks.exitShot); the rest of the leg follows after it.
+     */
+    public Path legUntil(Leg leg, double t, Heading heading) {
+        java.util.List<com.pedropathing.math.Vector2D> pts = controlPoints(get(leg));
+        int n = pts.size();
+        com.pedropathing.math.Vector2D[] q = pts.toArray(new com.pedropathing.math.Vector2D[0]);
+        com.pedropathing.math.Vector2D[] left = new com.pedropathing.math.Vector2D[n];
+        for (int k = 0; k < n; k++) {
+            left[k] = q[0];
+            for (int i = 0; i < n - 1 - k; i++) q[i] = q[i].times(1 - t).plus(q[i + 1].times(t));
+        }
+        return heading.applyTo(n == 2 ? line(left[0], left[1]) : curve(left), alliance);
+    }
+
     public Pose pose(Pose red) {
         return alliance.fromRed(red);
     }

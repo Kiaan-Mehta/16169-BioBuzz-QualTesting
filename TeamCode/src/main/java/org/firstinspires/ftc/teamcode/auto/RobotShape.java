@@ -150,6 +150,13 @@ public final class RobotShape {
         return outOfFlowerZone(pose) != null;
     }
 
+    /**
+     * Back out at least this far (center to the FLOWER's wall, in.) before anything turns: the dropdown's swing plus
+     * 10 in. (AutoBlocks.DROPDOWN_STOW_CLEAR) plus 1, so it can come up there with room. The zone's edge (20.7 in.)
+     * left it 6 in.: a hair short by odometry and it stayed down for the next turn, which snapped it (2026-12-14).
+     */
+    public static double LEAVE_FLOWER_IN = DROPDOWN_SWING_REACH + 11;
+
     /** Where to back out to, straight away from the FLOWER's wall, to leave its zone (null if not in one). */
     public static Pose outOfFlowerZone(Pose pose) {
         for (double[] f : FLOWERS) {
@@ -158,7 +165,7 @@ public final class RobotShape {
             double out = onSideWall ? Math.abs(pose.x() - f[0]) : Math.abs(pose.y() - f[1]);
             if (along > FLOWER_ZONE_HALF_WIDTH || out >= FLOWER_ZONE_IN) continue;
             // the zone's edge, or farther if a bigger FLOWER puts that edge inside the heading hold
-            double edge = Math.max(FLOWER_ZONE_IN, FLOWER_DEPTH + FLOWER_HOLD_IN + FLOWER_BLEND_IN) + 0.5;
+            double edge = Math.max(Math.max(FLOWER_ZONE_IN, FLOWER_DEPTH + FLOWER_HOLD_IN + FLOWER_BLEND_IN) + 0.5, LEAVE_FLOWER_IN);
             if (onSideWall) return new Pose(f[0] == 0 ? edge : 144 - edge, pose.y(), pose.heading());
             return new Pose(pose.x(), f[1] == 0 ? edge : 144 - edge, pose.heading());
         }
