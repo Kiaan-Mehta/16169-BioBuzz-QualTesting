@@ -702,10 +702,11 @@ public class AutoBlocks {
                         Commands.instant(() -> {}),
                 parallel(lineUp(legs), sequential( // dropdown goes down while it lines up (already down: lowered early)
                         // (at most until the line-up is given up on: pinned, it may never have room)
-                        race(Commands.waitUntil(() -> robot.dropdown.isDeployed() || dropdownCanSwing()), Commands.waitMs(LINE_UP_PIN_MS)),
+                        race(Commands.waitUntil(() -> robot.dropdown.isDeployed() || dropdownCanSwing() && facingLine(legs)),
+                                Commands.waitMs(LINE_UP_PIN_MS)),
                         // already down: still settle as long as lowering it would take (the creep started while
                         // the robot was still sliding off the leg and passed 0.8 in. from blue's alliance FLOWER)
-                        Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
+                        Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing() && facingLine(legs),
                                 IntakeCommands.deployDropdown(robot.dropdown),
                                 Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000))))),
                 backOnLine(legs), // pushed meanwhile
@@ -753,7 +754,7 @@ public class AutoBlocks {
      * in, so 3 more = ~2.3 s. MEASURE: time how long the robot takes to pull all 4 from a FLOWER once it is in
      * place, and set this to that. Ends early when the intake current (calibrated) reads 4. 0 = don't wait.
      */
-    public static double FLOWER_HOLD_SEC = 2.5; // then FLOWER_EASE_OFF_SEC; 2.3 until 2026-12-14, 3.0 for a day
+    public static double FLOWER_HOLD_SEC = 2.0; // then FLOWER_EASE_OFF_SEC; was 2.3, 3.0, 2.5 (2026-12-14)
     /**
      * While holding at a FLOWER, keep aiming this far (in.) past where the robot is, straight ahead on the line it
      * came in on: it creeps in until the FLOWER stops it and then keeps pushing gently (about 20% power).
@@ -778,6 +779,21 @@ public class AutoBlocks {
      * and its corner passed 0.1 in. from the FLOWER. Sliding: the line-up's stop settles it first, as before.
      */
     public static double STRAIGHT_IN_OFF_IN = 2.0, STRAIGHT_IN_DEG = 5, STRAIGHT_IN_SIDE_SPEED = 3;
+
+    /**
+     * The dropdown only goes down facing within DROP_ALIGN_DEG of the pickup's heading and turning slower than
+     * DROP_MAX_TURN_DEG_PER_SEC: never mid-turn (sim: it started down at the end of a 220 deg/s turn).
+     */
+    public static double DROP_ALIGN_DEG = 15, DROP_MAX_TURN_DEG_PER_SEC = 30;
+
+    private boolean facingLine(Leg... legs) {
+        return Math.abs(angleError(follower.pose().heading(), paths.get(legs).get(0).heading())) <= Math.toRadians(DROP_ALIGN_DEG)
+                && notTurning();
+    }
+
+    private boolean notTurning() {
+        return Math.abs(follower.velocity().omega) <= Math.toRadians(DROP_MAX_TURN_DEG_PER_SEC);
+    }
 
     private boolean straightIn(Leg... legs) {
         Path p = paths.get(legs);
@@ -902,13 +918,25 @@ public class AutoBlocks {
     }
 
     /**
-     * True if the robot still holds POLLEN it must shoot before the FLOWER it's driving to, and can't from that
-     * FLOWER's line-up (the up CELL is on the other half): the pickup will be skipped or put off (retryTip), so don't
-     * lower the dropdown for it. Before 2026-12-14 it went down, then the pickup was skipped (video 2026-12-14).
+     * True if the dropdown should stay up for now on the way to a FLOWER: the robot isn't facing it yet, or it still
+     * holds POLLEN to shoot first (at the line-up, facing the HIVE; or not at all from there: the up CELL on the other
+     * half, so the pickup will be skipped or put off, retryTip). Before 2026-12-14 it went down early, then the robot
+     * spun round to shoot and back (snapped it), or skipped the pickup.
      */
     private boolean dropWouldBeUndone() {
-        return shooting() && !knownEmpty() && (unshotLoad || kept > 0) && !hive.onRaisedSide(dropEarlyAt);
+        if (Math.abs(angleError(follower.pose().heading(), dropEarlyAt.heading())) > Math.toRadians(EARLY_DROP_MAX_DEG)
+                || !notTurning())
+            return true; // not until nearly facing the FLOWER and done turning: never mid-turn
+        return shooting() && !knownEmpty() && (unshotLoad || kept > 0) // a volley is still due before this FLOWER
+                && (FACE_HIVE_BEFORE_FLOWER || !hive.onRaisedSide(dropEarlyAt));
     }
+
+    /**
+     * The early drop waits until the robot faces within this of the FLOWER (deg), and, with FACE_HIVE_BEFORE_FLOWER,
+     * until the volley due before the FLOWER has fired: that volley is shot facing the HIVE, dropdown up.
+     */
+    public static double EARLY_DROP_MAX_DEG = 15;
+    public static boolean FACE_HIVE_BEFORE_FLOWER = true;
 
     /** A FLOWER pickup that won't be taken: no early drop, and raise the dropdown if it already went down. */
     private void dropEarlyOff() {
@@ -965,7 +993,40 @@ public class AutoBlocks {
             Pose p = at.get();
             return RobotShape.inFlowerZone(p) ? follower.pose() : p;
         };
-        return sequential(settleNearFlower(fieldHeading, hold), leaveFlower(), turnInPlace(label, fieldHeading, hold));
+        return sequential(settleNearFlower(fieldHeading, hold), leaveFlower(), dropdownUpToTurn(fieldHeading),
+                turnInPlace(label, fieldHeading, hold));
+    }
+
+    /**
+     * Out of a FLOWER's zone with the dropdown not up yet: raise it now (if its swing has room) and wait until it is,
+     * before the next leg turns the robot (sim: the leg after the alliance FLOWER turned at 100 deg/s while it was
+     * still coming up).
+     */
+    private Command dropdownUpToLeave() {
+        return Commands.conditional(() -> !PATHS_ONLY && !robot.dropdown.isStowed() && !RobotShape.inFlowerZone(follower.pose())
+                        && dropdownCanSwing(),
+                step("dropdown up before the next leg", sequential(Commands.instant(() -> {
+                    stowWhenClear = false;
+                    robot.dropdown.stow();
+                }), race(Commands.waitUntil(robot.dropdown::isStowed), Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000 + 100)))),
+                Commands.instant(() -> {}));
+    }
+
+    /**
+     * Never turn in place with the dropdown down: before a turn of more than TURN_DROPDOWN_DOWN_DEG it goes up first,
+     * where its swing has room (2026-12-14: down, a quick turn to shoot and back at the far FLOWER snapped it). The
+     * pickup lowers it again once lined up.
+     */
+    public static double TURN_DROPDOWN_DOWN_DEG = 15;
+
+    private Command dropdownUpToTurn(java.util.function.DoubleSupplier fieldHeading) {
+        return Commands.conditional(() -> !robot.dropdown.isStowed() && dropdownCanSwing()
+                        && Math.abs(angleError(follower.pose().heading(), fieldHeading.getAsDouble())) > Math.toRadians(TURN_DROPDOWN_DOWN_DEG),
+                step("dropdown up before turning", sequential(Commands.instant(() -> {
+                    stowWhenClear = false;
+                    robot.dropdown.stow();
+                }), Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000))),
+                Commands.instant(() -> {}));
     }
 
     /**
@@ -1458,7 +1519,7 @@ public class AutoBlocks {
     public Command shootDuring(int balls, Leg leg, boolean noneIsEmpty) {
         // Leaving a FLOWER: back straight out of its zone first (square to it, dropdown up at the edge), so the
         // volley's timing and aim start from where the robot can turn.
-        return sequential(leaveFlower(), shootDuringFromHere(balls, leg, noneIsEmpty));
+        return sequential(leaveFlower(), dropdownUpToLeave(), shootDuringFromHere(balls, leg, noneIsEmpty));
     }
 
     private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty) {
@@ -1486,11 +1547,20 @@ public class AutoBlocks {
                 step("tuned shot done: park, no more volleys", Commands.instant(() -> {})),
                 step("empty: no volley", Commands.instant(() -> {}))), plainLeg);
         if (!SHOOT_WHILE_DRIVING) {
+            // Into a FLOWER with the volley at its line-up: arrive facing the up CELL (dropdown still up, see
+            // holdDropdownUp), stop, shoot, then turn to the FLOWER; the dropdown goes down once lined up.
+            boolean toFlower = FACE_HIVE_BEFORE_FLOWER
+                    && (leg.end() == FieldPoses.ALLIANCE_FLOWER_LINEUP || leg.end() == FieldPoses.SCORING_FLOWER_LINEUP);
+            Command endLeg = !toFlower ? plainLeg : sequential(Commands.instant(() -> {
+                if (hive.onRaisedSide(paths.pose(leg.end()))) Aim.startLegFacingCell(follower.pose().heading());
+                else Aim.startLeg(follower.pose().heading());
+            }), go);
+            java.util.function.DoubleSupplier back = toFlower ? () -> paths.pose(leg.end()).heading() : () -> active[0].get(1).heading();
             return sequential(pick, Commands.conditional(empty0, empty, Commands.conditional(() -> hive.onRaisedSide(follower.pose()), first,
                     // A leg is done at its parametric end, a few inches short while it slows down: turn while
                     // holding the leg's end, not where the robot is, or it never gets there (PARK).
-                    sequential(plainLeg, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
-                            turnTo("turn back", () -> active[0].get(1).heading(), () -> legEndOrHere(active[0]))))));
+                    sequential(endLeg, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
+                            turnTo(toFlower ? "turn to the FLOWER" : "turn back", back, () -> legEndOrHere(active[0]))))));
         }
         boolean[] arrived = {false};
         Command onTheMove = sequential(

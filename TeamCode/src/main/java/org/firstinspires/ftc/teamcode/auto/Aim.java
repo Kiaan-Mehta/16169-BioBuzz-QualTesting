@@ -34,6 +34,8 @@ public final class Aim {
     public static double ALIGN_BY = 0.7;
 
     static volatile boolean aiming = false;
+    /** The leg ends with a standing volley: turn on the way so the robot arrives facing the up CELL (startLegFacingCell). */
+    static volatile boolean faceCellAtEnd = false;
     /** Path completion (0-1) and robot heading (field, rad) when aiming ended; NaN heading = use the end heading. */
     static volatile double releasedAt = 0, releasedHeading = Double.NaN;
     /** The up CELL, field coordinates (AutoBlocks.update keeps it current). */
@@ -41,6 +43,7 @@ public final class Aim {
 
     public static void reset() {
         aiming = false;
+        faceCellAtEnd = false;
         releasedAt = 0;
         releasedHeading = Double.NaN;
     }
@@ -48,6 +51,7 @@ public final class Aim {
     /** A leg with a volley still to come starts now. */
     static void startAiming() {
         aiming = true;
+        faceCellAtEnd = false;
         releasedAt = 0;
         releasedHeading = Double.NaN;
     }
@@ -55,8 +59,19 @@ public final class Aim {
     /** A leg with no volley on it starts now, at {@code heading}: turn smoothly to the end heading along it. */
     static void startLeg(double heading) {
         aiming = false;
+        faceCellAtEnd = false;
         releasedAt = 0;
         releasedHeading = heading;
+    }
+
+    /**
+     * A leg with a standing volley at its end (a FLOWER's line-up) starts now, at {@code heading}: turn smoothly along it
+     * so the robot arrives facing the up CELL and stops there to shoot, instead of arriving facing the FLOWER and
+     * spinning round to shoot and back (2026-12-14: with the dropdown down that snapped it).
+     */
+    static void startLegFacingCell(double heading) {
+        startLeg(heading);
+        faceCellAtEnd = true;
     }
 
     /** The volley is done (or skipped): from here, turn to the end heading. */

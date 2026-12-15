@@ -319,10 +319,19 @@ FLOWER or the wall it hangs on. What the autos do about that:
   2026-12-14), so it stops on the grab point (was 1.2-2 in. into the wall before this).
 - **Straight in, then press.** Arriving lined up with the dropdown already down and no longer sliding sideways, it
   drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). At the FLOWER it presses in at a
-  set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (2.5 s) or until the count reads 4, going deeper
+  set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (2.0 s) or until the count reads 4, going deeper
   until the FLOWER stops it, at most until the wedge is `FLOWER_WEDGE_GAP_IN` (1 in.) from the wall by odometry.
   Until 2026-12-14 it held a point 2 in. ahead instead, which Pedro turns into about 0.23 power: on the robot
   (IMG_4086) it stopped short, crept in, and left the POLLEN in the FLOWER.
+- **Shoot facing the HIVE, then turn to the FLOWER, then lower the dropdown** (2026-12-14: at the far FLOWER the
+  dropdown went down on the way in, then the robot spun ~160 deg to shoot and back, and the dropdown snapped). A
+  leg into a FLOWER with a volley due at its line-up (`FACE_HIVE_BEFORE_FLOWER`) turns on the way so the robot arrives
+  facing the up CELL (about 40 in. from it at the far FLOWER), stops and shoots with the dropdown up, turns to the
+  FLOWER, and only then lowers the dropdown and goes in like the alliance FLOWER. The dropdown never goes down while
+  the robot faces more than 15 deg off the FLOWER or turns faster than 30 deg/s (`EARLY_DROP_MAX_DEG`,
+  `DROP_ALIGN_DEG`, `DROP_MAX_TURN_DEG_PER_SEC`); any turn in place over 15 deg raises it first
+  (`TURN_DROPDOWN_DOWN_DEG`), and after a FLOWER it is all the way up before the next leg turns the robot. In the
+  simulator the robot now turns at most 50 deg/s (a 3-4 deg line-up correction) while the dropdown is anywhere but up.
 - **Ease off before leaving.** Pressing in held the last POLLEN in the FLOWER's bottom (video 2026-12-14). After the
   press the robot backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the dropdown down and the intake on and waits there
   until `FLOWER_EASE_OFF_SEC` (0.6 s) is up, so the last one rolls into the intake, then backs out as before.
@@ -385,8 +394,8 @@ limits). Travel legs handle that with `Heading.aim` (above). A standing shot tur
 on the pickup's line), so a FLOWER is never entered mid-turn. With the aim heading the turret's range barely matters
 any more. Every turret number the auto uses comes from Ethan's `TurretConstants` (travel, rate, on-target tolerance,
 `STILL_HOLD_DEG`), and the volleys aim with the team's `TurretCommands.track`; the auto has no turret limits of its own.
-Shooting uses the one shot table (`FlywheelConstants.TABLE_*`) with the default count of 4 (`AutoBlocks.SHOT_COUNT_OFFSET`
-off), like TeleOp.
+Shooting uses the one shot table (`FlywheelConstants.TABLE_*`), like TeleOp (the ball-count offset was removed
+2026-12-14).
 
 **The HIVE didn't tip** (tip check off, `AutoBlocks.RETRY_MISSED_TIP`). A volley that should have tipped the HIVE but
 missed leaves the camera seeing the old CELL still up. The robot then holds a load it can't shoot from the far
