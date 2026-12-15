@@ -43,7 +43,7 @@ public class AutoBlocks {
     /** Speed cap (in/s) driving into a FLOWER with the dropdown down. */
     public static double FLOWER_INTAKE_SPEED = 25;
     /** The last this-many in. into a FLOWER go at FLOWER_END_SPEED, so the robot stops on the grab point, not past it. */
-    public static double FLOWER_END_IN = 5, FLOWER_END_SPEED = 5;
+    public static double FLOWER_END_IN = 5, FLOWER_END_SPEED = 10; // 5 in/s until 2026-12-14: stopped short
     /**
      * Only lower or raise the dropdown with its swing (RobotShape.DROPDOWN_SWING_REACH ahead) at least this far (in.)
      * from the wall in front: a FLOWER hangs there. Raised automatically once the robot has backed out that far.
@@ -700,6 +700,11 @@ public class AutoBlocks {
         return sequential(
                 IntakeCommands.intake(robot.intake),
                 Commands.instant(() -> { stowWhenClear = false; dropEarlyAt = null; }),
+                // Arriving lined up with the dropdown already down (lowered on the way in): straight in, no stop at the
+                // line-up (FLOWER_STRAIGHT_IN; on the robot the stop, then the creep, looked like going in twice and
+                // it stopped short, 2026-12-14). Else line up first, as before.
+                Commands.conditional(() -> straightIn(legs),
+                        Commands.instant(() -> {}),
                 parallel(lineUp(legs), sequential( // dropdown goes down while it lines up (already down: lowered early)
                         // (at most until the line-up is given up on: pinned, it may never have room)
                         race(Commands.waitUntil(() -> robot.dropdown.isDeployed() || dropdownCanSwing()), Commands.waitMs(LINE_UP_PIN_MS)),
@@ -707,14 +712,14 @@ public class AutoBlocks {
                         // the robot was still sliding off the leg and passed 0.8 in. from blue's alliance FLOWER)
                         Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
                                 IntakeCommands.deployDropdown(robot.dropdown),
-                                Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000)))),
+                                Commands.waitMs(IntakeConstants.DROPDOWN_MOVE_SEC * 1000))))),
                 backOnLine(legs), // pushed meanwhile
                 // (pinned where its swing had no room: down now, if it has room here)
                 Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
                         IntakeCommands.deployDropdown(robot.dropdown), Commands.instant(() -> {})),
                 ifLinedUp(legs, sequential(
                         step(label(legs), AutoCommands.follow(follower, () -> in, false)),
-                        flowerHold(),
+                        flowerHold(in),
                         driven()), () -> robot.dropdown.isDeployed()),
                 Commands.instant(this::askStow));
     }
@@ -752,36 +757,97 @@ public class AutoBlocks {
      * in, so 3 more = ~2.3 s. MEASURE: time how long the robot takes to pull all 4 from a FLOWER once it is in
      * place, and set this to that. Ends early when the intake current (calibrated) reads 4. 0 = don't wait.
      */
-    public static double FLOWER_HOLD_SEC = 2.3;
+    public static double FLOWER_HOLD_SEC = 3.0; // 2.3 until 2026-12-14: the robot left POLLEN behind
     /**
      * While holding at a FLOWER, keep aiming this far (in.) past where the robot is, straight ahead on the line it
      * came in on: it creeps in until the FLOWER stops it and then keeps pushing gently (about 20% power).
      */
-    public static double FLOWER_PUSH_IN = 2.0;
+    public static double FLOWER_PUSH_IN = 2.0; // only with FLOWER_PUSH_POWER 0 (the old hold, see flowerHold)
+    /**
+     * The push at a FLOWER (flowerHold): forward power (EST: enough to drive in at a walk and keep pressing, well
+     * short of a full-power shove), the heading kept square with this gain per radian (capped). It stops driving
+     * (holds where it got to) once it is FLOWER_PUSH_MAX_IN past the grab point or the lowered dropdown's front edge
+     * is FLOWER_WEDGE_GAP_IN from the wall by odometry, so it never shoves the dropdown into the wall.
+     */
+    public static double FLOWER_PUSH_POWER = 0.35, FLOWER_PUSH_MAX_IN = 5, FLOWER_WEDGE_GAP_IN = 1.0;
+    public static double FLOWER_PUSH_TURN_K = 1.5, FLOWER_PUSH_TURN_MAX = 0.2;
+    /**
+     * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG) with
+     * the dropdown already down (see flowerIntake). Off: always stop at the line-up first, as before.
+     */
+    public static boolean FLOWER_STRAIGHT_IN = true;
+    /**
+     * ... and only when the robot is no longer sliding sideways off the leg before (under STRAIGHT_IN_SIDE_SPEED
+     * in/s across the line): in the sim it arrived at the alliance FLOWER still sliding, went in 3 in. off the line
+     * and its corner passed 0.1 in. from the FLOWER. Sliding: the line-up's stop settles it first, as before.
+     */
+    public static double STRAIGHT_IN_OFF_IN = 2.0, STRAIGHT_IN_DEG = 5, STRAIGHT_IN_SIDE_SPEED = 3;
+
+    private boolean straightIn(Leg... legs) {
+        Path p = paths.get(legs);
+        double h = p.get(0).heading();
+        com.pedropathing.math.Vector2D v = follower.velocity().toVector2D();
+        double side = Math.abs(v.magnitude() * Math.sin(v.theta() - h));
+        return FLOWER_STRAIGHT_IN && robot.dropdown.isDeployed() && offLine(p) <= STRAIGHT_IN_OFF_IN
+                && side <= STRAIGHT_IN_SIDE_SPEED
+                && Math.abs(angleError(follower.pose().heading(), h)) <= Math.toRadians(STRAIGHT_IN_DEG);
+    }
 
     /**
      * Stay at the FLOWER, pushing in, until the intake reads full or FLOWER_HOLD_SEC is up, or the rest of the plan
      * needs the time ({@link #outOfSpare}). The plan's times assume a full FLOWER, whose hold ends as soon as the
      * current reads 4; a short one (or no calibrated current) holds the whole FLOWER_HOLD_SEC.
+     * <p>
+     * The push is a set forward power (FLOWER_PUSH_POWER, heading kept square), so the robot drives in until the
+     * FLOWER stops it and keeps pressing there, at most as deep as FLOWER_PUSH_MAX_IN / FLOWER_WEDGE_GAP_IN allow. Until 2026-12-14 it
+     * held a point FLOWER_PUSH_IN ahead instead: Pedro's hold gives about 0.11 power per inch of that under 2.5 in.,
+     * so 2 in. was a ~0.23 push, the robot stopped short of the POLLEN and crept in (IMG_4086); 2.5 in. or more
+     * jumps to its 0.31 per inch gain, a near full-power shove. FLOWER_PUSH_POWER 0 = that old hold.
      */
-    private Command flowerHold() {
+    private Command flowerHold(Path in) {
         if (FLOWER_HOLD_SEC <= 0) return Commands.instant(() -> {});
         long[] from = {0};
-        Pose[] start = {null};
+        Pose[] start = {null}, stay = {null};
+        Pose grab = in.get(1);
         return step("hold at the FLOWER", sequential(
                 Commands.instant(() -> {
                     from[0] = System.nanoTime();
                     start[0] = follower.pose();
+                    stay[0] = null;
                 }),
                 race(Commands.infinite(() -> {
                             Pose p0 = start[0], p = follower.pose();
                             double h = p0.heading(), ux = Math.cos(h), uy = Math.sin(h);
-                            double along = (p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy + FLOWER_PUSH_IN;
-                            follower.hold(new Pose(p0.x() + along * ux, p0.y() + along * uy, h));
+                            double pastGrab = (p.x() - grab.x()) * ux + (p.y() - grab.y()) * uy;
+                            if (FLOWER_PUSH_POWER > 0 && stay[0] == null
+                                    && (pastGrab >= FLOWER_PUSH_MAX_IN || wedgeToWall(p) <= FLOWER_WEDGE_GAP_IN))
+                                stay[0] = new Pose(p.x(), p.y(), h); // as deep as it may go: stay there
+                            if (FLOWER_PUSH_POWER > 0 && stay[0] == null) {
+                                double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
+                                        FLOWER_PUSH_TURN_K * angleError(p.heading(), h))); // + = CCW, as Pedro's
+                                follower.manual(FLOWER_PUSH_POWER, 0, turn);
+                            } else if (FLOWER_PUSH_POWER > 0) {
+                                follower.hold(stay[0]);
+                            } else {
+                                double along = (p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy + FLOWER_PUSH_IN;
+                                follower.hold(new Pose(p0.x() + along * ux, p0.y() + along * uy, h));
+                            }
                         }),
                         Commands.waitUntil(() -> elapsedMs(from[0]) >= FLOWER_HOLD_SEC * 1000
                                 || (currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD)
-                                || outOfSpare()))));
+                                || outOfSpare())),
+                // stop pushing (a manual drive stays on until the next command takes the follower)
+                Commands.instant(() -> follower.hold(follower.pose()))));
+    }
+
+    /**
+     * How far (in.) the lowered dropdown's front edge is from the wall the robot faces (odometry). At the grab
+     * points: alliance FLOWER 0.8 in., far FLOWER 4.5 in.
+     */
+    private static double wedgeToWall(Pose p) {
+        double ux = Math.cos(p.heading()), uy = Math.sin(p.heading());
+        double fx = p.x() + RobotShape.DROPDOWN_DOWN_REACH * ux, fy = p.y() + RobotShape.DROPDOWN_DOWN_REACH * uy;
+        return Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 144 - fx : fx) : (uy > 0 ? 144 - fy : fy);
     }
 
     /** Raise the dropdown as soon as its swing has room ({@link #update}). */
@@ -1171,11 +1237,15 @@ public class AutoBlocks {
     private Command gatedFeed(long[] volleyFrom) {
         double[] fed = {0};
         long[] last = {0};
+        boolean[] began = {false};
         return new com.pedropathing.ivy.CommandBuilder()
-                .setStart(() -> { fed[0] = 0; last[0] = System.nanoTime(); })
+                .setStart(() -> { fed[0] = 0; last[0] = System.nanoTime(); began[0] = false; })
                 .setExecute(() -> {
                     long now = System.nanoTime();
-                    boolean ok = shooterReady(volleyFrom[0]) && canShootHere();
+                    // Once POLLEN is going, the wheel's dip after each one doesn't stop the feed (FEED_THROUGH_DIP)
+                    boolean ok = began[0] && FEED_THROUGH_DIP ? canShootHere() && stillAimed()
+                            : shooterReady(volleyFrom[0]) && canShootHere();
+                    if (ok) began[0] = true;
                     if (ok) {
                         if (robot.intake.mode() == Intake.Mode.FEED) fed[0] += (now - last[0]) / 1e9;
                         else {
@@ -1202,6 +1272,20 @@ public class AutoBlocks {
      * shooter that isn't close (a dead flywheel) still doesn't feed. Telemetry's step says what wasn't ready.
      */
     public static double FORCE_FIRE_AFTER_MS = 1200, FORCE_RPM_SHARE = 0.06, FORCE_TURRET_DEG = 6, FORCE_HOOD_DEG = 4;
+
+    /**
+     * Once a volley has started feeding, keep feeding while the flywheel dips after each POLLEN, as TeleOp's one
+     * boosted burst does (FlywheelCommands.boostedFeed): only a lost aim (turret off the CELL by more than
+     * FORCE_TURRET_DEG, or the robot pushed out of reach) pauses it. Until 2026-12-14 every dip past the ready
+     * tolerance paused the feed until the wheel was back, so on the robot a volley stuttered (4-5 s at the start in
+     * IMG_4085 / IMG_4086), could run out of SHOOT_TIMEOUT_MS before it had fed VOLLEY_DONE_SHARE of its time, and
+     * then counted as not fired: auto believed it still held POLLEN and skipped the next FLOWER (G407 guard).
+     */
+    public static boolean FEED_THROUGH_DIP = true;
+
+    private boolean stillAimed() {
+        return robot.turret.reachable() && robot.turret.aimErrorDegrees() <= FORCE_TURRET_DEG;
+    }
 
     /** A volley this auto fired close enough rather than ready ({@link #notReadyWait}). */
     private boolean forcedBefore = false;
@@ -1352,7 +1436,7 @@ public class AutoBlocks {
 
     private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty) {
         // (kept 0: the pickup since the last volley was skipped, so the plan itself says empty)
-        java.util.function.BooleanSupplier empty0 = () -> knownEmpty() || ((noneIsEmpty || kept == 0) && planned(balls) <= 0);
+        java.util.function.BooleanSupplier empty0 = () -> parkOnly || knownEmpty() || ((noneIsEmpty || kept == 0) && planned(balls) <= 0);
         Path[] active = {null};
         double[] cap = {0};
         Command pick = Commands.instant(() -> {
@@ -1372,7 +1456,9 @@ public class AutoBlocks {
         Command plainLeg = sequential(Commands.instant(() -> Aim.startLeg(follower.pose().heading())), go);
         Command first = sequential(Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, follower::pose), plainLeg);
         // The intake current says the robot is empty (a pickup found nothing): no aiming, no volley, just drive.
-        Command empty = sequential(step("empty: no volley", Commands.instant(() -> {})), plainLeg);
+        Command empty = sequential(Commands.conditional(() -> parkOnly,
+                step("tuned shot done: park, no more volleys", Commands.instant(() -> {})),
+                step("empty: no volley", Commands.instant(() -> {}))), plainLeg);
         if (!SHOOT_WHILE_DRIVING) {
             return sequential(pick, Commands.conditional(empty0, empty, Commands.conditional(() -> hive.onRaisedSide(follower.pose()), first,
                     // A leg is done at its parametric end, a few inches short while it slows down: turn while
@@ -1918,9 +2004,23 @@ public class AutoBlocks {
                 }),
                 step(there.name(), AutoCommands.followLeg(follower, () -> active[0], () -> paths.travel(there), p -> active[0] = p,
                         AutoPaths.REROUTE_IN + 4, PIN_RETRY_FAR_IN, sec -> sec < PIN_TRY_SEC)));
-        return sequential(drive, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
-                toPark(FieldPoses.TUNED_SHOT, 0, null, true)); // 0 = empty unless the volley kept some (planned: kept)
+        return sequential(drive, Commands.waitMs(INTAKE_SETTLE_MS),
+                // the volley gives way to PARK: cut off once only TUNED_PARK_SEC are left
+                race(turnAndShoot(balls, () -> legEndOrHere(active[0])),
+                        Commands.waitUntil(() -> !PATHS_ONLY && clock.secondsLeft() <= TUNED_PARK_SEC)),
+                Commands.instant(() -> parkOnly = true),
+                toPark(FieldPoses.TUNED_SHOT, 0, null, true));
     }
+
+    /**
+     * Seconds the tuned spot keeps for the drive to PARK (Leg TUNED_SHOT_TO_PARK: ~2.2 s planned, 2.7 s in the sim,
+     * plus margin): its volley is cut off then. Before 2026-12-14 a volley there that didn't fire was tried again
+     * on the way to PARK (another SHOOT_TIMEOUT_MS), and the robot sat at the tuned spot to the end (IMG_4086).
+     */
+    public static double TUNED_PARK_SEC = 4.5;
+
+    /** After the tuned shot: drive to PARK with no more volleys, whatever a volley that didn't fire kept. */
+    private boolean parkOnly = false;
 
     /**
      * The last pickup's time check: {moving, stopped[, stopped and empty]}. Stop-then-shoot shoots what's on board
