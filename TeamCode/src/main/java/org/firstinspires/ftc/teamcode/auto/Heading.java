@@ -171,6 +171,21 @@ public final class Heading {
      * MIDDLE_MARGIN_IN of it.
      */
     static double middleSafe(Vector2D at, double h) {
+        h = middleSafeOnPath(at, h);
+        // ...and from where the robot really is: it can run wide of the path by more than MIDDLE_MARGIN_IN (sim: off
+        // the end of the middle lane at full speed it was 4.8 in. east of the path point, and the turn to the near
+        // CELL put a corner 0.4 in. over). Off the path the robot turns as if in place (MIDDLE_TURN_MARGIN_IN). Only
+        // when some heading fits there: nearer than that, the nearest-fit fallback could swing it right round.
+        if (!Double.isNaN(robotX) && (robotX < MIDDLE_X) == (at.x() < MIDDLE_X)
+                && Math.abs(MIDDLE_X - robotX) < Math.abs(MIDDLE_X - at.x())) {
+            double toward = robotX < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - robotX) - MIDDLE_TURN_MARGIN_IN;
+            double fit = fitMiddle(robotX, h, MIDDLE_TURN_MARGIN_IN);
+            if (RobotShape.reachAlongX(fit, toward) <= room) h = fit;
+        }
+        return h;
+    }
+
+    private static double middleSafeOnPath(Vector2D at, double h) {
         double toward = at.x() < MIDDLE_X ? 1 : -1, room = Math.abs(MIDDLE_X - at.x()) - MIDDLE_MARGIN_IN;
         if (room >= RobotShape.CORNER_RADIUS) return h;
         if (!Double.isNaN(legStartHeading)) { // a big turn: the way round that keeps the front off the middle
@@ -240,6 +255,8 @@ public final class Heading {
     public static double legStartHeading = Double.NaN;
     /** The robot's heading now (AutoBlocks.update sets it every loop); NaN = unknown. */
     public static double robotHeading = Double.NaN;
+    /** The robot's x now (AutoBlocks.update sets it every loop), for middleSafe; NaN = unknown. */
+    public static double robotX = Double.NaN;
     /**
      * middleSafe: within TURNED_DEG of the heading a leg wants near the middle the robot has done its turn, and isn't
      * sent round again by more than SWING_BACK_DEG. (A quarter turn back, 90 deg, still happens at the end of the legs

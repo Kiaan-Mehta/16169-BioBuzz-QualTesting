@@ -307,6 +307,7 @@ public class AutoBlocks {
         this.hive = new HiveSide(robot.tracker);
         Aim.reset();
         Heading.robotHeading = Double.NaN;
+        Heading.robotX = Double.NaN;
         ballCounter.set(HiveSide.PRELOAD);
     }
 
@@ -374,6 +375,7 @@ public class AutoBlocks {
         lastUpdateNanos = now;
         Aim.setCell(robot.tracker.aimPoint());
         Heading.robotHeading = follower.pose().heading();
+        Heading.robotX = follower.pose().x();
         if (stowWhenClear && elapsedMs(stowAskedNanos) >= DROPDOWN_STOW_DELAY_MS && dropdownCanSwing(DROPDOWN_STOW_CLEAR)) {
             robot.dropdown.stow();
             stowWhenClear = false;
