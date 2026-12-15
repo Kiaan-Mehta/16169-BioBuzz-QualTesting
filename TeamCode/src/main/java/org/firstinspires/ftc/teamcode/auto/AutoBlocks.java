@@ -1587,9 +1587,13 @@ public class AutoBlocks {
         return null;
     }
 
+    /** The exit shot's drive counts as having reached its stop within this (in.); else it was cut short. */
+    public static double EXIT_SHOT_REACHED_IN = 4;
+
     private Command exitShot(int balls, Leg leg, boolean noneIsEmpty, double[][] found) {
         Path[] approach = {null};
         Pose[] spot = {null};
+        boolean[] reachedExitSpot = {false};
         return sequential(
                 Commands.instant(() -> {
                     double[] f = found[0];
@@ -1607,16 +1611,31 @@ public class AutoBlocks {
                 Commands.instant(() -> {
                     exitShotPath = null;
                     Aim.waitDropdown = false;
-                    follower.hold(spot[0]); // stop there, facing the HIVE (it coasted round without this)
+                    Pose now = follower.pose();
+                    // Only turn to the stop's heading if the robot got there with the dropdown up and out of the
+                    // FLOWER's zone. Cut short (pinned, the stall guard), holding the stop's heading would spin it at
+                    // the FLOWER with the dropdown still down (sim: pinned at the far FLOWER, it turned ~50 deg with
+                    // the dropdown down, then raised it mid-turn). Then keep the heading; leaveFlower and
+                    // dropdownUpToLeave below back out square and raise it before anything turns.
+                    reachedExitSpot[0] = now.distance(spot[0]) <= EXIT_SHOT_REACHED_IN && robot.dropdown.isStowed()
+                            && !RobotShape.inFlowerZone(now);
+                    follower.hold(reachedExitSpot[0] ? spot[0] // stop there, facing the HIVE (it coasted round without this)
+                            : new Pose(now.x(), now.y(), now.heading()));
                 }),
+                leaveFlower(), // (out already, unless it was cut short)
                 dropdownUpToLeave(), // (up already, unless something kept it down)
                 // the turn may finish at the stop (it only starts with the dropdown up): shoot once it has
-                race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), spot[0].heading())) <= Math.toRadians(EXIT_SHOT_AIM_DEG)
-                        && notTurning()), Commands.waitMs(EXIT_SHOT_TURN_MS)),
+                Commands.conditional(() -> reachedExitSpot[0],
+                        race(Commands.waitUntil(() -> Math.abs(angleError(follower.pose().heading(), spot[0].heading())) <= Math.toRadians(EXIT_SHOT_AIM_DEG)
+                                && notTurning()), Commands.waitMs(EXIT_SHOT_TURN_MS)),
+                        Commands.instant(() -> {})),
                 Commands.waitMs(INTAKE_SETTLE_MS),
-                turnAndShoot(balls, () -> spot[0]),
+                // cut short: turn in place from where it is now (faceHive raises the dropdown first if it is down)
+                turnAndShoot(balls, () -> reachedExitSpot[0] ? spot[0] : follower.pose()),
                 Commands.instant(() -> { if (kept < 0) kept = 0; }), // it fired: empty, no volley on the rest of the leg
-                shootDuringFromHere(balls, leg, noneIsEmpty));
+                // (fired: "exit shot done", not "empty: no volley", which reads as a skipped volley in the log and the
+                // sim; held, kept > 0: the rest of the leg tries the volley again)
+                shootDuringFromHere(balls, leg, noneIsEmpty, true));
     }
 
     /** How far (0-1) along {@code path} the robot is. */
@@ -1632,6 +1651,11 @@ public class AutoBlocks {
     }
 
     private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty) {
+        return shootDuringFromHere(balls, leg, noneIsEmpty, false);
+    }
+
+    /** {@code afterExitShot}: the exit shot ({@link #exitShot}) already fired; an empty robot is no skipped volley. */
+    private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty, boolean afterExitShot) {
         // (kept 0: the pickup since the last volley was skipped, so the plan itself says empty)
         java.util.function.BooleanSupplier empty0 = () -> parkOnly || knownEmpty() || ((noneIsEmpty || kept == 0) && planned(balls) <= 0);
         Path[] active = {null};
@@ -1651,13 +1675,14 @@ public class AutoBlocks {
         // No volley on the leg itself: turn smoothly to where the next pickup starts while driving (Heading.aim).
         Command plainLeg = sequential(Commands.instant(() -> {
             Aim.startLeg(follower.pose().heading());
-            Aim.releasedAt = completionOn(active[0]); // (partway along it after an exit shot)
+            // partway along it after an exit shot: turn from here (other legs turn from their start, as before)
+            if (afterExitShot) Aim.releasedAt = completionOn(active[0]);
         }), go);
         Command first = sequential(Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, follower::pose), plainLeg);
         // The intake current says the robot is empty (a pickup found nothing): no aiming, no volley, just drive.
         Command empty = sequential(Commands.conditional(() -> parkOnly,
                 step("tuned shot done: park, no more volleys", Commands.instant(() -> {})),
-                step("empty: no volley", Commands.instant(() -> {}))), plainLeg);
+                step(afterExitShot ? "exit shot done: on along the leg" : "empty: no volley", Commands.instant(() -> {}))), plainLeg);
         if (!SHOOT_WHILE_DRIVING) {
             // Into a FLOWER with the volley at its line-up: arrive facing the up CELL (dropdown still up, see
             // holdDropdownUp), stop, shoot, then turn to the FLOWER; the dropdown goes down once lined up.
@@ -2214,9 +2239,24 @@ public class AutoBlocks {
             go = Commands.conditional(() -> shooting() && !knownEmpty() && planned(balls) > 0
                     && hive.canShootFrom(paths.pose(FieldPoses.TUNED_SHOT)), tunedShot(balls, there), go);
         if (parkNeeds == null) return go;
+        // After that volley, still drive to PARK if the drive fits in what is left: the check above counts a volley
+        // on the way as well, so a robot running a little late (pinned for 2 s just after the alliance FLOWER, sim)
+        // shot from the GARDEN with 5.7 s left and stood there to the end, missing PARK (5 points).
+        Command parkAfter = Commands.conditional(() -> !PATHS_ONLY && secondsLeft() >= parkDriveSeconds(),
+                step("time left after the volley: park", shootDuring(0, travel(from, FieldPoses.PARK), true)),
+                Commands.instant(() -> {}));
         Command shootHereInstead = Commands.conditional(() -> !knownEmpty() && hive.onRaisedSide(follower.pose()),
-                sequential(faceHive(), shootHere(balls)), step("no volley from here: park anyway", go));
+                sequential(faceHive(), shootHere(balls), parkAfter), step("no volley from here: park anyway", go));
         return ifTimeLeft(needs(parkNeeds), go, shootHereInstead);
+    }
+
+    /** Rough seconds to drive from here to PARK: Router's estimate, scaled like {@link #tripSeconds}. */
+    private double parkDriveSeconds() {
+        Pose here = paths.alliance.fromRed(follower.pose()); // red side (the alliance turn is its own inverse)
+        double speed = Math.min(40, follower.velocity().toVector2D().magnitude());
+        double drive = Router.seconds(Router.route(here, Double.NaN, FieldPoses.PARK, Double.NaN, speed, false), speed);
+        if (Double.isInfinite(drive) || Double.isNaN(drive)) drive = here.distance(FieldPoses.PARK) / 30;
+        return drive * DRIVE_ESTIMATE_SCALE + DRIVE_ESTIMATE_ADD_SEC;
     }
 
     /**
