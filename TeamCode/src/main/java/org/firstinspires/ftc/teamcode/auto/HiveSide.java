@@ -14,7 +14,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
  * Our HIVE is a seesaw with a CELL at each end. We start on the side whose CELL is up (the "near" CELL: AUDIENCE for
  * red, SCORING for blue), and it already holds 3 NECTAR, so the preload tips it and the far CELL comes up. A CELL can
  * only be reached from the half of the field it faces, so the next volley has to wait until the robot is across the
- * middle. Never from under the HIVE frame. And the turret only swings MIN/MAX_ANGLE_DEG (+/-90) around the robot's
+ * middle. Never from under the HIVE frame. And the turret only swings MIN/MAX_ANGLE_DEG (+/-132) around the robot's
  * front, so the robot has to roughly face the HIVE: legs that carry a volley use {@link Heading#faceHive}, and a
  * standing shot turns the robot first ({@link AutoBlocks#faceHive}).
  *

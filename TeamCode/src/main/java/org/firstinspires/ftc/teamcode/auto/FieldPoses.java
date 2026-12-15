@@ -87,6 +87,6 @@ public final class FieldPoses {
     public static final Pose PARK = pose(13.5, 91.715, 113.5); // drawn x = 12.127: 1.4 in. more room from the wall
 
     /** Middle of our HIVE (TurretConstants: 12.75 in. toward our wall from field center). Legs that carry a volley
-     *  point the robot's front here so the turret, which only swings +/-90 deg, can reach the up CELL. */
+     *  point the robot's front here so the turret (TurretConstants.MIN/MAX_ANGLE_DEG) can reach the up CELL. */
     public static final Pose HIVE_AIM = p(59.25, 72);
 }

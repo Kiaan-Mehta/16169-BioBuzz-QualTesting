@@ -10,7 +10,7 @@ import com.pedropathing.math.Pose;
  * are only for the HIVE tip check, which may leave PARK to shoot a CELL that didn't tip and then park again.
  *
  * Travel legs use {@link Heading#aim}: while a volley is still to come the robot turns as far toward the next
- * pickup's heading as the turret (+/-90 deg) allows, then finishes the turn once it has fired, so it arrives lined
+ * pickup's heading as the turret (TurretConstants.MIN/MAX_ANGLE_DEG) allows, then finishes the turn once it has fired, so it arrives lined
  * up. Legs to PARK face the HIVE the whole way. If the robot isn't on a leg when it starts (pushed, a camera grab),
  * {@link AutoPaths#travel} plans a new one from where it is.
  *
