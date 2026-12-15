@@ -320,7 +320,8 @@ FLOWER or the wall it hangs on. What the autos do about that:
 - **Straight in, then press.** Arriving lined up with the dropdown already down and no longer sliding sideways, it
   drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). At the FLOWER it presses in at a
   set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (2.0 s) or until the count reads 4, going deeper
-  until the FLOWER stops it, at most until the wedge is `FLOWER_WEDGE_GAP_IN` (1 in.) from the wall by odometry.
+  until the FLOWER stops it, at most until the wedge is `FLOWER_WEDGE_GAP_IN` (1 in.) from the wall by odometry
+  (`ALLIANCE_FLOWER_WEDGE_GAP_IN`, 2 in., at the alliance FLOWER: it went a little too far in, 2026-12-15).
   Until 2026-12-14 it held a point 2 in. ahead instead, which Pedro turns into about 0.23 power: on the robot
   (IMG_4086) it stopped short, crept in, and left the POLLEN in the FLOWER.
 - **Shoot facing the HIVE, then turn to the FLOWER, then lower the dropdown** (2026-12-14: at the far FLOWER the
@@ -561,14 +562,19 @@ Drawing a leg by hand instead:
 - [ ] Measure a FLOWER's footprint (how far it sticks out from the wall, how wide it is) and set
       `RobotShape.FLOWER_DEPTH` / `FLOWER_HALF_WIDTH` (assumed 4.5 and 3.5 in.). The manual's text doesn't give it:
       it's in Figure 9-12 and the field CAD (ftc.game/field). Rerun `run.sh`.
-- [ ] Where the dropdown should stop in a FLOWER (the grabs are as drawn for now): at the alliance FLOWER grab the
-      wedge ends 0.1-0.4 in. from the wall (front plates 3 in.), at the far FLOWER grab 4 in. (plates 7 in.). Both
-      FLOWERS are the same, so one grab is off by about 3.7 in. The manual puts square extrusion on the wall side of
+- [ ] Where the dropdown should stop in a FLOWER: at the drawn alliance FLOWER grab (x 13.0) the wedge ended 0.1-0.4
+      in. from the wall (front plates 3 in.), at the far FLOWER grab 4 in. (plates 7 in.). Both FLOWERS are the same,
+      so one grab is off by about 3.7 in. The robot went a little too far in at the alliance FLOWER, so (2026-12-15)
+      its grab moved 1 in. out (x 14.0) and its press stops with the wedge 2 in. from the wall
+      (`ALLIANCE_FLOWER_WEDGE_GAP_IN`): the sim's deepest point there went from 0.1 to 1.0 in. off the wall. The legs
+      out of it still start at the drawn point (`ALLIANCE_FLOWER_LEAVE`, x 13.0, also `Pickup.AF`'s exit): started
+      from x 14.0, the tip check's detour back to that FLOWER picked up the leg to the tuned shot instead of
+      re-planning, and turned 110-120 deg beside the FLOWER (sim). The manual puts square extrusion on the wall side of
       the 3.57 in. deep Retrieval Opening, so with a 4.5 in. FLOWER the alliance grab pushes the wedge about 0.5-0.8
       in. into that extrusion (G406 / G418 if it shoves the FLOWER), and the far grab only reaches 0.5 in. into the
       opening. Push the robot in slowly by hand, note where the wedge does its job, set both `*_FLOWER_GRAB` from
-      that and rerun `run.sh`. Meanwhile the press at the FLOWER (`FLOWER_WEDGE_GAP_IN`) takes both to the same
-      depth, the wedge 1 in. from the wall: the alliance grab is already there, the far one goes ~3.5 in. deeper.
+      that and rerun `run.sh`. Meanwhile the press at the far FLOWER (`FLOWER_WEDGE_GAP_IN`) takes it ~3.5 in. past
+      its grab, to the wedge 1 in. from the wall; at the alliance FLOWER it stops at 2 in.
       Watch that 0.35 power doesn't shove a FLOWER (G406 / G418); lower `FLOWER_PUSH_POWER` if it does.
 - [ ] Wedge height: down, the wedge's lowest edge is 0.43 in. above the TILES in the CAD, 0.03 in. over the FLOWER's
       0.4 in. lower ring. If the real dropdown sits any lower it will catch the ring: check it rides over.

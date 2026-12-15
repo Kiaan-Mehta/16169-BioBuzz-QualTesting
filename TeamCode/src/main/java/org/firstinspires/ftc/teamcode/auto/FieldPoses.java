@@ -49,7 +49,11 @@ public final class FieldPoses {
 
     // ---- red alliance FLOWER (red wall, y ~ 47): dropdown pickup, then back straight out (+x)
     public static final Pose ALLIANCE_FLOWER_LINEUP = pose(22.513, 46.830, 180);
-    public static final Pose ALLIANCE_FLOWER_GRAB = pose(13.004, 46.813, 180);
+    // 1 in. out from the drawn 13.004 (2026-12-15): it went a little too far in (the wedge ended 0.1-0.4 in. from the wall)
+    public static final Pose ALLIANCE_FLOWER_GRAB = pose(14.004, 46.813, 180);
+    // Where the legs out of the alliance FLOWER start: the drawn grab, so their curves stay as they were (the robot backs
+    // out before any of them; the tip check's detour back to the FLOWER picks one up from where it stopped, sim-checked)
+    public static final Pose ALLIANCE_FLOWER_LEAVE = pose(13.004, 46.813, 180);
 
     // ---- scoring-side FLOWER (far wall, x ~ 47): dropdown pickup, then back straight out (-y)
     public static final Pose SCORING_FLOWER_LINEUP = pose(46.541, 118.995, 90);

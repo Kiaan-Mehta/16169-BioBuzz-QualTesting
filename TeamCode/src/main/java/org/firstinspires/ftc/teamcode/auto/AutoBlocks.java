@@ -284,7 +284,7 @@ public class AutoBlocks {
 
     /**
      * Counting POLLEN by the intake current: calibrated, not in TEST MODE (SHOOTING off), and the reading isn't
-     * broken. A running roller bed can't read about 0 A ({@link IntakeBallCounter#faulty}: a sensor, port or config
+     * broken. A running roller bed can't read about 0 A ({@link IntakeBallCounter#faulty()}: a sensor, port or config
      * fault): that read as "empty" every time, so the auto skipped its volleys and took a 5th POLLEN (G407) in the sim.
      * Then it counts by the plan for the rest of AUTO, as if the count weren't calibrated.
      */
@@ -771,6 +771,8 @@ public class AutoBlocks {
      * is FLOWER_WEDGE_GAP_IN from the wall by odometry, so it never shoves the dropdown into the wall.
      */
     public static double FLOWER_PUSH_POWER = 0.35, FLOWER_PUSH_MAX_IN = 5, FLOWER_WEDGE_GAP_IN = 1.0;
+    /** The same stop for the alliance FLOWER (on an alliance wall): it went a little too far in at 1.0 (2026-12-15). */
+    public static double ALLIANCE_FLOWER_WEDGE_GAP_IN = 2.0;
     public static double FLOWER_PUSH_TURN_K = 1.5, FLOWER_PUSH_TURN_MAX = 0.2;
     /**
      * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG) with
@@ -836,7 +838,7 @@ public class AutoBlocks {
                             double h = p0.heading(), ux = Math.cos(h), uy = Math.sin(h);
                             double pastGrab = (p.x() - grab.x()) * ux + (p.y() - grab.y()) * uy;
                             if (FLOWER_PUSH_POWER > 0 && stay[0] == null
-                                    && (pastGrab >= FLOWER_PUSH_MAX_IN || wedgeToWall(p) <= FLOWER_WEDGE_GAP_IN))
+                                    && (pastGrab >= FLOWER_PUSH_MAX_IN || wedgeToWall(p) <= wedgeGap(h)))
                                 stay[0] = new Pose(p.x(), p.y(), h); // as deep as it may go: stay there
                             if (FLOWER_PUSH_POWER > 0 && stay[0] == null) {
                                 double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
@@ -896,6 +898,10 @@ public class AutoBlocks {
      * How far (in.) the lowered dropdown's front edge is from the wall the robot faces (odometry). At the grab
      * points: alliance FLOWER 0.8 in., far FLOWER 4.5 in.
      */
+    /** The press's stop for the FLOWER ahead: driving along x it is an alliance FLOWER (alliance wall), along y the far one. */
+    private static double wedgeGap(double heading) {
+        return Math.abs(Math.cos(heading)) >= Math.abs(Math.sin(heading)) ? ALLIANCE_FLOWER_WEDGE_GAP_IN : FLOWER_WEDGE_GAP_IN;
+    }
     private static double wedgeToWall(Pose p) {
         double ux = Math.cos(p.heading()), uy = Math.sin(p.heading());
         double fx = p.x() + RobotShape.DROPDOWN_DOWN_REACH * ux, fy = p.y() + RobotShape.DROPDOWN_DOWN_REACH * uy;

@@ -28,7 +28,7 @@ public class LegGen {
             String[] nm = {"START", "ALLIANCE_FLOWER", "SCORING_FLOWER", "MIDDLE", "GARDEN", "PARK", "TUNED_SHOT"};
             String[] ky = {"START", "AF", "SF", "MID", "GDN", "PARK", "SHOT"};
             String fn = nm[java.util.Arrays.asList(ky).indexOf(f)], tn = nm[java.util.Arrays.asList(ky).indexOf(t)];
-            String fpn = f.equals("START") || f.equals("PARK") ? f : f.equals("SHOT") ? "TUNED_SHOT" : f.equals("MID") ? "MIDDLE_END" : fn + "_GRAB";
+            String fpn = f.equals("START") || f.equals("PARK") ? f : f.equals("SHOT") ? "TUNED_SHOT" : f.equals("MID") ? "MIDDLE_END" : f.equals("AF") ? "ALLIANCE_FLOWER_LEAVE" : fn + "_GRAB";
             String tpn = t.equals("PARK") ? "PARK" : t.equals("SHOT") ? "TUNED_SHOT" : t.equals("MID") ? "MIDDLE_TOP" : tn + "_LINEUP";
             String h = endFree ? "Heading.faceHive()" : String.format("Heading.aim(%.0f)", td);
             System.out.printf("    %s(%s, %s, %s%s), // ~%.1f s%n", fn + "_TO_" + tn, h, fpn, sb, tpn, sec);

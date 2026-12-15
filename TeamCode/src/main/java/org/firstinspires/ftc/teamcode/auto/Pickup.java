@@ -12,7 +12,7 @@ import com.pedropathing.math.Pose;
  */
 public enum Pickup {
     /** Alliance FLOWER on the red wall: dropdown pickup; the next leg backs straight out. */
-    AF("alliance FLOWER", ALLIANCE_FLOWER_LINEUP, 180, 180, ALLIANCE_FLOWER_GRAB, 0, 0, HiveSide.FULL_LOAD, area(4, 30, 30, 62)) {
+    AF("alliance FLOWER", ALLIANCE_FLOWER_LINEUP, 180, 180, ALLIANCE_FLOWER_LEAVE, 0, 0, HiveSide.FULL_LOAD, area(4, 30, 30, 62)) {
         @Override public Command take(AutoBlocks b) {
             return b.flowerIntake(Leg.ALLIANCE_FLOWER_INTAKE);
         }
