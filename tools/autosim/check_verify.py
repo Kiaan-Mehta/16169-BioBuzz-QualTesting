@@ -61,13 +61,7 @@ def main(path):
             why.append("ended holding a load (%s on board at 30 s, %s at the end)" % (m.group(1), m.group(2)))
         if not re.search(r"volleys miscounted 0", l) and not no_shooter and not test_mode:
             why.append("miscounted a volley")
-        # the team's ball-count offset: every volley fed with the count it was counted (or planned) as, 1-4 (0 = the
-        # default, 4); every feed starts the team's shot boost
-        # (with the shot count offset off, the default: always 4, the one table as tuned)
-        per_count = "shot count offset=on" in l
-        for n, b in re.findall(r"counted (\d+), really \d+ \([^)]*ball count (\d+)\)", l):
-            if int(b) != (min(int(n), 4) if int(n) >= 1 and per_count else 4) and not test_mode:
-                why.append("fed a volley counted %s with the ball count at %s" % (n, b))
+        # every feed starts the team's shot boost
         m, f = re.search(r"shot boosts=(\d+)", l), re.search(r"volleys=(\d+)", l)
         if m and f and int(m.group(1)) != int(f.group(1)) and not test_mode and "paths" not in config:
             why.append("%s feeds but %s shot boosts" % (f.group(1), m.group(1)))

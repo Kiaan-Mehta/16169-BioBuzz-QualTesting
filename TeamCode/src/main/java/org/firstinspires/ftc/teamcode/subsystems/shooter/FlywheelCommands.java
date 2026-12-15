@@ -40,8 +40,7 @@ public final class FlywheelCommands {
 
     /**
      * Aim and spin up together, wait until both the turret and the flywheel are ready, then run {@code feed}
-     * (e.g. {@code IntakeCommands.feedAll}). The flywheel keeps tracking distance while feeding, then idles and goes back
-     * to the default ball count.
+     * (e.g. {@code IntakeCommands.feedAll}). The flywheel keeps tracking distance while feeding, then idles.
      */
     public static Command shoot(Flywheel flywheel, Turret turret, Command feed) {
         return Groups.deadline(
@@ -50,9 +49,6 @@ public final class FlywheelCommands {
                         Commands.waitUntil(() -> turret.isOnTarget() && flywheel.isReady()),
                         boostedFeed(flywheel, feed)),
                 spinForTarget(flywheel, turret)
-        ).then(Commands.instant(() -> {
-            flywheel.idle();
-            flywheel.resetBallCount();
-        }).requiring(flywheel));
+        ).then(Commands.instant(flywheel::idle).requiring(flywheel));
     }
 }

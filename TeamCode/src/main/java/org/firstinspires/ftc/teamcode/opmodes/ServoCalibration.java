@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import static org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants.*;
-import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.BALL_COUNT_RPM_OFFSET;
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_DIRECTION;
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_FEEDBACK_NAME;
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstants.HOOD_FEEDBACK_VOLTS_AT_ONE;
@@ -178,7 +177,6 @@ public class ServoCalibration extends OpMode {
     private final double[] originalDistances = TABLE_DISTANCE_IN.clone();
     private final double[] originalRpm = TABLE_RPM.clone();
     private final double[] originalShotDeg = TABLE_SHOT_DEG.clone();
-    private final double[] originalBallOffsets = BALL_COUNT_RPM_OFFSET.clone();
 
     private int index = 0;
     private String message = "";
@@ -791,7 +789,6 @@ public class ServoCalibration extends OpMode {
             text.append(tableLine("TABLE_DISTANCE_IN", TABLE_DISTANCE_IN, "%.0f", originalDistances));
             text.append(tableLine("TABLE_RPM", TABLE_RPM, "%.0f", originalRpm));
             text.append(tableLine("TABLE_SHOT_DEG", TABLE_SHOT_DEG, "%.1f", originalShotDeg));
-            text.append(tableLine("BALL_COUNT_RPM_OFFSET", BALL_COUNT_RPM_OFFSET, "%.0f", originalBallOffsets));
         }
         File file = new File(AppUtil.FIRST_FOLDER, FILE_NAME);
         try (FileWriter writer = new FileWriter(file)) {
@@ -1534,9 +1531,7 @@ public class ServoCalibration extends OpMode {
                             + " right trigger = keep the wheel spinning.",
                     "Y = mark the speed window: the lowest speed where all balls go in, then the highest; it sets"
                             + " the middle.",
-                    "A = save this row at the distance measured now. B = stop and undo unsaved changes.",
-                    "Back = balls loaded 4 / 3 / 2 / 1. Below 4, dpad left/right and A tune and save that count's"
-                            + " speed offset instead of the row (load only that many balls)."});
+                    "A = save this row at the distance measured now. B = stop and undo unsaved changes."});
             this.row = row;
         }
 
@@ -1565,20 +1560,11 @@ public class ServoCalibration extends OpMode {
                 turret.correctPose((CorrectedLocalizer) follower.localizer);
             }
 
-            if (in.back) flywheel.cycleBallCount();
-            // Below 4 balls, the speed buttons tune that count's offset; the row itself is tuned with 4.
-            boolean tuningOffset = flywheel.ballCount() < BALL_COUNT_RPM_OFFSET.length;
-            if (tuningOffset) {
-                int i = flywheel.ballCount() - 1;
-                if (in.right) BALL_COUNT_RPM_OFFSET[i] += SHOT_RPM_STEP;
-                if (in.left) BALL_COUNT_RPM_OFFSET[i] -= SHOT_RPM_STEP;
-            } else {
-                if (in.right) shotRpm += SHOT_RPM_STEP;
-                if (in.left) shotRpm = Math.max(0, shotRpm - SHOT_RPM_STEP);
-            }
+            if (in.right) shotRpm += SHOT_RPM_STEP;
+            if (in.left) shotRpm = Math.max(0, shotRpm - SHOT_RPM_STEP);
             if (in.rb) shotDeg = Math.min(MAX_SHOT_DEG, shotDeg + SHOT_DEG_STEP);
             if (in.lb) shotDeg = Math.max(MIN_SHOT_DEG, shotDeg - SHOT_DEG_STEP);
-            if (in.y && !tuningOffset) markWindow();
+            if (in.y) markWindow();
             if (in.x && shotState == IDLE) {
                 shotState = WAITING;
                 shotTime = 0;
@@ -1614,19 +1600,12 @@ public class ServoCalibration extends OpMode {
             }
 
             boolean spin = shotState != IDLE || gamepad1.right_trigger > 0.5;
-            flywheel.setTargetRpm(spin ? shotRpm + flywheel.ballCountRpmOffset() : 0);
+            flywheel.setTargetRpm(spin ? shotRpm : 0);
             flywheel.setShotAngle(shotDeg);
             flywheel.update();
             intake.update();
 
-            if (in.a) {
-                if (tuningOffset) {
-                    saved(String.format(Locale.US, "%d-ball offset saved: %+.0f rpm.", flywheel.ballCount(),
-                            flywheel.ballCountRpmOffset()));
-                } else {
-                    saveRow();
-                }
-            }
+            if (in.a) saveRow();
         }
 
         private void markWindow() {
@@ -1681,10 +1660,6 @@ public class ServoCalibration extends OpMode {
                     distance - TABLE_DISTANCE_IN[row]);
             telemetry.addData("Speed / angle", "%.0f rpm / %.1f deg  (table %.0f / %.1f)", shotRpm, shotDeg,
                     TABLE_RPM[row], TABLE_SHOT_DEG[row]);
-            if (flywheel.ballCount() < BALL_COUNT_RPM_OFFSET.length) {
-                telemetry.addData("TUNING", "%d-ball offset %+.0f rpm (shooting at %.0f). Back = more balls.",
-                        flywheel.ballCount(), flywheel.ballCountRpmOffset(), shotRpm + flywheel.ballCountRpmOffset());
-            }
             telemetry.addData("Speed window", Double.isNaN(windowLow) ? "- (Y = mark the low edge)"
                     : Double.isNaN(windowHigh) ? String.format(Locale.US, "%.0f - ? (Y = mark the high edge)",
                     windowLow) : String.format(Locale.US, "%.0f - %.0f", windowLow, windowHigh));

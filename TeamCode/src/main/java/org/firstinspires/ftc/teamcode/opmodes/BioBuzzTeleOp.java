@@ -29,11 +29,12 @@ import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
  * gamepad1 (driver): left stick = drive and strafe, right stick = turn. Robot-centric (stick up = toward the
  *   intake) unless {@code TeleOpControls.FIELD_CENTRIC}; then start = re-zero field-centric (point the robot away
  *   from you first). In init: X = blue, B = red, back = ignore auto's saved state.
- * gamepad2 (operator): left trigger = intake, B = eject, hold right trigger = pre-spin flywheel and set the hood,
- *   right bumper = shoot everything (back to back, once aimed and at speed), X = cancel shooting,
- *   A = turret track, Y = turret forward, dpad left/right = turret trim, dpad up/down = override raised CELL
- *   (up = SCORING / far side, down = AUDIENCE side), left stick button = lower / raise the dropdown,
- *   left bumper = balls loaded 4 / 3 / 2 / 1 (shot speed offset; back to 4 after each shot).
+ *   A = intake on / off, B = eject on / off (press, not hold; pressing either while a shot still waits for aim
+ *   or speed drops that shot), Y = shoot everything (back to back, once aimed and at speed; it can't be
+ *   cancelled once it feeds), right bumper = lower / raise the dropdown.
+ * gamepad2 (operator): A = turret track, Y = turret forward, dpad left/right = turret trim, dpad up/down =
+ *   override raised CELL (up = SCORING / far side, down = AUDIENCE side).
+ * The flywheel and hood hold the speed and angle for the turret's distance to the raised CELL the whole time.
  */
 @TeleOp
 public class BioBuzzTeleOp extends OpMode {
@@ -46,6 +47,8 @@ public class BioBuzzTeleOp extends OpMode {
     private boolean useAutoState;
     private double driverForwardHeading;
     private Command shooting = Command.NOOP;
+    /** What the intake toggles last asked for (STOP, INTAKE or EJECT); applied whenever no shot is running. */
+    private Intake.Mode intakeToggle = Intake.Mode.STOP;
     private final TeleOpControls.Reader controls = new TeleOpControls.Reader();
 
     @Override
@@ -104,6 +107,8 @@ public class BioBuzzTeleOp extends OpMode {
         operate();
 
         Scheduler.execute();
+        // After the scheduler, so the end of a shot (which idles the wheel) never leaves it below speed for a loop.
+        robot.flywheel.setTargetForDistance(robot.turret.targetDistance());
         robot.update();
 
         Pose pose = follower.pose();
@@ -141,24 +146,31 @@ public class BioBuzzTeleOp extends OpMode {
         if (controls.pressed(DROPDOWN_TOGGLE)) robot.dropdown.toggle();
 
         // Shooting
-        if (controls.pressed(BALL_COUNT)) robot.flywheel.cycleBallCount();
-        if (controls.pressed(SHOOT)) startShooting();
-        if (controls.held(CANCEL_SHOT)) shooting.cancel();
+        // A second press while a shot runs does nothing (restarting it would cut a volley mid-feed).
+        if (controls.pressed(SHOOT) && !shooting.isScheduled()) startShooting();
 
-        if (!shooting.isScheduled()) {
-            if (controls.held(SPIN_UP)) {
-                robot.flywheel.setTargetForDistance(robot.turret.targetDistance());
-            } else {
-                robot.flywheel.idle();
-            }
-            if (controls.held(INTAKE)) IntakeCommands.intake(robot.intake).schedule();
-            else if (controls.held(EJECT)) IntakeCommands.eject(robot.intake).schedule();
-            else if (robot.intake.mode() != Intake.Mode.STOP) IntakeCommands.stop(robot.intake).schedule();
+        // Intake / eject toggle on each press. During a shot the press is kept and applied once the shot ends.
+        if (controls.pressed(INTAKE)) toggleIntake(Intake.Mode.INTAKE);
+        if (controls.pressed(EJECT)) toggleIntake(Intake.Mode.EJECT);
+        if (!shooting.isScheduled() && robot.intake.mode() != intakeToggle) {
+            if (intakeToggle == Intake.Mode.INTAKE) IntakeCommands.intake(robot.intake).schedule();
+            else if (intakeToggle == Intake.Mode.EJECT) IntakeCommands.eject(robot.intake).schedule();
+            else IntakeCommands.stop(robot.intake).schedule();
         }
     }
 
+    private void toggleIntake(Intake.Mode mode) {
+        intakeToggle = intakeToggle == mode ? Intake.Mode.STOP : mode;
+        // There is no cancel button: a shot still waiting for aim or speed (it can wait forever if the CELL is out
+        // of the turret's reach) gives way to the intake. Once it feeds, it finishes the volley.
+        if (shooting.isScheduled() && robot.intake.mode() != Intake.Mode.FEED) shooting.cancel();
+    }
+
     private void startShooting() {
-        shooting.cancel();
+        // The intake stops while the shot waits (the stopped transfer holds the balls) and stays off afterwards,
+        // until A or B is pressed again.
+        intakeToggle = Intake.Mode.STOP;
+        robot.intake.stop(); // directly: the shot's group may claim the intake before a scheduled stop runs
         shooting = FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
         shooting.schedule();
     }

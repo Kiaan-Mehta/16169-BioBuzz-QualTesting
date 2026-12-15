@@ -70,11 +70,9 @@ paste into `IntakeCountConstants`. Each level must be clearly higher than the on
   Not while the current is already a quarter of a ball above empty: that's a ball still coming in (the last one of
   the middle sweep, say), and it gets shot.
 - **HIVE:** each volley reports the counted number, so tip tracking follows what really went in.
-- **Shot speed:** for now every volley uses the one shot table as tuned (`AutoBlocks.SHOT_COUNT_OFFSET` off, the
-  default: the ball count stays 4, whose offset is 0). With it on, auto sets the team's ball-count offset
-  (`FlywheelConstants.BALL_COUNT_RPM_OFFSET`, set by hand in TeleOp) to the count: when each leg starts, so the flywheel is already at that speed, and again as the volley
-  starts, one count for the whole volley. Without a count it uses the plan (4 for a full pickup, the default 4 for
-  the middle's loose POLLEN). Every auto feed also starts the team's shot boost, as TeleOp's do.
+- **Shot speed:** every volley uses the one shot table, whatever the count (the ball-count speed offset was
+  removed on 2026-12-14: the improved flywheel doesn't need it). Every auto feed also starts the team's shot boost,
+  as TeleOp's do.
 - **A dead reading:** a running roller bed always draws current. If the reading stays under 30% of the calibrated
   empty level for 0.2 s while intaking (`FAULT_BELOW_SHARE`, `FAULT_SEC`: a dead sensor port, the wrong motor in the
   config), the counter calls itself faulty and the auto counts by the plan for the rest of AUTO; telemetry says

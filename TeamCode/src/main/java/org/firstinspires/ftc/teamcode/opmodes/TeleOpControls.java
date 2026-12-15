@@ -29,14 +29,11 @@ public final class TeleOpControls {
     public static Control RESET_FIELD_CENTRIC = new Control(1, Button.START);
 
     // ---------------- Intake and shooting ----------------
-    public static Control INTAKE = new Control(2, Button.LEFT_TRIGGER);        // hold
-    public static Control EJECT = new Control(2, Button.B);                    // hold
-    public static Control SPIN_UP = new Control(2, Button.RIGHT_TRIGGER);      // hold: pre-spin flywheel, set hood
-    public static Control SHOOT = new Control(2, Button.RIGHT_BUMPER);         // press: shoot everything when ready
-    public static Control CANCEL_SHOT = new Control(2, Button.X);
-    public static Control DROPDOWN_TOGGLE = new Control(2, Button.LEFT_STICK_BUTTON);
-    /** Press: balls loaded 4 -> 3 -> 2 -> 1 -> 4, for the shot speed. Goes back to 4 after every shot. */
-    public static Control BALL_COUNT = new Control(2, Button.LEFT_BUMPER);
+    // The flywheel and hood always hold the speed and angle for the distance to the raised CELL: no spin-up button.
+    public static Control INTAKE = new Control(1, Button.A);        // press: intake on / off
+    public static Control EJECT = new Control(1, Button.B);         // press: eject on / off
+    public static Control SHOOT = new Control(1, Button.Y);         // press: shoot everything when ready
+    public static Control DROPDOWN_TOGGLE = new Control(1, Button.RIGHT_BUMPER);
 
     // ---------------- Turret ----------------
     public static Control TURRET_TRACK = new Control(2, Button.A);
