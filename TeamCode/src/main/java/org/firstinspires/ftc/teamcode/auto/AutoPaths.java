@@ -234,7 +234,12 @@ public class AutoPaths {
      * short (de Casteljau). For the volley after a FLOWER (AutoBlocks.exitShot); the rest of the leg follows after it.
      */
     public Path legUntil(Leg leg, double t, Heading heading) {
-        java.util.List<com.pedropathing.math.Vector2D> pts = controlPoints(get(leg));
+        return cut(get(leg), t, heading);
+    }
+
+    /** {@code path} (field, a single curve) from its start to curve parameter {@code t}: the same curve, cut short. */
+    public Path cut(Path path, double t, Heading heading) {
+        java.util.List<com.pedropathing.math.Vector2D> pts = controlPoints(path);
         int n = pts.size();
         com.pedropathing.math.Vector2D[] q = pts.toArray(new com.pedropathing.math.Vector2D[0]);
         com.pedropathing.math.Vector2D[] left = new com.pedropathing.math.Vector2D[n];

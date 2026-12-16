@@ -323,10 +323,13 @@ FLOWER or the wall it hangs on. What the autos do about that:
 - **Slow at the end.** The pickup does the last 5 in. at 10 in/s (`FLOWER_END_IN`, `FLOWER_END_SPEED`; 5 in/s until
   2026-12-14), so it stops on the grab point (was 1.2-2 in. into the wall before this).
 - **Straight in, then press.** Arriving lined up with the dropdown already down and no longer sliding sideways, it
-  drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). At the FLOWER it presses in at a
-  set power (`FLOWER_PUSH_POWER` 0.35, EST) for `FLOWER_HOLD_SEC` (2.0 s) or until the count reads 4, going deeper
-  until the FLOWER stops it, at most until the wedge is `FLOWER_WEDGE_GAP_IN` (1 in.) from the wall by odometry
-  (`ALLIANCE_FLOWER_WEDGE_GAP_IN`, 2 in., at the alliance FLOWER: it went a little too far in, 2026-12-15).
+  drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). It goes in until the lowered
+  dropdown's front edge is `FLOWER_WEDGE_GAP_IN` / `ALLIANCE_FLOWER_WEDGE_GAP_IN` (3 in., both FLOWERs) from the wall by
+  odometry: the drive in itself ends 0.75 in. short of that (`FLOWER_STOP_SHORT_IN`, where the drawn grab point is
+  deeper) and the hold eases in the rest, pressing at most `FLOWER_PUSH_POWER` (0.25) if the FLOWER stops it short and
+  nothing at the stop, for `FLOWER_HOLD_SEC` (1.0 s) or until the count reads 4 (`driveAlong`: its own position
+  control, `FLOWER_POS_K` / `FLOWER_POS_D`, since Pedro's hold coasted 1-1.5 in. past). 2026-12-15: at 1 / 2 in. with
+  a 0.35 press it went too far in and the POLLEN jammed. Sim: deepest 2.95 in., settles at 3.0.
   Until 2026-12-14 it held a point 2 in. ahead instead, which Pedro turns into about 0.23 power: on the robot
   (IMG_4086) it stopped short, crept in, and left the POLLEN in the FLOWER.
 - **Shoot facing the HIVE, then turn to the FLOWER, then lower the dropdown** (2026-12-14: at the far FLOWER the
@@ -349,9 +352,11 @@ FLOWER or the wall it hangs on. What the autos do about that:
   It turns there only if it got within `EXIT_SHOT_REACHED_IN` (4 in.) of that point with the dropdown up and out of
   the zone; if the drive stalls short (pinned, blocked), it shoots from where it stopped without turning to the CELL
   (2026-12-15: a sim pin turned it 50-99 deg in the zone with the dropdown down).
-- **Ease off before leaving.** Pressing in held the last POLLEN in the FLOWER's bottom (video 2026-12-14). After the
-  press the robot backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the dropdown down and the intake on and waits there
-  until `FLOWER_EASE_OFF_SEC` (0.6 s) is up, so the last one rolls into the intake, then backs out as before.
+- **Shimmy, then ease off before leaving.** After the hold, a tiny shimmy (`flowerShimmy`): back `FLOWER_SHIMMY_BACK_IN`
+  (1 in.) and forward to where it was, twice, at most 0.8 s, the intake on, never deeper than the stop, so the POLLEN
+  shakes loose into the intake (sim: ~0.85 in. each way). Then it backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the
+  dropdown down and the intake on until `FLOWER_EASE_OFF_SEC` (0.4 s) is up, so the last one rolls in (pressing in held
+  it in the FLOWER's bottom, video 2026-12-14), then backs out as before. All in, about 2.2 s at a FLOWER (was 2.6).
 - **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
   from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
   (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall

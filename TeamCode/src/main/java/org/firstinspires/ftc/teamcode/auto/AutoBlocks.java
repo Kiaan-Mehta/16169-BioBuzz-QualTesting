@@ -687,7 +687,7 @@ public class AutoBlocks {
      * and nothing turns the robot until then (Heading keeps legs square to the FLOWER, {@link #turnTo} backs out).
      */
     public Command flowerIntake(Leg... legs) {
-        Path in = paths.slowEnd(paths.get(legs), FLOWER_INTAKE_SPEED, FLOWER_END_IN, FLOWER_END_SPEED, legs[0].heading);
+        Path in = paths.slowEnd(toStop(paths.get(legs), legs[0].heading), FLOWER_INTAKE_SPEED, FLOWER_END_IN, FLOWER_END_SPEED, legs[0].heading);
         // The same legs, dropdown up, no intake, no hold. It still waits at the line-up as long as a match would for
         // the dropdown to go down (at most TURN_TIMEOUT_MS for the swing to have room: nothing to hang on): without
         // that the creep started while the robot was still sliding sideways off the leg before, and its corner
@@ -719,11 +719,36 @@ public class AutoBlocks {
                 Commands.conditional(() -> !robot.dropdown.isDeployed() && dropdownCanSwing(),
                         IntakeCommands.deployDropdown(robot.dropdown), Commands.instant(() -> {})),
                 ifLinedUp(legs, sequential(
-                        step(label(legs), AutoCommands.follow(follower, () -> in, false)),
+                        // (stops where the press would: never deeper than FLOWER_WEDGE_GAP_IN, see wedgeGap)
+                        step(label(legs), race(AutoCommands.follow(follower, () -> in, false),
+                                Commands.waitUntil(() -> wedgeToWall(follower.pose()) <= wedgeGap(follower.pose().heading())))),
                         flowerHold(in),
+                        flowerShimmy(),
                         flowerEaseOff(),
                         driven()), () -> robot.dropdown.isDeployed()),
                 Commands.instant(this::askStow));
+    }
+
+    /**
+     * The way into a FLOWER, ending where the lowered dropdown's front edge is wedgeGap from the wall when the drawn
+     * grab point is deeper than that (it slows to a stop there; stopping the drive at that depth instead, the robot
+     * coasted 1.7 in. past it in the sim). A grab point short of it is kept: the press goes the rest of the way.
+     */
+    /** ... FLOWER_STOP_SHORT_IN before it: it still coasted 0.5 in. past at the end (sim); the hold eases in the rest. */
+    public static double FLOWER_STOP_SHORT_IN = 0.75;
+
+    private Path toStop(Path path, Heading heading) {
+        try {
+            for (int k = 1; k <= 100; k++) {
+                double t = k / 100.0;
+                com.pedropathing.math.Vector2D v = path.curve.get(t);
+                Pose p = new Pose(v.x(), v.y(), path.get(1).heading());
+                if (wedgeToWall(p) <= wedgeGap(p.heading()) + FLOWER_STOP_SHORT_IN) return t >= 0.99 ? path : paths.cut(path, t, heading);
+            }
+        } catch (RuntimeException e) {
+            // never lose a pickup over this: the drive in also stops at that depth (flowerIntake's race)
+        }
+        return path;
     }
 
     /**
@@ -759,7 +784,7 @@ public class AutoBlocks {
      * in, so 3 more = ~2.3 s. MEASURE: time how long the robot takes to pull all 4 from a FLOWER once it is in
      * place, and set this to that. Ends early when the intake current (calibrated) reads 4. 0 = don't wait.
      */
-    public static double FLOWER_HOLD_SEC = 2.0; // then FLOWER_EASE_OFF_SEC; was 2.3, 3.0, 2.5 (2026-12-14)
+    public static double FLOWER_HOLD_SEC = 1.0; // then the shimmy and the ease-off; was 2.3, 3.0, 2.5, 2.0 (2026-12-14/15)
     /**
      * While holding at a FLOWER, keep aiming this far (in.) past where the robot is, straight ahead on the line it
      * came in on: it creeps in until the FLOWER stops it and then keeps pushing gently (about 20% power).
@@ -771,9 +796,13 @@ public class AutoBlocks {
      * (holds where it got to) once it is FLOWER_PUSH_MAX_IN past the grab point or the lowered dropdown's front edge
      * is FLOWER_WEDGE_GAP_IN from the wall by odometry, so it never shoves the dropdown into the wall.
      */
-    public static double FLOWER_PUSH_POWER = 0.35, FLOWER_PUSH_MAX_IN = 5, FLOWER_WEDGE_GAP_IN = 1.0;
-    /** The same stop for the alliance FLOWER (on an alliance wall): it went a little too far in at 1.0 (2026-12-15). */
-    public static double ALLIANCE_FLOWER_WEDGE_GAP_IN = 2.0;
+    public static double FLOWER_PUSH_POWER = 0.25, FLOWER_PUSH_MAX_IN = 5, FLOWER_WEDGE_GAP_IN = 3.0;
+    /**
+     * The same stop for the alliance FLOWER (on an alliance wall). 2026-12-15: at 1.0 it went a little too far in,
+     * at 2.0 (far FLOWER 1.0, press 0.35) still too far, the POLLEN jammed: both 3.0 now (the FLOWERs are the same),
+     * the press 0.25, and the drive in stops there too (it only stopped the press before).
+     */
+    public static double ALLIANCE_FLOWER_WEDGE_GAP_IN = 3.0;
     public static double FLOWER_PUSH_TURN_K = 1.5, FLOWER_PUSH_TURN_MAX = 0.2;
     /**
      * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG) with
@@ -826,27 +855,25 @@ public class AutoBlocks {
     private Command flowerHold(Path in) {
         if (FLOWER_HOLD_SEC <= 0) return Commands.instant(() -> {});
         long[] from = {0};
-        Pose[] start = {null}, stay = {null};
+        Pose[] start = {null};
+        double[] stop = {0}; // along the line from where the hold starts: the stop (wedgeGap / FLOWER_PUSH_MAX_IN)
         Pose grab = in.get(1);
         return step("hold at the FLOWER", sequential(
                 Commands.instant(() -> {
                     from[0] = System.nanoTime();
-                    start[0] = follower.pose();
-                    stay[0] = null;
+                    Pose p0 = follower.pose();
+                    start[0] = new Pose(p0.x(), p0.y(), in.get(0).heading()); // (the line's heading, square)
+                    double h = start[0].heading();
+                    double pastGrab = (p0.x() - grab.x()) * Math.cos(h) + (p0.y() - grab.y()) * Math.sin(h);
+                    stop[0] = Math.min(wedgeToWall(start[0]) - wedgeGap(h), FLOWER_PUSH_MAX_IN - pastGrab);
                 }),
                 race(Commands.infinite(() -> {
                             Pose p0 = start[0], p = follower.pose();
                             double h = p0.heading(), ux = Math.cos(h), uy = Math.sin(h);
-                            double pastGrab = (p.x() - grab.x()) * ux + (p.y() - grab.y()) * uy;
-                            if (FLOWER_PUSH_POWER > 0 && stay[0] == null
-                                    && (pastGrab >= FLOWER_PUSH_MAX_IN || wedgeToWall(p) <= wedgeGap(h)))
-                                stay[0] = new Pose(p.x(), p.y(), h); // as deep as it may go: stay there
-                            if (FLOWER_PUSH_POWER > 0 && stay[0] == null) {
-                                double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
-                                        FLOWER_PUSH_TURN_K * angleError(p.heading(), h))); // + = CCW, as Pedro's
-                                follower.manual(FLOWER_PUSH_POWER, 0, turn);
-                            } else if (FLOWER_PUSH_POWER > 0) {
-                                follower.hold(stay[0]);
+                            if (FLOWER_PUSH_POWER > 0) {
+                                // in to the stop, pressing at most FLOWER_PUSH_POWER if the FLOWER holds it short;
+                                // backing up if it coasted past (0 at the stop: no pressing on the POLLEN there)
+                                driveAlong(p0, stop[0], FLOWER_PUSH_POWER, FLOWER_PUSH_POWER);
                             } else {
                                 double along = (p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy + FLOWER_PUSH_IN;
                                 follower.hold(new Pose(p0.x() + along * ux, p0.y() + along * uy, h));
@@ -860,39 +887,99 @@ public class AutoBlocks {
     }
 
     /**
+     * In and out at a FLOWER (the hold, the shimmy, the ease-off): drive along the line through {@code origin} (its
+     * heading) to {@code target} in. (+ = deeper), at FLOWER_POS_K power per inch off it (damped), at most {@code maxIn} power
+     * going in and {@code maxOut} coming out, the heading kept square. Pedro's own hold gives ~0.11 power per inch, too
+     * little to stop the robot where it should: it coasted 1-1.5 in. past the stop (sim, 2026-12-15). Returns how far
+     * along it is.
+     */
+    public static double FLOWER_POS_K = 0.35;
+    /** ... less FLOWER_POS_D power per in/s of speed along the line (damping: without it, it rocked 1 in. each way). */
+    public static double FLOWER_POS_D = 0.05;
+
+    private double driveAlong(Pose origin, double target, double maxIn, double maxOut) {
+        Pose p = follower.pose();
+        double h = origin.heading(), ux = Math.cos(h), uy = Math.sin(h);
+        double along = (p.x() - origin.x()) * ux + (p.y() - origin.y()) * uy;
+        com.pedropathing.math.Vector2D v = follower.velocity().toVector2D();
+        double speed = v.x() * ux + v.y() * uy; // + = going in
+        double power = Math.max(-maxOut, Math.min(maxIn, FLOWER_POS_K * (target - along) - FLOWER_POS_D * speed));
+        double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
+                FLOWER_PUSH_TURN_K * angleError(p.heading(), h))); // + = CCW, as Pedro's
+        follower.manual(power, 0, turn);
+        return along;
+    }
+
+    /**
      * After the press at a FLOWER: back off a little (FLOWER_EASE_OFF_IN at FLOWER_EASE_OFF_POWER), dropdown still down
      * and the intake still on, and wait there until FLOWER_EASE_OFF_SEC is up, so the last POLLEN, held in the FLOWER's
      * bottom by the robot pressing in (video 2026-12-14: the last one stayed there), can roll down into the intake
      * before the robot leaves. Not when the count already reads 4. 0 s = off.
      */
-    public static double FLOWER_EASE_OFF_SEC = 0.6, FLOWER_EASE_OFF_IN = 1.5, FLOWER_EASE_OFF_POWER = 0.25;
+    public static double FLOWER_EASE_OFF_SEC = 0.4, FLOWER_EASE_OFF_IN = 1.5, FLOWER_EASE_OFF_POWER = 0.25;
 
-    private Command flowerEaseOff() {
-        if (FLOWER_EASE_OFF_SEC <= 0) return Commands.instant(() -> {});
-        Pose[] from = {null}, stay = {null};
+    /**
+     * After the hold at a FLOWER, before the ease-off: a tiny shimmy, the intake on, so the POLLEN shakes loose and
+     * rolls into the intake (2026-12-15: they jammed). FLOWER_SHIMMY_CYCLES times: back FLOWER_SHIMMY_BACK_IN, then
+     * forward to where it started (each within FLOWER_SHIMMY_REACHED_IN, at most FLOWER_SHIMMY_POWER, driveAlong),
+     * each move at most FLOWER_SHIMMY_MOVE_SEC; all of it at most FLOWER_SHIMMY_SEC. By distance, not time: by time
+     * the robot answers ~0.1 s late and just drifted back (sim).
+     * Never deeper than where it started or than the stop (wedgeGap). Not when the count already reads 4. 0 = off.
+     */
+    public static int FLOWER_SHIMMY_CYCLES = 2;
+    public static double FLOWER_SHIMMY_BACK_IN = 1.0, FLOWER_SHIMMY_POWER = 0.22, FLOWER_SHIMMY_MOVE_SEC = 0.3,
+            FLOWER_SHIMMY_SEC = 0.8, FLOWER_SHIMMY_REACHED_IN = 0.3;
+
+    private Command flowerShimmy() {
+        if (FLOWER_SHIMMY_CYCLES <= 0 || FLOWER_SHIMMY_SEC <= 0) return Commands.instant(() -> {});
+        long[] from = {0}, moveFrom = {0};
+        int[] moves = {0}; // even: going back, odd: coming forward
+        Pose[] start = {null};
+        double[] home = {0}; // where it comes forward to: where it started, never past the stop
         return Commands.conditional(() -> !(currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD),
-                step("ease off: let the last POLLEN roll in", sequential(
+                step("shimmy: shake the POLLEN into the intake", sequential(
                         Commands.instant(() -> {
-                            from[0] = follower.pose();
-                            stay[0] = null;
+                            from[0] = moveFrom[0] = System.nanoTime();
+                            moves[0] = 0;
+                            Pose p = follower.pose();
+                            start[0] = new Pose(p.x(), p.y(), squareHeading(p.heading()));
+                            home[0] = Math.min(0, wedgeToWall(start[0]) - wedgeGap(start[0].heading()));
                             robot.intake.intake();
                         }),
                         race(Commands.infinite(() -> {
-                                    Pose p0 = from[0], p = follower.pose();
-                                    double h = p0.heading(), ux = Math.cos(h), uy = Math.sin(h);
-                                    double back = -((p.x() - p0.x()) * ux + (p.y() - p0.y()) * uy);
-                                    if (stay[0] == null && back >= FLOWER_EASE_OFF_IN) stay[0] = new Pose(p.x(), p.y(), h);
-                                    if (stay[0] == null) {
-                                        double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
-                                                FLOWER_PUSH_TURN_K * angleError(p.heading(), h)));
-                                        follower.manual(-FLOWER_EASE_OFF_POWER, 0, turn);
-                                    } else {
-                                        follower.hold(stay[0]);
+                                    double target = moves[0] % 2 == 0 ? home[0] - FLOWER_SHIMMY_BACK_IN : home[0];
+                                    double along = driveAlong(start[0], target, FLOWER_SHIMMY_POWER, FLOWER_SHIMMY_POWER);
+                                    if (Math.abs(target - along) <= FLOWER_SHIMMY_REACHED_IN
+                                            || elapsedMs(moveFrom[0]) >= FLOWER_SHIMMY_MOVE_SEC * 1000) {
+                                        moves[0]++;
+                                        moveFrom[0] = System.nanoTime();
                                     }
                                 }),
+                                Commands.waitUntil(() -> moves[0] >= 2 * FLOWER_SHIMMY_CYCLES
+                                        || elapsedMs(from[0]) >= FLOWER_SHIMMY_SEC * 1000)),
+                        Commands.instant(() -> follower.hold(follower.pose())))),
+                Commands.instant(() -> {}));
+    }
+
+    private Command flowerEaseOff() {
+        if (FLOWER_EASE_OFF_SEC <= 0) return Commands.instant(() -> {});
+        Pose[] from = {null};
+        return Commands.conditional(() -> !(currentCounts() && ballCounter.measured() && liveCount() >= MAX_HELD),
+                step("ease off: let the last POLLEN roll in", sequential(
+                        Commands.instant(() -> {
+                            Pose p = follower.pose();
+                            from[0] = new Pose(p.x(), p.y(), squareHeading(p.heading()));
+                            robot.intake.intake();
+                        }),
+                        race(Commands.infinite(() -> driveAlong(from[0], -FLOWER_EASE_OFF_IN, FLOWER_EASE_OFF_POWER, FLOWER_EASE_OFF_POWER)),
                                 Commands.waitMs(FLOWER_EASE_OFF_SEC * 1000)),
                         Commands.instant(() -> follower.hold(follower.pose())))),
                 Commands.instant(() -> {}));
+    }
+
+    /** {@code heading} rounded to the nearest wall-square heading (at a FLOWER the robot faces its wall). */
+    private static double squareHeading(double heading) {
+        return Math.round(heading / (Math.PI / 2)) * (Math.PI / 2);
     }
 
     /**
