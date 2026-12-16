@@ -84,6 +84,10 @@ import java.util.function.Supplier;
  * Steps that are not wired yet (a servo or feedback port missing from the robot configuration) are shown as
  * missing and skipped, so this works with only some servos connected.
  *
+ * Turret limits: only the steps that find the servo zeros (raw servo positions) and the two limit steps (which have
+ * to go past the current MIN/MAX_ANGLE_DEG to find new ones) can turn the turret past MIN/MAX_ANGLE_DEG. Every other
+ * turret step stays inside them. A saved limit lasts only until the app restarts: paste it into TurretConstants.
+ *
  * MODE = SHOT_TABLE is different: the robot is on the field (not on a stand) with balls, drives with the sticks,
  * and each step is one row of the shot table (dpad up/down = previous / next row). See {@code ShotRowStep}.
  */
@@ -374,10 +378,10 @@ public class ServoCalibration extends OpMode {
 
         steps.add(new PairStep("Turret both servos: trim B", new Srv[]{turretA, turretB},
                 new String[]{
-                        "Both gears on. Stick = turret angle. Dpad left/right = trim servo B's zero.",
-                        "When the two servos disagree they fight: hub current goes up and they get warm.",
-                        "Trim for the lowest current, checked at a few angles. A = save SERVO_B_ZERO."},
-                TURRET_JOG_DEG_PER_SEC, -turretReachDeg(), turretReachDeg(), TRIM_STEP, () -> 0.0, () -> SERVO_B_ZERO,
+                        "Both gears on. Stick = turret angle (kept inside MIN/MAX_ANGLE_DEG). Dpad left/right =",
+                        "trim servo B's zero. When the two servos disagree they fight: hub current goes up and",
+                        "they get warm. Trim for the lowest current, checked at a few angles. A = save SERVO_B_ZERO."},
+                TURRET_JOG_DEG_PER_SEC, Math.min(MIN_ANGLE_DEG, MAX_ANGLE_DEG), Math.max(MIN_ANGLE_DEG, MAX_ANGLE_DEG), TRIM_STEP, () -> 0.0, () -> SERVO_B_ZERO,
                 (deg, bZero) -> {
                     turretA.set(turretPosition(SERVO_A_ZERO, SERVO_A_DIRECTION, deg));
                     turretB.set(turretPosition(bZero, SERVO_B_DIRECTION, deg));
@@ -577,7 +581,8 @@ public class ServoCalibration extends OpMode {
                         "Uses TurretConstants (zeros, directions, limits): rebuild and reinstall after changing them.",
                         "Both gears on. Stick/dpad = turret angle, kept inside MIN/MAX_ANGLE_DEG.",
                         "0 deg should point straight forward, with quiet servos and low hub current."},
-                TURRET_JOG_DEG_PER_SEC, TURRET_FINE_DEG, MIN_ANGLE_DEG, MAX_ANGLE_DEG, () -> 0.0,
+                TURRET_JOG_DEG_PER_SEC, TURRET_FINE_DEG, Math.min(MIN_ANGLE_DEG, MAX_ANGLE_DEG),
+                Math.max(MIN_ANGLE_DEG, MAX_ANGLE_DEG), () -> 0.0,
                 this::driveTurret,
                 null, null, null,
                 deg -> turretStatus(deg) + String.format(Locale.US, ", hub current %.2f A", hubAmps())));

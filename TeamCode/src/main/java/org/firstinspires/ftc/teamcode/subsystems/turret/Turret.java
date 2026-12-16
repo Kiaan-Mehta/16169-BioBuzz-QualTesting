@@ -187,8 +187,8 @@ public class Turret {
 
     /** Equivalent angle (+/- 360) inside the travel limits closest to where we are, else the nearer limit. */
     private double reachableAngle(double angle) {
-        double min = Math.toRadians(MIN_ANGLE_DEG);
-        double max = Math.toRadians(MAX_ANGLE_DEG);
+        double min = Math.toRadians(Math.min(MIN_ANGLE_DEG, MAX_ANGLE_DEG));
+        double max = Math.toRadians(Math.max(MIN_ANGLE_DEG, MAX_ANGLE_DEG));
         double best = Double.NaN;
         for (int k = -1; k <= 1; k++) {
             double candidate = angle + k * 2 * Math.PI;
@@ -199,13 +199,24 @@ public class Turret {
         }
         reachable = !Double.isNaN(best);
         if (reachable) return best;
+        // Out of reach (TeleOp, the CELL behind the robot; auto keeps it in front): wait at the end the turret is
+        // nearer now, and only cross to the other end once the target is clearly nearer to that one. Picking the
+        // nearer end every loop flipped +132 <-> -132 deg with the CELL right behind (a wobble across 180 deg), a
+        // full-speed end-to-end swing each time, which can push the turret past its stops or skip a gear tooth.
         double normalized = Angle.normalizeSigned(angle);
-        return Math.abs(Angle.normalizeSigned(normalized - min)) < Math.abs(Angle.normalizeSigned(normalized - max))
-                ? min : max;
+        double toMin = Math.abs(Angle.normalizeSigned(normalized - min));
+        double toMax = Math.abs(Angle.normalizeSigned(normalized - max));
+        double margin = Math.toRadians(OUT_OF_REACH_SWITCH_DEG);
+        boolean nearMax = Math.abs(commandedRad - max) < Math.abs(commandedRad - min); // commandedRad = last loop's
+        if (nearMax) return toMin + margin < toMax ? min : max;
+        return toMax + margin < toMin ? max : min;
     }
 
     private void writeServos(double angleRad) {
-        double deg = Math.toDegrees(angleRad);
+        // reachableAngle already keeps it inside the limits; this is the last stop before the servos, so nothing
+        // added later (a new mode, a trim) can send the turret past them.
+        double deg = clampAngleDeg(Math.toDegrees(angleRad));
+        commandedRad = Math.toRadians(deg);
         servoA.setPosition(SERVO_A_ZERO + deg / degreesPerUnit(SERVO_A_DIRECTION));
         servoB.setPosition(SERVO_B_ZERO + deg / degreesPerUnit(SERVO_B_DIRECTION));
     }

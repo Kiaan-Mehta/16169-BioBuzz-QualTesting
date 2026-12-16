@@ -46,9 +46,25 @@ public final class TurretConstants {
 
     // ---------------- Travel limits ----------------
     // With the 1.345:1 gearing the full 355 deg servo sweep is ~264 deg of turret, i.e. about +/-132 deg around
-    // forward if SERVO_A_ZERO is 0.5. Find the real limits (wires, hard stops) with ServoCalibration.
+    // forward if SERVO_A_ZERO is 0.5. Find the real limits (wires, hard stops) with ServoCalibration, then PASTE
+    // them here: ServoCalibration's saves only last until the app restarts. Every turret command in every OpMode
+    // goes through clampAngleDeg (Turret.writeServos, Motor Servo Test, Servo Calibration), so the turret is never
+    // sent past these. The only exceptions are the Servo Calibration steps that find the zeros and these limits.
     public static double MIN_ANGLE_DEG = -132.0;
     public static double MAX_ANGLE_DEG = 132.0;
+
+    /**
+     * With the CELL out of reach (behind the robot), the turret waits at the limit it is nearer to and only swings
+     * across to the other limit once the CELL is this much (deg) nearer to that one. 0 = always the nearer limit (the
+     * old behavior: it flipped end to end with the CELL right behind).
+     */
+    public static double OUT_OF_REACH_SWITCH_DEG = 30.0;
+
+    /** {@code deg} kept inside MIN_ANGLE_DEG..MAX_ANGLE_DEG (either order). */
+    public static double clampAngleDeg(double deg) {
+        double lo = Math.min(MIN_ANGLE_DEG, MAX_ANGLE_DEG), hi = Math.max(MIN_ANGLE_DEG, MAX_ANGLE_DEG);
+        return Math.max(lo, Math.min(hi, deg));
+    }
 
     // ---------------- Servo motion model (used only without feedback) ----------------
     /** Measured turret slew rate under load, with the flywheels mounted. Time a large move to find it. */

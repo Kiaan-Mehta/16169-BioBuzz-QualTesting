@@ -85,10 +85,14 @@ public class MotorServoTest extends OpMode {
                 dropdownRight(SOLO_DROPDOWN_FRACTION));
         servos("dropdown (both)", "A = lower, B = stow", 0, dropdownLeft(1), dropdownRight(1));
 
-        servos(TurretConstants.SERVO_A_NAME + " alone", "A = left, B = right", 0.5, turretA(SOLO_TURRET_DEG));
-        servos(TurretConstants.SERVO_B_NAME + " alone", "A = left, B = right", 0.5, turretB(SOLO_TURRET_DEG));
+        servos(TurretConstants.SERVO_A_NAME + " alone", "A = left, B = right", 0.5,
+                turretA(-SOLO_TURRET_DEG, SOLO_TURRET_DEG));
+        servos(TurretConstants.SERVO_B_NAME + " alone", "A = left, B = right", 0.5,
+                turretB(-SOLO_TURRET_DEG, SOLO_TURRET_DEG));
+        // the whole travel, MIN_ANGLE_DEG (right) to MAX_ANGLE_DEG (left); 0.5 = the middle of those, not always 0
         servos("turret (both)", "A = left, B = right", 0.5,
-                turretA(TurretConstants.MAX_ANGLE_DEG), turretB(TurretConstants.MAX_ANGLE_DEG));
+                turretA(TurretConstants.MIN_ANGLE_DEG, TurretConstants.MAX_ANGLE_DEG),
+                turretB(TurretConstants.MIN_ANGLE_DEG, TurretConstants.MAX_ANGLE_DEG));
 
         for (TestItem item : items) item.off();
     }
@@ -155,20 +159,24 @@ public class MotorServoTest extends OpMode {
                         + fraction * (IntakeConstants.DROPDOWN_RIGHT_DEPLOYED - IntakeConstants.DROPDOWN_RIGHT_STOWED));
     }
 
-    private ServoMove turretA(double degrees) {
+    private ServoMove turretA(double fromDeg, double toDeg) {
         return turret(TurretConstants.SERVO_A_NAME, TurretConstants.SERVO_A_ZERO, TurretConstants.SERVO_A_DIRECTION,
-                degrees);
+                fromDeg, toDeg);
     }
 
-    private ServoMove turretB(double degrees) {
+    private ServoMove turretB(double fromDeg, double toDeg) {
         return turret(TurretConstants.SERVO_B_NAME, TurretConstants.SERVO_B_ZERO, TurretConstants.SERVO_B_DIRECTION,
-                degrees);
+                fromDeg, toDeg);
     }
 
-    /** From this many degrees right of center to the same amount left of it, as in {@code Turret.writeServos}. */
-    private ServoMove turret(String name, double zero, double servoDirection, double degrees) {
+    /**
+     * From turret angle {@code fromDeg} to {@code toDeg} (+ = left), as in {@code Turret.writeServos}, both kept
+     * inside the turret's MIN/MAX_ANGLE_DEG.
+     */
+    private ServoMove turret(String name, double zero, double servoDirection, double fromDeg, double toDeg) {
         double positionPerDegree = TurretConstants.TURRET_GEAR_RATIO / (servoDirection * AxonServo.RANGE_DEG);
-        return move(name, zero - degrees * positionPerDegree, zero + degrees * positionPerDegree);
+        return move(name, zero + TurretConstants.clampAngleDeg(fromDeg) * positionPerDegree,
+                zero + TurretConstants.clampAngleDeg(toDeg) * positionPerDegree);
     }
 
     private DcMotor motor(String name, DcMotorSimple.Direction direction, String hint) {
