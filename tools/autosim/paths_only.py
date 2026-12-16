@@ -27,7 +27,7 @@ with cf.ThreadPoolExecutor(int(os.environ.get('P', '4'))) as ex:
     for j, o in ex.map(run, jobs): res[j] = o
 open(out + '.raw', 'w').write('\n'.join('=== %s %s %s pause=%s delay=%s\n%s' % (*j, o) for j, o in res.items()))
 FRONT, DEPTH, HALF = 9.48, 5.04, 3.5  # RobotShape.FRONT, FLOWER_DEPTH, FLOWER_HALF_WIDTH
-FLOWERS = [(0, 46.813, 'x'), (46.662, 144, 'y'), (144, 144 - 46.813, 'x'), (144 - 46.662, 0, 'y')]  # FieldPoses AF / SF grab, red then blue
+FLOWERS = [(0, 46.813, 'x'), (48.4, 144, 'y'), (144, 144 - 46.813, 'x'), (144 - 48.4, 0, 'y')]  # FieldPoses AF / SF grab, red then blue
 def inside(x, y):
     """How far (in.) the front plate would be inside a FLOWER with the robot's center at (x, y), facing it."""
     most = 0

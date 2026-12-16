@@ -41,6 +41,7 @@ One run, from `.build`:
     java -Dset.AutoBlocks.PATHS_ONLY=true -Dset.BioBuzzAuto.pauseSec=2 -Dpreload=0 -cp out FastSim RED HOG_RIDER false 300 x
     java -Dfault=nospin -cp out FastSim RED HOG_RIDER false 40 x       # flywheel never gets to speed
     java -Dfault=nanpose@6:0.3,pin@10:2 -cp out FastSim RED HOG_RIDER false 34 x   # Pinpoint NaN 6-6.3 s, pinned 10-12 s
+    java -Ddelay=3 -cp out FastSim RED HOG_RIDER false 34 x          # the menu's start delay (AUTO still ends 30 s after START)
 
 Each run prints when it finished, volleys, feeding loops spent off the up CELL's half or out of turret reach (must be
 0), loads held, how hard it hit a wall, a `POLLEN:` line (balls shot vs counted, miscounted volleys, skipped empty

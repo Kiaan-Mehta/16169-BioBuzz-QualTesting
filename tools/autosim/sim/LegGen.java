@@ -5,12 +5,15 @@ import org.firstinspires.ftc.teamcode.auto.*;
 public class LegGen {
     public static void main(String[] a) {
         // from PARK too: the HIVE tip check may leave PARK to shoot a CELL that didn't tip, then park again
-        // SHOT = FieldPoses.TUNED_SHOT: from a pickup to it, and from it to PARK (AutoBlocks.TUNED_LAST_SHOT)
+        // SHOT = FieldPoses.TUNED_SHOT: from a pickup to it, and from it to every pickup and PARK (the preload volley
+        // goes there first, AutoBlocks.FIRST_SHOT_TUNED; so do TUNED_LAST_SHOT and a missed TIP's retry)
         String[] from = {"START", "AF", "SF", "MID", "GDN", "PARK", "SHOT"}, to = {"AF", "SF", "MID", "GDN", "PARK", "SHOT"};
         for (String f : from) for (String t : to) {
             if (f.equals(t)) continue;
-            if (f.equals("SHOT") && !t.equals("PARK")) continue;
             if (t.equals("SHOT") && (f.equals("START") || f.equals("PARK"))) continue;
+            // drawn by hand in Leg.java (TUNED_SHOT_TO_SCORING_FLOWER): routed, it went up the middle under our HIVE right
+            // after the preload's TIP and 8 in. over the middle line (G409, G402)
+            if (f.equals("SHOT") && t.equals("SF")) continue;
             boolean free = f.equals("START") || f.equals("PARK") || f.equals("SHOT"); // starts standing still, any direction
             Pose fp = f.equals("START") ? FieldPoses.START : f.equals("PARK") ? FieldPoses.PARK : f.equals("SHOT") ? FieldPoses.TUNED_SHOT : Pickup.valueOf(f).exit;
             double fd = free ? Double.NaN : Pickup.valueOf(f).exitDeg;

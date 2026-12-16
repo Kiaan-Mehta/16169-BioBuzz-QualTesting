@@ -29,6 +29,17 @@ of the wheels is 6.79 in. from the left bumper and 6.96 in. from the back one, s
 the robot and correct them if it differs**, or every path is off by the difference. The init screen shows the same
 words.
 
+Put the left side **on the seam line itself** (the middle of the TILEs' interlocking tabs). The real field is a little
+smaller than Pedro's 144 in. (FIRST's field CAD: 141.2 in., TILEs 23.53 in.), so that seam is really 47.1 in. from the
+red wall, not 48: everything the robot does is measured from where it starts, so that only matters next to a wall,
+and the code allows for it where it does (below). Starting at the near edge of the tabs instead moves every path about
+0.4 in. toward the red wall.
+
+**The real field's far wall** (`FieldPoses.FIELD_IN`, 141.2). The robot's y is true from the wall it starts against (the
+audience wall for red, the far wall for blue), so the wall across from it is at 141.2, not 144. The far FLOWER's stop
+(`wedgeToWall`) uses that: with 144 the dropdown went in to 0.2 in. from the real wall, 2 in. deeper than at the
+alliance FLOWER (2026-12-15).
+
 ## Counting POLLEN: intake current first, camera second
 
 Knowing how many POLLEN are on board lets the auto stop the intake at 4 (G407), take a FLOWER or the GARDEN again
@@ -166,11 +177,22 @@ Since 2026-12-13 a volley only goes from in front of the up CELL's opening (`Hiv
 `SHOOT_MAX_SIDE_DEG`): the alliance FLOWER only, the GARDEN only and the middle only had nowhere to shoot their
 load on the way to PARK, so they left the menu.
 
-**The last volley from the tuned spot** (`AutoBlocks.TUNED_LAST_SHOT`, on): when the last load is for the near CELL
-and there's time, the robot drives to `FieldPoses.TUNED_SHOT` (in front of our HIVE on the start's line, 6 in. off the
-audience wall so it can turn), shoots from there, where the shot table is tuned, then parks: the autos ending at the
-GARDEN shot from its corner before, 43 deg to the side and 72 in. away. It costs HogRider about 1.5 s. Legs
-`*_TO_TUNED_SHOT` and `TUNED_SHOT_TO_PARK` (LegGen).
+**The tuned spot** (`FieldPoses.TUNED_SHOT`, 2026-12-15): straight ahead of the start, facing the far wall, 13.8 in.
+out (54.79, 20.72), where the turret pivot is exactly 44 in. from the near CELL's opening, a row of the shot table
+(`FlywheelConstants.TABLE_DISTANCE_IN` 24 / 36 / 44 / 60; `FieldPoses.TUNED_SHOT_DISTANCE_IN` picks the row). Until
+2026-12-15 it was 6 in. off the wall (52 in., between two rows).
+
+- **The preload goes from there** (`AutoBlocks.FIRST_SHOT_TUNED`, on; stop-then-shoot only): the robot drives straight
+  ahead to it (`START_TO_TUNED_SHOT`), slows for the last 10 in., lets itself stop, waits until it has been still
+  for 0.15 s, holds there and shoots, then goes on to the first pickup from there (`TUNED_SHOT_TO_*`). From the wall
+  (58 in. out) the preload wasn't accurate. It shoots standing about 0.5 in. past the spot (sim; the shot table goes
+  by the real distance). Costs about 0.8 s (the flywheel spins up on the way). Off: from the start, as before.
+- **The last volley too** (`AutoBlocks.TUNED_LAST_SHOT`, on): when the last load is for the near CELL and there's time,
+  the robot drives there, stops the same way, shoots, then parks: the autos ending at the GARDEN shot from its corner
+  before, 43 deg to the side and 72 in. away.
+- Legs `*_TO_TUNED_SHOT`, `TUNED_SHOT_TO_*` (LegGen), except `TUNED_SHOT_TO_SCORING_FLOWER`, drawn by hand round our
+  side of the HIVE like `START_TO_SCORING_FLOWER`: routed, it went up the middle under our HIVE right after the
+  preload's TIP and 8 in. over the middle line.
 
 Times are with the 1.0 s feed (`IntakeConstants.FEED_ALL_SEC`) since 2026-12-12: each volley feeds 0.7 s longer than
 the 0.3 s it had before, which put HogRider from 16.1 to 18.3 s moving and 19.2 to 21.9 s stopping. The routines were
@@ -244,7 +266,9 @@ it costs 1.2 s a volley. A dead flywheel (0 rpm) still doesn't fire, and then th
 simulator (`-Dfault=offspeed`: the wheel settles 3% under its target) every auto with stop-then-shoot (the default)
 passes; with the realistic shooter model (`-Dshooter=real`) 60 fewer runs fail (36 of 46 fixed, and 24 with a 15 s
 start delay). What's left is with shoot on the move: the preload volley, which can't know the shooter is slow, can
-still be firing when the robot reaches the alliance FLOWER.
+still be firing when the robot reaches the alliance FLOWER. Once a volley has had to fire that way, the last pickup's time check adds 1.2 s for each of the two volleys
+still to come (`forcedExtra`): in the sim with the flywheel 3% slow, HogRider took the GARDEN anyway and ended 95 in.
+from PARK; now it skips the GARDEN and parks.
 
 **Feeding through the flywheel's dip** (`FEED_THROUGH_DIP`, 2026-12-14). Once a volley starts feeding it keeps
 feeding while the flywheel slows after each POLLEN, as TeleOp's one boosted burst does; only a lost aim pauses it
@@ -261,8 +285,7 @@ to the end).
 - **On a travel leg** (`AutoCommands.followLeg`): it holds still for `PIN_RETRY_MS` (0.4 s), not pushing into what
   pins it, then tries the leg again from where it is, for up to `AutoBlocks.PIN_TRY_SEC` (3 s); then it gives up on
   the leg as before. Only when pinned more than 10 in. short of the end (`PIN_RETRY_FAR_IN`; closer, the pickup lines
-  up from there). A leg to PARK tries from 3 in. short and keeps trying until the last 0.25 s of AUTO: only about
-  4 in. of the robot reaches the LOADING ZONE at PARK.
+  up from there). A leg to PARK tries from 3 in. short and keeps trying until the last 0.25 s of AUTO.
 - **Lining up for a pickup** (`lineUp`, `backOnLine`, `ifLinedUp`): it only creeps in within 8 in. of the pickup's
   line and 15 deg of its heading (`ENTRY_MAX_DEG`), with the dropdown down for a FLOWER. Off the line, it holds on the
   line until it gets there, allowing for a pin (`LINE_UP_PIN_MS`); more than 24 in. away (`LINE_UP_FAR_IN`), it
@@ -291,7 +314,8 @@ Foresight tuning on a full battery, since the time checks come from its numbers.
 Pose changes from the drawing (all in `FieldPoses`): the GARDEN is taken head on (the drawing took it from the side):
 the robot lines up at `GARDEN_LINEUP` (11, 24) facing the audience wall, 3.5 in. off the grab line so legs arriving
 fast don't run into the red wall, and drives in to `GARDEN_GRAB` (7.5, 10), its right side 0.6 in. off the red wall
-and its front plates 0.5 in. off the audience wall. PARK is 1.4 in. further from the red wall (x 13.5), and the middle sweep is
+and its front plates 0.5 in. off the audience wall. PARK is 1.4 in. further from the red wall (x 13.5) and 13 in. further
+into the LOADING ZONE than drawn (y 105, see below), and the middle sweep is
 y 112 to 32. The alliance FLOWER and GARDEN back-out spots are gone (the next leg backs out instead).
 
 ## The robot's shape, the dropdown and the FLOWERS
@@ -361,6 +385,14 @@ FLOWER or the wall it hangs on. What the autos do about that:
   shakes loose into the intake (sim: ~0.85 in. each way). Then it backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the
   dropdown down and the intake on until `FLOWER_EASE_OFF_SEC` (0.4 s) is up, so the last one rolls in (pressing in held
   it in the FLOWER's bottom, video 2026-12-14), then backs out as before. All in, about 2.2 s at a FLOWER (was 2.6).
+- **On the FLOWER's line** (2026-12-15: the far FLOWER was missed). The far FLOWER is on the B/C seam, the line the
+  robot's left side starts on (FIRST's field CAD), so `SCORING_FLOWER_X` is `START_SEAM_X` + 0.4 (48.4); the drawing
+  had 46.6, which put the robot 1.7 in. to its left of the FLOWER and its right dropdown bar (4.93 in. out) on the
+  FLOWER's pipes (3.34 in. out). It only goes straight in from a leg within 1 in. of the line (`STRAIGHT_IN_OFF_IN`,
+  was 2), else it lines up first, and while it holds, shimmies and eases off it is also pulled sideways onto the line
+  (`FLOWER_SIDE_K` 0.12 power per inch, at most `FLOWER_SIDE_MAX` 0.18). The far FLOWER's stop is
+  `FLOWER_WEDGE_GAP_IN` 2.0 from the real far wall (see "Where to put the robot"), as deep as the alliance FLOWER
+  really goes. If it still looks off to one side, `SCORING_FLOWER_X` is the number to move (+ = toward the HIVE).
 - **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
   from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
   (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall
@@ -392,12 +424,12 @@ checks (`tools/autosim/check_verify.py` fails a run that breaks a checked one):
 | G402: the other side is theirs in AUTO (contact with their robot or controlling their elements there: MAJOR FOUL) | No part of the robot crosses the middle (x 72): heading rules keep the outline 5 in. off it (3 in. turning in place), and big turns near it go the long way round (`Heading.middleSafe`, `middleTurnVia`). Moving legs check this from the path point and from where the robot really is (`Heading.robotX`), whichever is nearer the middle: off the end of the middle lane at full speed the robot ran 4.8 in. wide of its path, and its turn toward the near CELL put a corner 0.4 in. over (sim, PATHS ONLY, 2026-12-15). Camera search areas stop at x 64 | Closest 0.2 in. in the CI runs (0.1 in. pinned after a FLOWER); only a 10-13 in. shove toward the middle takes it over |
 | G406 / G418: no damage, no shaking a FLOWER, no hitting the wall to knock elements out; POLLEN only out of the bottom | FLOWER pickups creep in and do the last 5 in. at 5 in/s, the wedge goes in the Retrieval Opening, the dropdown never moves near a wall | Wall touches 12 in/s at most |
 | G407: control 4 at most | The intake stops at 4 (intake current, camera second). FLOWERS and the GARDEN start with 4 each | |
-| G409: don't catch what a TIPPED HIVE drops until it hits something else | The middle sweep reaches the HIVE 1.2 s or more after a tip (dropped POLLEN land in about half a second) | Fails under 1 s |
+| G409: don't catch what a TIPPED HIVE drops until it hits something else | The middle sweep starts `G409_CLEAR_SEC` (1 s) or more after the last volley, and on any leg the intake stops while the robot is under our HIVE within 1 s of a volley (`AutoBlocks.g409`); sim: 1.4 s at the soonest | Fails under 1 s |
 | G410 / G408: NECTAR only into FLOWERS in the last 60 s; never the other alliance's | The autos never put anything in a FLOWER. A TIP drops our CELL's NECTAR under the HIVE: the middle sweep may pick ours up (it counts toward the 4); it must not take theirs | |
 | G415: no grabbing or hooking field elements (a concave shape partly round a FLOWER is fine) | The wedge only slides into the Retrieval Opening | |
 | G417: tip the HIVE only by launching into the up CELL | Volleys only into the up CELL, never from under the HIVE frame, paths 11.8 in. off it | Feeding off-side = 0 |
 | G403: still between AUTO and TELEOP | Every auto ends 8 s or more before 30 s; the SDK stops the OpMode at 30 s | |
-| LEAVE (3) and AUTO PARK (5), judged at the end of AUTO; SWARM RP at 16 LEAVE + PARK points | PARK leaves the robot 3.5 in. off the red wall (LEAVE) with a corner 2.1 in. into the LOADING ZONE (the tape counts as in) | Fails under 1 in. |
+| LEAVE (3) and AUTO PARK (5), judged at the end of AUTO; SWARM RP at 16 LEAVE + PARK points | PARK leaves the robot about 3.8 in. off the red wall (LEAVE) with a corner 7.2 in. into the LOADING ZONE at least (sim; the tape counts as in) | Fails under 1 in. |
 
 ## The HIVE rule every auto follows
 
@@ -428,7 +460,7 @@ missed leaves the camera seeing the old CELL still up. The robot then holds a lo
 FLOWER, and it used to skip every pickup after that (G407) and drive on (video 2026-12-14: dropdown down at the far
 FLOWER, then off to the GARDEN). Now, holding POLLEN with the up CELL out of reach from where it is and from the next
 pickup, it drives to the tuned spot in front of the HIVE, shoots it again (which should tip it), and carries on with
-the plan from START, the time checks still deciding the last pickup and PARK. Once per auto, only with
+the plan from the tuned spot, the time checks still deciding the last pickup and PARK. Once per auto, only with
 `RETRY_TIP_MIN_SEC` (12 s) left. The dropdown no longer goes down on the way to a FLOWER the robot would have to skip
 like that.
 
@@ -490,7 +522,7 @@ a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
 
 **HogRider** (`HOG_RIDER`) is our drawn auto and the default:
 
-1. Shoot the preload into the near CELL while driving to the alliance FLOWER (this tips the HIVE)
+1. Drive straight ahead to the tuned spot and shoot the preload into the near CELL (this tips the HIVE)
 2. Pick up from the alliance FLOWER (the dropdown goes down while it lines up)
 3. Back out and drive to the far FLOWER, shooting those into the far CELL once across the middle
 4. Pick up from the far FLOWER
@@ -605,9 +637,9 @@ Drawing a leg by hand instead:
 - [ ] GARDEN head on: `GARDEN_GRAB` stops the front plates 0.5 in. short of the audience wall and runs the right side
       0.6 in. off the red wall; in the simulator the robot touches at up to 12 in/s. Check all 4 POLLEN go across the
       intake. If it bangs, move `GARDEN_GRAB` out another inch.
-- [ ] `PARK` (13.5, 91.7, as drawn) gets one corner only 2.1 in. into the LOADING ZONE (y 96-120, from the drawing:
-      check it against the tape). AUTO PARK is 5 points and half of the SWARM RP; a 2 in. short stop loses it. The
-      old auto parked at (12, 108); `PARK` at y 96.5 would put it about 7 in. in for under 0.2 s.
+- [ ] `PARK` (13.5, 105) gets a corner at least 7.2 in. into the LOADING ZONE in the sim (y 96-120 from the drawing;
+      the CAD's is 94.5-117 from the audience wall). Until 2026-12-15 it was the drawing's (13.5, 91.7), only 2.1 in.
+      in, and the robot, short on time, stopped a couple of centimeters out of it.
 - [ ] The `need(...)` / `rest(...)` values in `Routine.java` come from the simulator: rerun `run.sh` once the
       model matches the real robot.
 - [ ] Preload self-scale: preload 4 and check the 4-ball current matches `AMPS_WITH_BALLS[4]` (the preload must

@@ -55,9 +55,25 @@ public final class FieldPoses {
     // out before any of them; the tip check's detour back to the FLOWER picks one up from where it stopped, sim-checked)
     public static final Pose ALLIANCE_FLOWER_LEAVE = pose(13.004, 46.813, 180);
 
-    // ---- scoring-side FLOWER (far wall, x ~ 47): dropdown pickup, then back straight out (-y)
-    public static final Pose SCORING_FLOWER_LINEUP = pose(46.541, 118.995, 90);
-    public static final Pose SCORING_FLOWER_GRAB = pose(46.662, 127.278, 90);
+    /**
+     * The real field is smaller than Pedro's 144 in.: FIRST's field CAD has the TILES 141.2 in. across (manual: "about
+     * 144"). The robot starts with its back against the audience wall, so its y is true from that wall and the far
+     * wall is at y = FIELD_IN, not 144 (AutoBlocks.wedgeToWall uses this for the far FLOWER's stop). Blue the same,
+     * turned around.
+     */
+    public static final double FIELD_IN = 141.2;
+    /**
+     * The far FLOWER is on the B/C TILE seam (FIRST's field CAD: its center 23.39 in. from the field's center line, a
+     * TILE 23.53), the same seam the robot's left side starts on, so in the robot's own coordinates it is at
+     * START_SEAM_X (+0.1), +0.3 more when the left side starts at the near edge of the seam's connectors. The team's
+     * drawing had 46.6: the robot came in 1.7 in. to its left of the FLOWER, its right dropdown bar (4.93 in. out)
+     * on the FLOWER's pipes (3.34 in. out), and missed it (2026-12-15).
+     */
+    public static final double SCORING_FLOWER_X = START_SEAM_X + 0.4;
+
+    // ---- scoring-side FLOWER (far wall, on the B/C seam): dropdown pickup, then back straight out (-y)
+    public static final Pose SCORING_FLOWER_LINEUP = pose(SCORING_FLOWER_X, 118.995, 90);
+    public static final Pose SCORING_FLOWER_GRAB = pose(SCORING_FLOWER_X, 127.278, 90);
 
     // ---- sweep down x = 58.75, under our side of the HIVE frame: floor pickup of loose POLLEN. Only where loose
     //      POLLEN can be (a tip spills it under the HIVE, y 50-91), plus 20 in. each way; the drawing went wall to
@@ -79,16 +95,29 @@ public final class FieldPoses {
      * about 23 in. wide and 11 in. deep, against the red wall next to our ALLIANCE AREA; the y range is from the drawing).
      */
     public static final double LOADING_ZONE_DEPTH = 11, LOADING_ZONE_Y0 = 96, LOADING_ZONE_Y1 = 120;
-    // ---- end of auto                                                         visualizer Path 12
-    //      Only ~4 in of the robot reaches the red LOADING ZONE (y 96-120) here; the old auto parked at (12, 108).
+    // ---- end of auto (visualizer Path 12 ended at y 91.7; the old auto parked at (12, 108))
     /**
-     * The tuned shot: in front of our HIVE on the start's line (START's x), where the shot table was tuned, 6 in. off
-     * the audience wall so the robot can turn there (CORNER_RADIUS 11.6 in.). Where the last volley goes from when it
-     * is for the near CELL and there's time (AutoBlocks.TUNED_LAST_SHOT), instead of from the edge of the field.
+     * The tuned shot: straight ahead of the start, facing the far wall, where the turret pivot is exactly
+     * TUNED_SHOT_DISTANCE_IN from the near CELL's opening, a row of the shot table (FlywheelConstants.TABLE_DISTANCE_IN:
+     * 24, 36, 44, 60), so the shot is the table's own and not a blend of two rows. 13.8 in. ahead of the start. The
+     * preload volley goes from here (AutoBlocks.FIRST_SHOT_TUNED; from the wall, 58 in. off, it wasn't accurate,
+     * 2026-12-15), and so does the last volley when it is for the near CELL and there's time (TUNED_LAST_SHOT), and a
+     * missed TIP's second try. Until 2026-12-15 it was 6 in. ahead of the start (52 in., between two rows).
      */
-    public static final Pose TUNED_SHOT = pose(START.x(), START.y() + 6, 90);
+    public static final double TUNED_SHOT_DISTANCE_IN = 44;
+    /** The near CELL's opening when it is up (TurretConstants: 12.75 in. toward our wall, 8.8 toward the audience from
+     *  the field center) and the turret pivot, 1.29 in. behind the wheel center (TurretConstants.TURRET_OFFSET_X). */
+    private static final double NEAR_CELL_X = 72 - 12.75, NEAR_CELL_Y = 72 - 8.8, PIVOT_BEHIND = 1.29;
+    public static final Pose TUNED_SHOT = pose(START.x(), NEAR_CELL_Y + PIVOT_BEHIND
+            - Math.sqrt(TUNED_SHOT_DISTANCE_IN * TUNED_SHOT_DISTANCE_IN - Math.pow(NEAR_CELL_X - START.x(), 2)), 90);
 
-    public static final Pose PARK = pose(13.5, 91.715, 113.5); // drawn x = 12.127: 1.4 in. more room from the wall
+    /**
+     * PARK: ~7 in. into the LOADING ZONE (its deepest corner, facing the HIVE as legs to PARK arrive; ~8.5 in. on
+     * the real, smaller field), and 3.8 in. off the red wall. Until 2026-12-15 it was the drawing's y 91.7, where only
+     * ~2 in. of a corner reached in (sim), and a robot short on time stopped a couple of centimeters out of it
+     * (2026-12-15). drawn x = 12.127: 1.4 in. more room from the wall.
+     */
+    public static final Pose PARK = pose(13.5, 105, 113.5);
 
     /** Middle of our HIVE (TurretConstants: 12.75 in. toward our wall from field center). Legs that carry a volley
      *  point the robot's front here so the turret (TurretConstants.MIN/MAX_ANGLE_DEG) can reach the up CELL. */

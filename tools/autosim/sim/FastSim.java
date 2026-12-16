@@ -166,6 +166,8 @@ public class FastSim {
             cfg.maxAchievableForwardVelocity.set(SimLoc.VF); cfg.maxAchievableStrafeVelocity.set(SimLoc.VS); }
         String side = a[0]; String[] custom = a[1].startsWith("ORDER:") ? a[1].substring(6).split(",") : null;
         if (custom == null) BioBuzzAuto.routine = Routine.valueOf(a[1]);
+        // -Ddelay=s: the menu's start delay (AUTO's 30 s still count from START)
+        BioBuzzAuto.startDelaySec = Double.parseDouble(System.getProperty("delay", "0"));
         if (custom != null && custom.length == 1 && custom[0].isEmpty()) custom = new String[0];
         if (a.length > 2) AutoBlocks.SHOOT_WHILE_DRIVING = Boolean.parseBoolean(a[2]);
         AutoBlocks.CHECK_TIPS = Boolean.getBoolean("checktips"); // -Dchecktips=true: HIVE tip check on (tipcheck.sh); off by default like the robot
