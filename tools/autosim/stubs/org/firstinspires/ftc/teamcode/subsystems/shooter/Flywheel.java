@@ -31,5 +31,6 @@ public class Flywheel { public static final boolean REAL = "real".equals(System.
  // the team's shot boost and ball count (2026-12-12): not simulated (the offsets are 0 until tuned), only recorded
  // for the checks: how many boosts were started, and the ball count each volley is fed with (FastSim)
  public int boosts = 0; public void startShotBoost(){ boosts++; }
+public void setNoReverse(boolean on){ } // FlywheelCommands.shoot keeps the real wheel from reversing; nothing to do here
 
 }
