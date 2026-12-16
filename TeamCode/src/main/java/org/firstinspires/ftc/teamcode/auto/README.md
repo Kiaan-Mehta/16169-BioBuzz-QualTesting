@@ -232,11 +232,12 @@ Where the speed came from is the next section.
 3 s and keep the POLLEN, and the auto then skipped every pickup so it would never hold more than 4 (G407): it drove
 the paths with no dropdown and no intake. That is what the field test of 2026-12-12 with shooting on looked like. Now,
 after `FORCE_FIRE_AFTER_MS` (1.2 s), it fires anyway if the shooter is close: the flywheel within 6% of its target
-(`FORCE_RPM_SHARE`) and the hood within 4 deg. The turret is never let off: like TeleOp it must be on target by
-Ethan's rule (`Turret.isOnTarget`: tracking, the up CELL inside `MIN/MAX_ANGLE_DEG`, within
-`ON_TARGET_TOLERANCE_DEG` 2 deg). Until 2026-12-15 it was let off to 6 deg, and while auto's pre-aim held the turret
-at a fixed angle mid-turn, "reachable" and that 6 deg were about the fixed angle, not the CELL; auto's pre-aim is now
-off while a volley aims and feeds. The step line then says
+(`FORCE_RPM_SHARE`), the hood within 4 deg, and the turret tracking the up CELL inside Ethan's `MIN/MAX_ANGLE_DEG`
+travel (`Turret.reachable`) within `FORCE_TURRET_DEG` (5 deg) of it. On target by his rule (`Turret.isOnTarget`,
+`ON_TARGET_TOLERANCE_DEG` 2 deg) with the flywheel ready, it fires at once. 2026-12-15: asking for his 2 deg here too,
+the volley after the first FLOWER never fired on the robot, so it still held 4 and skipped the far FLOWER for the
+GARDEN. Before that the turret was let off to 6 deg of whatever it was told, which while auto's pre-aim held a fixed
+angle mid-turn wasn't the CELL; pre-aim is now off while a volley aims and feeds, and a fixed angle never counts. The step line then says
 `(close enough: flywheel 3420 / 3600 rpm)`, and a volley that still doesn't fire says why (`volley didn't fire (...;
 flywheel 0 / 3600 rpm)`). If you see `close enough` often, the flywheel's KV / KP or the hood feedback needs tuning:
 it costs 1.2 s a volley. A dead flywheel (0 rpm) still doesn't fire, and then the pickups are still skipped. In the
@@ -352,7 +353,9 @@ FLOWER or the wall it hangs on. What the autos do about that:
   `EXIT_SHOT_SLOW_IN` 14 in. at 12 in/s), stops facing it, shoots, and carries on along the leg. No pause-and-spin.
   It turns there only if it got within `EXIT_SHOT_REACHED_IN` (4 in.) of that point with the dropdown up and out of
   the zone; if the drive stalls short (pinned, blocked), it shoots from where it stopped without turning to the CELL
-  (2026-12-15: a sim pin turned it 50-99 deg in the zone with the dropdown down).
+  (2026-12-15: a sim pin turned it 50-99 deg in the zone with the dropdown down). If that volley doesn't fire, the
+  robot drives on to the end of the leg (the far FLOWER's line-up), stops facing the HIVE and tries there, then turns
+  to the FLOWER, instead of trying again from the same spot and then skipping the far FLOWER (2026-12-15 on the robot).
 - **Shimmy, then ease off before leaving.** After the hold, a tiny shimmy (`flowerShimmy`): back `FLOWER_SHIMMY_BACK_IN`
   (1 in.) and forward to where it was, twice, at most 0.8 s, the intake on, never deeper than the stop, so the POLLEN
   shakes loose into the intake (sim: ~0.85 in. each way). Then it backs off `FLOWER_EASE_OFF_IN` (1.5 in.) with the

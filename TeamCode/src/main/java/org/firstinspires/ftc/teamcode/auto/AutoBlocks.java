@@ -1481,17 +1481,19 @@ public class AutoBlocks {
 
     /**
      * A volley that has waited FORCE_FIRE_AFTER_MS without the shooter reading ready fires anyway once it is close:
-     * the flywheel within FORCE_RPM_SHARE of its target and the hood within FORCE_HOOD_DEG. The turret is never let
-     * off: it must be on target by Ethan's own rule, as in TeleOp (Turret.isOnTarget: tracking, the up CELL inside
-     * MIN/MAX_ANGLE_DEG, within ON_TARGET_TOLERANCE_DEG). Until 2026-12-15 it was let off to FORCE_TURRET_DEG of its
-     * aim, and while auto's pre-aim held the turret at a fixed angle mid-turn that aim wasn't the CELL at all, so the
-     * volley after the first FLOWER could fire at the wrong spot. Before this, a shooter that settled just outside its ready tolerance
+     * the flywheel within FORCE_RPM_SHARE of its target, the hood within FORCE_HOOD_DEG, and the turret tracking the
+     * up CELL inside Ethan's MIN/MAX_ANGLE_DEG travel (Turret.reachable) within FORCE_TURRET_DEG of it. Ready by his
+     * rule (Turret.isOnTarget, ON_TARGET_TOLERANCE_DEG 2 deg) it fires at once. 2026-12-15: requiring that 2 deg here
+     * too, the volley after the first FLOWER never fed on the robot (3 s, then 3 s again), so auto still "held" 4 and
+     * skipped the far FLOWER (G407) for the GARDEN; before that, the turret was let off to 6 deg of whatever it was
+     * told, which while auto's pre-aim held a fixed angle mid-turn wasn't the CELL at all (pre-aim is now off during a
+     * volley, and this needs TRACK mode). Before this, a shooter that settled just outside its ready tolerance
      * (READY_TOLERANCE_RPM 50, an untuned KV / KP, a hood feedback reading off) never fired: each volley timed out
      * (SHOOT_TIMEOUT_MS), the robot kept the preload, and so it skipped every pickup (G407: never more than 4 on
      * board). That is what the field test of 2026-12-12 with shooting on looked like: no dropdown, no intake. A
      * shooter that isn't close (a dead flywheel) still doesn't feed. Telemetry's step says what wasn't ready.
      */
-    public static double FORCE_FIRE_AFTER_MS = 1200, FORCE_RPM_SHARE = 0.06, FORCE_HOOD_DEG = 4;
+    public static double FORCE_FIRE_AFTER_MS = 1200, FORCE_RPM_SHARE = 0.06, FORCE_HOOD_DEG = 4, FORCE_TURRET_DEG = 5;
 
     /**
      * Once a volley has started feeding, keep feeding while the flywheel dips after each POLLEN, as TeleOp's one
@@ -1523,7 +1525,8 @@ public class AutoBlocks {
     private boolean closeEnough() {
         double target = robot.flywheel.targetRpm();
         return target > 0 && Math.abs(robot.flywheel.rpm() - target) <= FORCE_RPM_SHARE * target
-                && robot.turret.isOnTarget() // never let off (see FORCE_FIRE_AFTER_MS)
+                && robot.turret.mode() == Turret.Mode.TRACK && robot.turret.reachable() // tracking, inside the travel
+                && robot.turret.aimErrorDegrees() <= FORCE_TURRET_DEG
                 && robot.flywheel.hoodErrorDegrees() <= FORCE_HOOD_DEG;
     }
 
@@ -1764,7 +1767,7 @@ public class AutoBlocks {
         return shootDuringFromHere(balls, leg, noneIsEmpty, false);
     }
 
-    /** {@code afterExitShot}: the exit shot ({@link #exitShot}) already fired; an empty robot is no skipped volley. */
+    /** {@code afterExitShot}: comes after the exit shot ({@link #exitShot}); an empty robot is no skipped volley, and a held one shoots at the leg's end. */
     private Command shootDuringFromHere(int balls, Leg leg, boolean noneIsEmpty, boolean afterExitShot) {
         // (kept 0: the pickup since the last volley was skipped, so the plan itself says empty)
         java.util.function.BooleanSupplier empty0 = () -> parkOnly || knownEmpty() || ((noneIsEmpty || kept == 0) && planned(balls) <= 0);
@@ -1804,9 +1807,12 @@ public class AutoBlocks {
                 if (hive.onRaisedSide(end))
                     Aim.startLegFacingCell(follower.pose().heading(), Math.atan2(cell[1] - end.y(), cell[0] - end.x()));
                 else Aim.startLeg(follower.pose().heading());
+                if (afterExitShot) Aim.releasedAt = completionOn(active[0]); // partway along it: turn from here
             }), go);
             java.util.function.DoubleSupplier back = toFlower ? () -> paths.pose(leg.end()).heading() : () -> active[0].get(1).heading();
-            return sequential(pick, Commands.conditional(empty0, empty, Commands.conditional(() -> hive.onRaisedSide(follower.pose()), first,
+            // (after an exit shot that didn't fire: not again from the same spot, but from the leg's end, facing the
+            // HIVE, as before exit shots; the same spot twice cost 6 s and the far FLOWER on the robot, 2026-12-15)
+            return sequential(pick, Commands.conditional(empty0, empty, Commands.conditional(() -> !afterExitShot && hive.onRaisedSide(follower.pose()), first,
                     // A leg is done at its parametric end, a few inches short while it slows down: turn while
                     // holding the leg's end, not where the robot is, or it never gets there (PARK).
                     sequential(endLeg, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
