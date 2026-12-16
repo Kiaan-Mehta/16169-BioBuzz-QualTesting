@@ -50,8 +50,8 @@ public final class TurretConstants {
     // them here: ServoCalibration's saves only last until the app restarts. Every turret command in every OpMode
     // goes through clampAngleDeg (Turret.writeServos, Motor Servo Test, Servo Calibration), so the turret is never
     // sent past these. The only exceptions are the Servo Calibration steps that find the zeros and these limits.
-    public static double MIN_ANGLE_DEG = -132.0;
-    public static double MAX_ANGLE_DEG = 132.0;
+    public static double MIN_ANGLE_DEG = -127.0;
+    public static double MAX_ANGLE_DEG = 127.0;
 
     /**
      * With the CELL out of reach (behind the robot), the turret waits at the limit it is nearer to and only swings

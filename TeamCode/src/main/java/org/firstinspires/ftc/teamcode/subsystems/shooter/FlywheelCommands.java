@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.shooter;
 
 import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.CommandBuilder;
 import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.ivy.groups.Groups;
 
@@ -42,6 +43,7 @@ public final class FlywheelCommands {
      * Aim and spin up together, wait until both the turret and the flywheel are ready, then run {@code feed}
      * (e.g. {@code IntakeCommands.feedAll}). The flywheel keeps tracking distance while feeding, and is left at that
      * speed afterwards: it never idles between shots (TeleOp and auto hold the shot speed the whole time).
+     * From start to end (or until it is dropped) the flywheel gets no reverse power ({@link #noReverse}).
      */
     public static Command shoot(Flywheel flywheel, Turret turret, Command feed) {
         return Groups.deadline(
@@ -49,6 +51,18 @@ public final class FlywheelCommands {
                         TurretCommands.track(turret),
                         Commands.waitUntil(() -> turret.isOnTarget() && flywheel.isReady()),
                         boostedFeed(flywheel, feed)),
-                spinForTarget(flywheel, turret));
+                spinForTarget(flywheel, turret),
+                noReverse(flywheel));
+    }
+
+    /**
+     * Keep the flywheel's power at or above 0 (no MIN_POWER braking) while this runs; back to normal when it ends,
+     * however it ends. Never finishes by itself. Claims nothing, so it can run beside {@link #spinForTarget}.
+     */
+    public static Command noReverse(Flywheel flywheel) {
+        return new CommandBuilder()
+                .setStart(() -> flywheel.setNoReverse(true))
+                .setDone(() -> false)
+                .setEnd(endCondition -> flywheel.setNoReverse(false));
     }
 }

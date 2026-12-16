@@ -45,6 +45,8 @@ public class Flywheel {
     private double batteryVolts = NOMINAL_VOLTAGE;
     /** Fixed motor power for the Flywheel Tuner's KS/KV sweep; NaN = normal velocity control. */
     private double openLoopPower = Double.NaN;
+    /** Set while a shot runs (FlywheelCommands.shoot): the power stays at or above 0, MIN_POWER is ignored. */
+    private boolean noReverse = false;
     private double readySinceNanos = -1;
     private long stuckSinceNanos = -1;
     private long lastNanos = 0;
@@ -103,7 +105,7 @@ public class Flywheel {
             setPower(openLoopPower);
             return;
         }
-        double power = power(targetRpm, rpm, voltageScale);
+        double power = power(targetRpm, rpm, voltageScale, noReverse ? 0 : MIN_POWER);
         boostingNow = boosting(now);
         if (boostingNow) power = Math.max(power, Math.min(1, SHOT_BOOST_POWER * voltageScale));
         setPower(power);
@@ -117,12 +119,12 @@ public class Flywheel {
         detectShots(now, inTolerance);
     }
 
-    private static double power(double target, double measured, double voltageScale) {
+    private static double power(double target, double measured, double voltageScale, double minPower) {
         if (target <= 0) return 0;
         if (target - measured > FULL_POWER_BELOW_RPM) return 1;
         double power = KS + KV * target + KP * (target - measured);
-        // Never drive backwards to slow down; let it coast.
-        return Range.clip(power * voltageScale, 0, 1);
+        // Too fast: at most minPower of reverse power to slow down (0 = coast).
+        return Range.clip(power * voltageScale, Math.min(0, minPower) * voltageScale, 1);
     }
 
     /** Inside the boost window, and the wheel isn't already too far above target. */
@@ -176,6 +178,14 @@ public class Flywheel {
         if (!SHOT_BOOST || SHOT_BOOST_SEC <= 0) return;
         boostStartNanos = System.nanoTime() + (long) (SHOT_BOOST_DELAY_SEC * 1e9);
         boostEndNanos = boostStartNanos + (long) (SHOT_BOOST_SEC * 1e9);
+    }
+
+    /**
+     * While on, the velocity loop never applies reverse power (MIN_POWER is ignored; a wheel that is too fast just
+     * coasts). {@link FlywheelCommands#shoot} turns it on from the button press until the shot ends or is dropped.
+     */
+    public void setNoReverse(boolean on) {
+        noReverse = on;
     }
 
     /**

@@ -46,6 +46,14 @@ public final class FlywheelConstants {
      * Too small = chatter around the setpoint; too large = slower recovery.
      */
     public static double FULL_POWER_BELOW_RPM = 50.0;
+    /**
+     * Lowest power the velocity loop may apply (before voltage scaling, so the same at any battery). Below 0, a wheel
+     * that is too fast (the target dropped because the robot drove closer) is slowed by a little reverse power in
+     * proportion to how far over it is, instead of coasting down; that is quicker to get back inside
+     * READY_TOLERANCE_RPM, so the shoot button waits less. 0 = coast, as before 2026-12-15. Keep it small: a large
+     * value brakes hard on the belts. Stopping (target 0) still coasts, and spin-up and shot recovery never reach it.
+     */
+    public static double MIN_POWER = -0.1;
 
     /** The wheel must be within this of its target... */
     public static double READY_TOLERANCE_RPM = 50.0;
