@@ -60,6 +60,14 @@ public final class TurretConstants {
      */
     public static double OUT_OF_REACH_SWITCH_DEG = 30.0;
 
+    /**
+     * Permanent aim offset (deg, + = left) added to the turret's angle while it tracks the CELL, in every OpMode
+     * (TeleOp, Auto, the tests); the driver's trim adds on top. Not while holding a fixed angle (turret forward).
+     * To find it: in TeleOp, trim (gamepad 2 dpad left/right) until shots go in, read "Trim (deg)" in telemetry, and
+     * add that number to this one.
+     */
+    public static double AIM_OFFSET_DEG = -3;
+
     /** {@code deg} kept inside MIN_ANGLE_DEG..MAX_ANGLE_DEG (either order). */
     public static double clampAngleDeg(double deg) {
         double lo = Math.min(MIN_ANGLE_DEG, MAX_ANGLE_DEG), hi = Math.max(MIN_ANGLE_DEG, MAX_ANGLE_DEG);

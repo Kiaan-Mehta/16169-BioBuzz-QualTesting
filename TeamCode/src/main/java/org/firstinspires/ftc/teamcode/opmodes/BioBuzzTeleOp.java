@@ -107,7 +107,7 @@ public class BioBuzzTeleOp extends OpMode {
         operate();
 
         Scheduler.execute();
-        // After the scheduler, so the end of a shot (which idles the wheel) never leaves it below speed for a loop.
+        // Every loop, the whole match: the flywheel speed and hood angle for the turret's distance to the raised CELL.
         robot.flywheel.setTargetForDistance(robot.turret.targetDistance());
         robot.update();
 

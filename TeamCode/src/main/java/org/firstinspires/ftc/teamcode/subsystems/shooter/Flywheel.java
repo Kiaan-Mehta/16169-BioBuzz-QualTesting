@@ -204,10 +204,6 @@ public class Flywheel {
         setShotAngle(shotAngleForDistance(distanceInches));
     }
 
-    public void idle() {
-        setTargetRpm(IDLE_RPM);
-    }
-
     public void stop() {
         setTargetRpm(0);
     }

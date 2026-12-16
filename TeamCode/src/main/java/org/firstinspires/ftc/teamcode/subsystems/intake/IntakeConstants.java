@@ -28,7 +28,7 @@ public final class IntakeConstants {
     // when the battery sags, or the speed stops being regulated.
     public static double INTAKE_RPM_A = 5000.0;
     public static double INTAKE_RPM_B = 0.0;
-    public static double FEED_RPM_A = 2500.0;
+    public static double FEED_RPM_A = 3500.0;
     public static double FEED_RPM_B = 5000.0;
     public static double EJECT_RPM_A = -3600.0;
     public static double EJECT_RPM_B = -3600.0;
@@ -43,8 +43,24 @@ public final class IntakeConstants {
      */
     public static double ENCODER_FAIL_FRACTION = 0.05;
     public static double ENCODER_CHECK_SEC = 0.5;
-    /** RPM that full power gives, only used for the plain-power fallback. */
+    /** RPM that full power gives, used for the plain-power fallback and TRANSFER_INTAKE_EASE. */
     public static double OPEN_LOOP_FULL_RPM = 6000.0;
+
+    // ---------------- Transfer (B) while intaking ----------------
+    /**
+     * How the stopped transfer resists while intaking, between BRAKE (0) and FLOAT (1), so the roller bed can push
+     * the balls farther into it. Braking is the motor acting as a generator with its windings shorted: the faster the
+     * balls turn it, the harder it resists. This gives back that share of its generated voltage, in the direction the
+     * balls already turn it: power = ease x (measured rpm / OPEN_LOOP_FULL_RPM), only toward the shooter. When the
+     * balls stop, the power is 0 again and it is plain BRAKE, holding the stack; it never pulls a ball through by
+     * itself. Balls rolling back out get the full brake. Needs the transfer encoder (NO ENCODER = plain brake). Only
+     * while intaking with INTAKE_RPM_B = 0; FEED, EJECT and STOP are unchanged.
+     * Tune with four balls and the flywheel spinning (as in TeleOp): start at 0.5, then go up or down by 0.1 until the
+     * balls go in far enough and the first one still stops short of the flywheel. 0 = full brake (until 2026-12-15).
+     */
+    public static double TRANSFER_INTAKE_EASE = 0.5;
+    /** TRANSFER_INTAKE_EASE is capped here: at 1 or above the motor would start keeping itself turning. */
+    public static double TRANSFER_EASE_MAX = 0.9;
 
     // ---------------- Jam handling (motor A) ----------------
     /** Current that means the roller is stalled. 0 disables jam detection (current reads cost loop time). */

@@ -184,8 +184,9 @@ Where the speed came from is the next section.
 
 ## What makes them fast (and safe)
 
-- **The flywheel never stops in auto** (`AutoBlocks.KEEP_FLYWHEEL_SPINNING`). It holds the speed for the up CELL from
-  START to the end, so a volley only waits for aim and the feed. Turn it off if the battery sags in TeleOp.
+- **The flywheel never stops in auto.** It holds the speed for the up CELL from START to the end, so a volley only
+  waits for aim and the feed. There is no idle speed (`KEEP_FLYWHEEL_SPINNING` and `IDLE_RPM` were removed on
+  2026-12-15): TeleOp holds the shot speed the whole match too.
 - **The same feed as TeleOp.** Auto feeds for `IntakeConstants.FEED_ALL_SEC` (1.0 s), the burst the shot table is
   tuned with, and starts the flywheel's shot boost every time the feed starts. Until 2026-12-12 auto fed for its own
   0.3 s (`AutoBlocks.FEED_SEC`). A moving volley needs 1.55 s on the up CELL's half (0.2 s settle + 1.0 s feed +

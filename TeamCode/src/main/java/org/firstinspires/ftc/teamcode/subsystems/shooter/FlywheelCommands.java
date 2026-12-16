@@ -40,7 +40,8 @@ public final class FlywheelCommands {
 
     /**
      * Aim and spin up together, wait until both the turret and the flywheel are ready, then run {@code feed}
-     * (e.g. {@code IntakeCommands.feedAll}). The flywheel keeps tracking distance while feeding, then idles.
+     * (e.g. {@code IntakeCommands.feedAll}). The flywheel keeps tracking distance while feeding, and is left at that
+     * speed afterwards: it never idles between shots (TeleOp and auto hold the shot speed the whole time).
      */
     public static Command shoot(Flywheel flywheel, Turret turret, Command feed) {
         return Groups.deadline(
@@ -48,7 +49,6 @@ public final class FlywheelCommands {
                         TurretCommands.track(turret),
                         Commands.waitUntil(() -> turret.isOnTarget() && flywheel.isReady()),
                         boostedFeed(flywheel, feed)),
-                spinForTarget(flywheel, turret)
-        ).then(Commands.instant(flywheel::idle).requiring(flywheel));
+                spinForTarget(flywheel, turret));
     }
 }

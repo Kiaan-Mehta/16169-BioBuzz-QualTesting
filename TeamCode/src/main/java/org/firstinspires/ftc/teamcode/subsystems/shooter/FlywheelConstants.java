@@ -110,12 +110,10 @@ public final class FlywheelConstants {
     // Must be sorted by distance; values in between are interpolated, outside the table the end values are used.
     // Steep shots close in, flatter and faster farther out. Tune with TurretTrackingTest, with FEED_RPM_B at its
     // final value (the transfer's launch speed is part of every shot).
-    public static double[] TABLE_DISTANCE_IN = {24, 36, 44, 60, 72};
-    public static double[] TABLE_RPM = {3200, 3350, 3700, 4100, 4500};
-    public static double[] TABLE_SHOT_DEG = {72, 66, 70, 64, 60};
+    public static double[] TABLE_DISTANCE_IN = {24, 36, 44, 60};
+    public static double[] TABLE_RPM = {2950, 3050, 3100, 3450};
+    public static double[] TABLE_SHOT_DEG = {71, 67, 66, 65};
 
-    /** Speed to idle at between shots so recovery is faster (0 = coast). */
-    public static double IDLE_RPM = 1500.0;
     /**
      * Height (in. above the tiles) of the POLLEN's center as it leaves the hood. CAD estimate: the 72 mm flywheels' axle
      * is ~10.1 in. up, so the POLLEN leaves at about 11. MEASURE on the robot. Only used for the flight time

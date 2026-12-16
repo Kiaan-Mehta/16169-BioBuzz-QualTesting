@@ -94,7 +94,10 @@ public class Turret {
         boolean still = Math.hypot(v[0], v[1]) < STILL_SPEED_IN_PER_SEC
                 && Math.abs(Math.toDegrees(v[2])) < STILL_TURN_DEG_PER_SEC;
         lastHeading = pose.heading();
-        desiredRad = mode == Mode.TRACK ? trackingAngle(pose, v) : fixedRad;
+        // Worked out in every mode, so targetDistance() (the flywheel speed and hood angle in TeleOp) keeps
+        // following the robot even while the turret holds a fixed angle (turret forward).
+        double trackRad = trackingAngle(pose, v);
+        desiredRad = mode == Mode.TRACK ? trackRad : fixedRad;
         trackStill(still, now);
 
         double aimRad = desiredRad;
@@ -107,7 +110,8 @@ public class Turret {
         } else {
             holding = false;
         }
-        commandedRad = reachableAngle(aimRad + trimRad);
+        double offsetRad = mode == Mode.TRACK ? Math.toRadians(AIM_OFFSET_DEG) : 0; // permanent aim offset
+        commandedRad = reachableAngle(aimRad + offsetRad + trimRad);
         writeServos(commandedRad);
     }
 

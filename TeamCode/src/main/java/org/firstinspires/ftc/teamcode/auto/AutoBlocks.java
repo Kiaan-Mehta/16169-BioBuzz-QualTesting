@@ -91,11 +91,6 @@ public class AutoBlocks {
      */
     public static double VOLLEY_DONE_SHARE = 0.8;
     /**
-     * Keep the flywheel at the speed for the up CELL from the start of auto to the end, so no volley waits for it to
-     * spin up (top teams never let it stop in auto). Costs some battery; turn off if the battery sags in TeleOp.
-     */
-    public static boolean KEEP_FLYWHEEL_SPINNING = true;
-    /**
      * Init menu: use the front POLLEN camera. It counts what goes into the intake ({@link PollenMap}): every volley
      * empties the robot, so "on board" = what came in since the last volley ({@link #onBoard}). With that count:
      * <ul>
@@ -1432,27 +1427,23 @@ public class AutoBlocks {
     private Command shootVolley() {
         if (PATHS_ONLY) return Commands.instant(() -> {}); // PATHS ONLY: no volley at all
         if (!SHOOTING) return Commands.waitMs(feedSec() * 1000); // TEST MODE: no flywheel, turret or feeding
-        if (KEEP_FLYWHEEL_SPINNING) { // already at speed (see plan): aim, check, feed
-            long[] from = {0};
-            return sequential(race(
-                    sequential(Commands.instant(() -> {
-                                from[0] = System.nanoTime();
-                                volleyAimUntil = from[0] + (long) ((SHOOT_TIMEOUT_MS + 200) * 1e6);
-                                preAiming = false; // (the turret is told to track just below)
-                            }), TurretCommands.track(robot.turret),
-                            Commands.waitUntil(() -> shooterReady(from[0])),
-                            Commands.instant(() -> {
-                                if (strictlyReady()) return;
-                                forcedBefore = true;
-                                AutoCommands.setStep(AutoCommands.currentStep + " (close enough: " + notReadyWhy() + ")");
-                            }),
-                            gatedFeed(from)),
-                    Commands.waitMs(SHOOT_TIMEOUT_MS)),
-                    Commands.instant(() -> volleyAimUntil = 0));
-        }
-        return race(
-                FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake)),
-                Commands.waitMs(SHOOT_TIMEOUT_MS));
+        // The flywheel is already at speed (it holds the up CELL's speed all auto, see wrap): aim, check, feed.
+        long[] from = {0};
+        return sequential(race(
+                sequential(Commands.instant(() -> {
+                            from[0] = System.nanoTime();
+                            volleyAimUntil = from[0] + (long) ((SHOOT_TIMEOUT_MS + 200) * 1e6);
+                            preAiming = false; // (the turret is told to track just below)
+                        }), TurretCommands.track(robot.turret),
+                        Commands.waitUntil(() -> shooterReady(from[0])),
+                        Commands.instant(() -> {
+                            if (strictlyReady()) return;
+                            forcedBefore = true;
+                            AutoCommands.setStep(AutoCommands.currentStep + " (close enough: " + notReadyWhy() + ")");
+                        }),
+                        gatedFeed(from)),
+                Commands.waitMs(SHOOT_TIMEOUT_MS)),
+                Commands.instant(() -> volleyAimUntil = 0));
     }
 
     /**
@@ -1580,9 +1571,8 @@ public class AutoBlocks {
                                     + (target == hive.nearCell() ? "near" : "far") + " CELL", shootVolley()),
                             Commands.instant(() -> volleyEnded(target, n)));
                 }),
-                step("hold: up CELL out of reach", sequential(
-                        Commands.instant(() -> kept = onBoard() >= 0 ? onBoard() : planned(balls)),
-                        KEEP_FLYWHEEL_SPINNING ? Commands.instant(() -> {}) : Commands.instant(robot.flywheel::idle))));
+                step("hold: up CELL out of reach",
+                        Commands.instant(() -> kept = onBoard() >= 0 ? onBoard() : planned(balls))));
         // The intake current measured the robot empty (a pickup missed): don't spend a volley on nothing.
         return Commands.conditional(this::knownEmpty, step("skip volley: intake current says empty", Commands.instant(() -> {})), shoot);
     }
@@ -1923,7 +1913,7 @@ public class AutoBlocks {
 
     /**
      * Seconds the flywheel takes from rest to ready (Flywheel.isReady) at a mid-field shot's speed. Only the preload
-     * volley starts from rest (it can't spin before START); later ones find it spinning (KEEP_FLYWHEEL_SPINNING).
+     * volley starts from rest (it can't spin before START); later ones find it spinning (it holds speed all auto).
      * KilowattSim test (2026-12-08): ~1.1 s, and without counting it the preload volley in the far-FLOWER routines
      * started after the robot had crossed the middle. MEASURE: time from START to "Shooter ready" in telemetry.
      */
@@ -1940,7 +1930,7 @@ public class AutoBlocks {
      * pickup. Only once a volley this auto has had to fire that way ({@link #forcedBefore}): the preload's can't know.
      */
     private double notReadyWait() {
-        if (!forcedBefore || !shooting() || !KEEP_FLYWHEEL_SPINNING || robot.flywheel.isReady() || spinUpSeconds() > 0) return 0;
+        if (!forcedBefore || !shooting() || robot.flywheel.isReady() || spinUpSeconds() > 0) return 0;
         return FORCE_FIRE_AFTER_MS / 1000;
     }
 
@@ -2335,10 +2325,13 @@ public class AutoBlocks {
         });
     }
 
-    /** The routine's steps, with the flywheel kept at speed the whole time (KEEP_FLYWHEEL_SPINNING), then finish. */
+    /**
+     * The routine's steps, with the flywheel kept at the up CELL's speed the whole time (no volley waits for it to spin
+     * up; there is no idle speed any more, 2026-12-15), then finish.
+     */
     private Command wrap(List<Command> steps) {
         Command main = sequential(steps.toArray(new Command[0]));
-        if (KEEP_FLYWHEEL_SPINNING && shooting()) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
+        if (shooting()) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
         return sequential(main, finish());
     }
 

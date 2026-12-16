@@ -15,7 +15,8 @@ import java.util.Locale;
 /**
  * Two-motor intake: A = front roller bed, B = transfer pair at the back. Modes set the speed of both motors from
  * {@link IntakeConstants}, held by the hub's velocity loop on each motor's encoder; call {@link #update()} once per
- * loop. There is no gate: while intaking the transfer (B) stays stopped and holds the balls, and FEED runs both
+ * loop. There is no gate: while intaking the transfer (B) stays stopped and holds the balls (braking, or between
+ * brake and float with TRANSFER_INTAKE_EASE so they go in farther), and FEED runs both
  * motors to shoot (B launches the balls up into the flywheels). While intaking, a stalled roller bed (optional
  * current check) is reversed briefly to clear it.
  *
@@ -32,6 +33,9 @@ public class Intake {
         double targetRpm;
         long runningSinceNanos = -1;
         boolean encoderFailed;
+        /** In {@link #ease} (plain power, RUN_WITHOUT_ENCODER), and the power it last sent. */
+        boolean eased;
+        double easePower;
 
         VelocityMotor(HardwareMap hardwareMap, String name, boolean reversed) {
             this.name = name;
@@ -48,6 +52,10 @@ public class Intake {
             // Restart the encoder check whenever the target changes direction or starts from a stop.
             if (rpm == 0 || Math.signum(rpm) != Math.signum(targetRpm)) runningSinceNanos = rpm == 0 ? -1 : now;
             targetRpm = rpm;
+            if (eased) { // back from ease: the velocity loop again
+                eased = false;
+                if (!encoderFailed) motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            }
 
             if (encoderFailed) {
                 motor.setPower(Math.max(-1, Math.min(1, rpm / OPEN_LOOP_FULL_RPM)));
@@ -66,6 +74,26 @@ public class Intake {
             }
         }
 
+        /**
+         * Stopped, but braking only part of the way toward float ({@link IntakeConstants#TRANSFER_INTAKE_EASE}):
+         * power = ease x (the speed the balls turn it at / OPEN_LOOP_FULL_RPM), only toward the shooter.
+         */
+        void ease(double ease, long now) {
+            if (encoderFailed || ease <= 0) {
+                run(0, now);
+                return;
+            }
+            runningSinceNanos = -1;
+            targetRpm = 0;
+            if (!eased) {
+                eased = true;
+                motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER); // setPower = real power (still reads speed)
+            }
+            double rpm = measuredRpm();
+            easePower = rpm > 0 ? Math.min(ease, TRANSFER_EASE_MAX) * Math.min(1, rpm / OPEN_LOOP_FULL_RPM) : 0;
+            motor.setPower(easePower);
+        }
+
         double measuredRpm() {
             return motor.getVelocity() * 60.0 / TICKS_PER_REV;
         }
@@ -74,6 +102,7 @@ public class Intake {
             if (encoderFailed) {
                 return String.format(Locale.US, "NO ENCODER (plain power) target %.0f", targetRpm);
             }
+            if (eased) return String.format(Locale.US, "eased brake, %.0f rpm, power %.2f", measuredRpm(), easePower);
             return String.format(Locale.US, "%.0f / %.0f rpm", targetRpm, measuredRpm());
         }
     }
@@ -119,7 +148,9 @@ public class Intake {
                 rpmB = 0;
         }
         motorA.run(rpmA, now);
-        motorB.run(rpmB, now);
+        // Intaking with the transfer stopped: between brake and float (TRANSFER_INTAKE_EASE), so balls go in farther.
+        if (mode == Mode.INTAKE && rpmB == 0) motorB.ease(TRANSFER_INTAKE_EASE, now);
+        else motorB.run(rpmB, now);
     }
 
     private boolean jammed(long now) {

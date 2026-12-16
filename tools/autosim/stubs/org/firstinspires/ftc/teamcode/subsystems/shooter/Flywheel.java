@@ -20,7 +20,7 @@ public class Flywheel { public static final boolean REAL = "real".equals(System.
  public void setTargetRpm(double r){ if (target == 0 && r > 0) since = System.nanoTime(); target = Math.max(0, r); }
  public void setTargetForDistance(double d){ if (!REAL) { setTargetRpm(3000 + 10*d); return; } setTargetRpm(interp(TABLE_RPM, d)); hoodWant = interp(TABLE_SHOT_DEG, d); }
  static double interp(double[] v, double d){ double[] x = TABLE_DISTANCE_IN; if (d <= x[0]) return v[0]; for (int i = 1; i < x.length; i++) if (d <= x[i]) return v[i-1] + (v[i]-v[i-1]) * (d - x[i-1]) / (x[i] - x[i-1]); return v[v.length-1]; }
- public void idle(){ target = 0; } public void stop(){ target = 0; }
+ public void stop(){ target = 0; }
  public boolean isReady(){ if (simclock.Faults.on("nospin") || simclock.Faults.on("offspeed")) return false; if (!REAL) return target > 0 && (System.nanoTime()-since)/1e9 > 0.8;
   return readySince >= 0 && (System.nanoTime() - readySince) / 1e9 >= READY_TIME_SEC && Math.abs(hoodDeg - hoodWant) < HOOD_READY_TOLERANCE_DEG; }
  public double targetRpm(){ return target; }
