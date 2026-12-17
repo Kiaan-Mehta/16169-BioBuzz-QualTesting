@@ -18,7 +18,6 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
-import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
 import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
@@ -31,11 +30,10 @@ import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
  * gamepad1 (driver): left stick = drive and strafe, right stick = turn. Robot-centric (stick up = toward the
  *   intake) unless {@code TeleOpControls.FIELD_CENTRIC}; then start = re-zero field-centric (point the robot away
  *   from you first). In init: X = blue, B = red, back = ignore auto's saved state.
- *   A = intake on / off, B = eject on / off (press, not hold; pressing either while a shot still waits for aim
- *   or speed drops that shot), Y = shoot everything (back to back, once aimed and at speed; it can't be
- *   cancelled once it feeds), right bumper = lower / raise the dropdown.
- * gamepad2 (operator): A = turret track, Y = turret forward (locked straight; the shoot button then fires straight
- *   ahead and doesn't switch back to tracking, A does), dpad left/right = turret trim (1 deg a press, on top of
+ *   A = intake on / off, B = eject on / off (press, not hold), Y = shoot everything (back to back, at once: no
+ *   wait for aim, flywheel speed or hood; it can't be cancelled once it feeds), right bumper = lower / raise the
+ *   dropdown.
+ * gamepad2 (operator): A = turret track, Y = turret forward (locked straight; shooting doesn't change it, A does), dpad left/right = turret trim (1 deg a press, on top of
  *   tracking or the lock), dpad up/down = override raised CELL (up = SCORING / far side, down = AUDIENCE side).
  * The turret aims from odometry only (TurretConstants.CAMERA_CORRECTION off); the camera only picks the raised CELL.
  * The flywheel and hood hold the speed and angle for the turret's distance to the raised CELL the whole time.
@@ -164,20 +162,17 @@ public class BioBuzzTeleOp extends OpMode {
 
     private void toggleIntake(Intake.Mode mode) {
         intakeToggle = intakeToggle == mode ? Intake.Mode.STOP : mode;
-        // There is no cancel button: a shot still waiting for aim or speed (it can wait forever if the CELL is out
-        // of the turret's reach) gives way to the intake. Once it feeds, it finishes the volley.
+        // There is no cancel button. A shot feeds at once (the loop after the press), and once it feeds it finishes
+        // the volley; pressed in that same loop, the intake wins and the shot is dropped.
         if (shooting.isScheduled() && robot.intake.mode() != Intake.Mode.FEED) shooting.cancel();
     }
 
     private void startShooting() {
-        // The intake stops while the shot waits (the stopped transfer holds the balls) and stays off afterwards,
-        // until A or B is pressed again.
+        // The intake stops for the shot and stays off afterwards, until A or B is pressed again.
         intakeToggle = Intake.Mode.STOP;
         robot.intake.stop(); // directly: the shot's group may claim the intake before a scheduled stop runs
-        // Turret locked (turret forward): shoot where it points, without switching it back to tracking.
-        shooting = robot.turret.mode() == Turret.Mode.FIXED
-                ? FlywheelCommands.shootAsAimed(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake))
-                : FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
+        // Fires at once: no wait for aim, flywheel speed or hood, and the turret stays as driver 2 left it.
+        shooting = FlywheelCommands.shootNow(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
         shooting.schedule();
     }
 

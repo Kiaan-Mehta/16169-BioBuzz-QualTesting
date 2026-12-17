@@ -56,15 +56,13 @@ public final class FlywheelCommands {
     }
 
     /**
-     * As {@link #shoot}, but the turret stays where it is pointed instead of being switched to tracking: for TeleOp
-     * with the turret locked at a fixed angle (driver 2's turret forward). Waits until the turret has reached that
-     * angle ({@link Turret#isSettled}) and the flywheel and hood are ready.
+     * TeleOp's shot (2026-12-16, the team's choice): feed at once, with no wait for the turret, the flywheel or the
+     * hood, and the turret left in whatever mode it is in (tracking, or locked by driver 2). The flywheel keeps
+     * tracking distance and gets no reverse power while it feeds, as in {@link #shoot}.
      */
-    public static Command shootAsAimed(Flywheel flywheel, Turret turret, Command feed) {
+    public static Command shootNow(Flywheel flywheel, Turret turret, Command feed) {
         return Groups.deadline(
-                Groups.sequential(
-                        Commands.waitUntil(() -> turret.isSettled() && flywheel.isReady()),
-                        boostedFeed(flywheel, feed)),
+                boostedFeed(flywheel, feed),
                 spinForTarget(flywheel, turret),
                 noReverse(flywheel));
     }
