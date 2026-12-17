@@ -7,9 +7,9 @@ robot can't drive through. The flywheel, turret, intake, dropdown, HIVE camera a
 (`stubs/`): by default the turret is on target at once and the flywheel takes 0.8 s to spin up from zero and is
 then always ready (`-Dshooter=real` models both instead, below), the POLLEN camera sees fake balls within 30 deg and
 12.6-72 in. The intake holds real balls: 4 preloaded, 4 on each FLOWER and in the GARDEN, coming in along the pickup
-drive; a feed empties it at 4 balls per 0.2 s. Its roller current is 1.2 A + 0.6 A per ball, with 0.12 A of noise and
-a start-up spike, and the auto's current count is calibrated to that (so it is the main count, as on the robot).
-Each run checks every volley's counted number against what was really in the robot.
+drive; a feed empties it at 4 balls per 0.2 s. The auto counts by the plan (its intake-current count was removed on
+2026-12-16, and with it the sim's current model and `-Dnocurrent`). Each run checks every volley's counted number
+against what was really in the robot.
 
     ./setup.sh     # once: fetches Pedro Pathing v3.0.2 and Ivy v1.1.1 into .deps
     ./build.sh     # compiles the sim from the repo's current code into .build
@@ -30,7 +30,6 @@ One run, from `.build`:
     java -Dset.Aim.AIM_REACH_DEG=60 -cp out FastSim RED HOG_RIDER true 34 x   # try a tuning value
     java -Dshort=AF:1,GDN:2 -cp out FastSim RED HOG_RIDER true 34 x   # first take misses balls: watch the retries
     java -Dmid=2 -cp out FastSim RED HOG_RIDER true 34 x               # 2 POLLEN in the middle lane (camera off)
-    java -Dnocurrent -cp out FastSim RED HOG_RIDER true 34 x           # current count not calibrated
     java -Dset.org.firstinspires.ftc.teamcode.subsystems.intake.Intake.ACTUAL_OFFSET=-0.4 ...   # empty level drifted
     java -Dset.org.firstinspires.ftc.teamcode.subsystems.intake.Intake.ACTUAL_PER_BALL_SCALE=0.8 ...   # miscalibrated
     java -Dvmax=92,77.7 -cp out FastSim RED HOG_RIDER true 34          # what-if top speeds (535 rpm free is 114.7 in/s)
@@ -66,7 +65,7 @@ robot got past the middle (G402, negative: it stayed that far short), how far in
 and how soon after a HIVE TIP it was under the HIVE with the intake on (G409).
 
 Hardware faults (`-Dfault=a,b@t:dur`, `sim/simclock/Faults.java`): `nospin` (the flywheel never gets to speed),
-`turretstuck` (never on target), `zerocurrent` (the intake current reads 0 A), `blindcam` (the POLLEN camera sees
+`turretstuck` (never on target), `blindcam` (the POLLEN camera sees
 nothing), `nanpose@t:dur` (the Pinpoint reports NaN; the sim, like a REV hub, turns a NaN motor power into 0) and
 `pin@t:dur` (another robot holds ours where it is; with a pause, FastSim's `pauses:` line gives the drive power into
 it once the stall guard has had STALL_MS to see it). `-Dinitnudge=dx,dy`: the robot is slid into its start spot after INIT, so
@@ -80,12 +79,10 @@ loops a 5th POLLEN was there for a running intake with 4 on board (G407); `end:`
 
 `sweep.sh` runs the verify matrix (every routine, red and blue, shooting on the move on/off, camera off/on) under:
 start delay 5 s and 15 s (the menu's most), a flywheel that settles 3% under its target (`offspeed`), PATHS ONLY with and without a 2 s pause, SHOOTING OFF,
-`-Dshooter=real` (also with a 15 s delay), the intake current uncalibrated (as it ships; also with a 15 s delay),
-and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
+`-Dshooter=real` (also with a 15 s delay), and the faults above (a FLOWER or the GARDEN short too). Lines are tagged `camera/CONFIG`.
 
 `./paths_only.py OUT [options]` checks PATHS ONLY with "Pause at each point" (init menu): every routine, red and blue,
-shoot on the move on and off, pause 0 / 3 / 10 s, start delay 0 / 15 s, POLLEN camera off, no POLLEN, intake current
-uncalibrated, the HIVE camera seeing an untipped HIVE (`-Dhivecam=untipped`) and the FLOWERs solid (`-Dflowers=solid`:
+shoot on the move on and off, pause 0 / 3 / 10 s, start delay 0 / 15 s, POLLEN camera off, no POLLEN, the HIVE camera seeing an untipped HIVE (`-Dhivecam=untipped`) and the FLOWERs solid (`-Dflowers=solid`:
 the robot's outline stops at a FLOWER like at a wall; the alliance FLOWER's grab point is 1.5 in. inside it on purpose).
 Every run must drive the same legs as its routine with no pause or delay (red and blue alike) and end parked; every path
 must end in its pause, each pause must end within 1 in. / 3 deg of its point (or as close as the FLOWER lets it, plus

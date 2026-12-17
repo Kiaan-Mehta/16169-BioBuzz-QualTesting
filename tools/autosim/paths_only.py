@@ -18,7 +18,7 @@ jobs = [(s, r, m, pz, dl) for r in routines for s in ('RED', 'BLUE') for m in ('
 def run(j):
     s, r, m, pz, dl = j
     cmd = ['java', '-Dset.AutoBlocks.PATHS_ONLY=true', '-Dset.BioBuzzAuto.pauseSec=' + pz, '-Dset.BioBuzzAuto.startDelaySec=' + dl,
-           '-Dpreload=0', '-Dnocurrent', '-Dhivecam=untipped', '-Dflowers=solid', *extra,
+           '-Dpreload=0', '-Dhivecam=untipped', '-Dflowers=solid', *extra,
            '-cp', 'out', 'FastSim', s, r, m, '400', 'x']
     o = subprocess.run(cmd, cwd=build, capture_output=True, text=True, timeout=600).stdout
     return j, o

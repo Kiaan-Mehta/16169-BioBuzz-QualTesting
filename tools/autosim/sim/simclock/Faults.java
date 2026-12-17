@@ -9,7 +9,6 @@ import java.util.Map;
  * <ul>
  *   <li>nospin: the flywheel never gets to speed (isReady false, rpm 0): motor unplugged, encoder dead;</li>
  *   <li>turretstuck: the turret is never on target (servo unplugged, or against its stop);</li>
- *   <li>zerocurrent: the intake motor's current always reads 0 A (bad sensor port, the wrong motor in the config);</li>
  *   <li>blindcam: the POLLEN camera sees nothing (not streaming, lens covered);</li>
  *   <li>nanpose@t:dur: the Pinpoint reports NaN for pose and velocity (I2C glitch) for dur seconds;</li>
  *   <li>pin@t:dur: another robot pins ours where it is for dur seconds (it can't move).</li>

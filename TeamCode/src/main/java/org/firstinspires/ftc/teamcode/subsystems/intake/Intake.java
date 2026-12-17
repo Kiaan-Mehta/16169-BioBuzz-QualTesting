@@ -164,16 +164,7 @@ public class Intake {
         return (now - overCurrentSinceNanos) / 1e9 >= JAM_TIME_SEC;
     }
 
-    /**
-     * Motor A (roller bed) current in amps, read now. Each read costs a little loop time, so read only when
-     * something uses it (auto's POLLEN count, the Intake Current Test).
-     */
-    public double readCurrentA() {
-        currentA = motorA.motor.getCurrent(CurrentUnit.AMPS);
-        return currentA;
-    }
-
-    /** True while the roller bed is reversing to clear a jam (its current says nothing about POLLEN then). */
+    /** True while the roller bed is reversing to clear a jam. */
     public boolean unjamming() {
         return System.nanoTime() < unjamUntilNanos;
     }

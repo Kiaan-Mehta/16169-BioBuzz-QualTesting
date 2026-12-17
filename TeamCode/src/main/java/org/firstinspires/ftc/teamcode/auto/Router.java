@@ -20,6 +20,13 @@ public final class Router {
     public static double HIVE_CLEAR = 11.8;
     /** Stay on our half of the field. */
     public static double MAX_X = 68;
+    /**
+     * Keep out of the lane under our HIVE, between our side of its frame and the middle line (2026-12-16: the robot
+     * went "through the middle when it wasn't supposed to"): a path may pass our side of the HIVE only on the wall
+     * side, unless it starts or ends in that lane (the middle sweep's legs, or a robot already there). The only
+     * generated leg that used it was the far FLOWER to the tuned spot; a re-plan on the robot could pick it too.
+     */
+    public static boolean KEEP_OUT_OF_MIDDLE = true;
     /** Robot center to a wall, except near the ends (pickups are against walls). */
     public static double WALL_CLEAR = 9;
     /** How far from each end the wall rule is relaxed (in. along the path). */
@@ -160,12 +167,14 @@ public final class Router {
         if (total < 1e-6) return Double.POSITIVE_INFINITY;
         double along = 0;
         double startGap = wallGap(s[0][0], s[0][1]), endGap = wallGap(s[N][0], s[N][1]);
+        boolean lane = !KEEP_OUT_OF_MIDDLE || inLane(s[0][0], s[0][1]) || inLane(s[N][0], s[N][1]);
         boolean startAtFlower = RobotShape.flowerGap(s[0][0], s[0][1]) < FLOWER_CLEAR + 12;
         boolean endAtFlower = RobotShape.flowerGap(s[N][0], s[N][1]) < FLOWER_CLEAR + 12;
         for (int i = 0; i <= N; i++) {
             along += ds[i];
             double x = s[i][0], y = s[i][1];
             if (x > MAX_X || hiveGap(x, y) < HIVE_CLEAR) return Double.POSITIVE_INFINITY;
+            if (!lane && laneGap(x, y) < HIVE_CLEAR) return Double.POSITIVE_INFINITY;
             if (RobotShape.flowerGap(x, y) < FLOWER_CLEAR && !(startAtFlower && along < END_ZONE_IN)
                     && !(endAtFlower && total - along < END_ZONE_IN)) return Double.POSITIVE_INFINITY;
             double gap = wallGap(x, y);
@@ -222,6 +231,16 @@ public final class Router {
 
     static double wallGap(double x, double y) {
         return Math.min(Math.min(x, 144 - x), Math.min(y, 144 - y));
+    }
+
+    /** Distance (in.) from the lane under our HIVE: our side of its frame to the middle line, its whole length. */
+    static double laneGap(double x, double y) {
+        return Math.hypot(Math.max(HIVE_X0 - x, 0), Math.max(Math.max(HIVE_Y0 - y, 0), y - HIVE_Y1));
+    }
+
+    /** A path's end in the lane: at the middle sweep (its x), or a robot inside the lane's keep-out already. */
+    static boolean inLane(double x, double y) {
+        return x >= FieldPoses.MIDDLE_TOP.x() - 1 || laneGap(x, y) < HIVE_CLEAR;
     }
 
     static double hiveGap(double x, double y) {

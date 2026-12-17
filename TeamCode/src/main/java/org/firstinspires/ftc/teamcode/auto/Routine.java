@@ -26,35 +26,25 @@ import java.util.function.Function;
  * for the last pickup (skipped if short on time), the second for driving to PARK. They come from the simulator:
  * re-measure on the field and rerun tools/autosim.
  *
- * Pickups: AF = alliance FLOWER, SF = far FLOWER (scoring side), MID = drive through the middle for loose balls,
- * GDN = GARDEN. HOG_RIDER is the team's own drawn auto and the default.
+ * Pickups: AF = alliance FLOWER, SF = far FLOWER (scoring side), GDN = GARDEN. HOG_RIDER is the team's own drawn auto
+ * and the default. No middle sweep (MID): the team doesn't want it (2026-12-16), so the routines with it left the menu
+ * and a refill never goes there (AutoBlocks.refillPickup); its legs are still drawn but nothing drives them.
  */
 public enum Routine {
     HOG_RIDER("2.5 tips: AF > SF > GDN (HogRider)", "alliance FLOWER, far FLOWER, GARDEN; shots: near (tip), far, far (tip), near; sim 23.0 s, start delay up to 6 s",
             need(12, 12), need(7.5, 7), rest(moving(18.5, 12, 7.5), stopped(19.5, 12, 7)), AF, SF, GDN),
-    AF_SF_MID_GDN("2.5 tips: AF > SF > MID > GDN", "alliance FLOWER, far FLOWER, middle, GARDEN; shots: near (tip), far, far (tip), near; sim 25.4 s, start delay up to 3.5 s",
-            need(10, 10), need(7.5, 7.5), rest(moving(21, 15, 10, 7.5), stopped(22, 14.5, 10, 7.5)), AF, SF, MID, GDN),
-    AF_SF_MID("2 tips: AF > SF > MID", "alliance FLOWER, far FLOWER, middle; shots: near (tip), far, far (tip); sim 19.7 s, start delay up to 9 s",
-            need(9, 9), need(4.5, 4.5), rest(moving(15.5, 9, 4.5), stopped(16.5, 9, 4.5)), AF, SF, MID),
-    GDN_SF_MID("2 tips: GDN > SF > MID", "GARDEN, far FLOWER, middle; shots: near (tip), far, far (tip); sim 19.8 s, start delay up to 9 s",
-            need(9, 9), need(4.5, 4.5), rest(moving(16, 9, 4.5), stopped(17.5, 9, 4.5)), GDN, SF, MID),
     AF_SF("2 tips: AF > SF", "alliance FLOWER, far FLOWER; shots: near (tip), far, far (tip); sim 15.3 s, start delay up to 13.5 s",
             need(11, 12), need(4.5, 4.5), rest(moving(11, 4.5), stopped(12, 4.5)), AF, SF),
     GDN_SF("2 tips: GDN > SF", "GARDEN, far FLOWER; shots: near (tip), far, far (tip); sim 15.4 s, start delay up to 13.5 s",
             need(11.5, 13), need(4.5, 4.5), rest(moving(11.5, 4.5), stopped(13, 4.5)), GDN, SF),
-    SF_MID("1.5 tips: SF > MID", "far FLOWER, middle; shots: near (tip), far; sim 13.9 s, start delay up to 15 s",
-            need(9, 9), need(4.5, 4.5), rest(moving(9, 4.5), stopped(9, 4.5)), SF, MID),
-    AF_MID("1.5 tips: AF > MID", "alliance FLOWER, middle; shots: near (tip), far; sim 14.6 s, start delay up to 14 s",
-            need(10, 11), need(4.5, 4.5), rest(moving(10, 4.5), stopped(11, 4.5)), AF, MID),
-    GDN_MID("1.5 tips: GDN > MID", "GARDEN, middle; shots: near (tip), far; sim 14.7 s, start delay up to 14 s",
-            need(11, 11), need(4.5, 4.5), rest(moving(11, 4.5), stopped(11, 4.5)), GDN, MID),
     SF_ONLY("1.5 tips: SF", "far FLOWER; shots: near (tip), far; sim 9.5 s, start delay up to 19.5 s",
             null, need(4.5, 4.5), rest(moving(4.5), stopped(4.5)), SF),
     PRELOAD_PARK("1 tip: preload, park", "no pickups; shots: near (tip); sim 4.7 s, start delay up to 24 s",
             null, need(5.5, 5.5), rest(moving(), stopped())),
 
     PATH_TEST("Path test", "every leg, stopping between them; no mechanisms. For tuning", b -> {
-        Leg[] legs = Leg.values();
+        // (not the middle sweep's legs: no auto drives through the middle, 2026-12-16)
+        Leg[] legs = java.util.Arrays.stream(Leg.values()).filter(l -> !l.name().contains("MIDDLE")).toArray(Leg[]::new);
         Command[] steps = new Command[legs.length * 2];
         for (int i = 0; i < legs.length; i++) {
             steps[2 * i] = b.drive(0, true, legs[i]);
