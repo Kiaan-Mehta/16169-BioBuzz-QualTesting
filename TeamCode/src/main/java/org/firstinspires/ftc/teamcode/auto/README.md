@@ -139,8 +139,9 @@ and the sim runs it byte for byte as before):
   back to the HIVE.
 - **PARK in time** (`PARK_IN_TIME`): once only the drive to PARK is left of AUTO, the robot stops whatever it is doing
   (never mid-volley) and parks; holding a load that would TIP the HIVE on the up CELL's half, it shoots that first.
-- **Deeper at the far FLOWER** (`MODULAR_FAR_FLOWER_DEEPER_IN`, 1.0 in.: 0.5 in. from the real far wall); the alliance
-  FLOWER is unchanged.
+- **Deeper at the far FLOWER** (`MODULAR_FAR_FLOWER_DEEPER_IN`, 1.0 in.: 0.5 in. from the real far wall); at the
+  alliance FLOWER the stop is unchanged but the shimmy's forward strokes go 1.0 in. past where the hold ended
+  (`MODULAR_ALLIANCE_SHIMMY_DEEPER_IN`; never nearer the wall than 1.5 in. by odometry, about 0.5 from the real one).
 - **No pull back toward a FLOWER**: after backing out of a FLOWER the robot brakes to a stop and holds there
   (`LEAVE_FLOWER_BRAKE_MS`). Pedro used to hold the back-out's end point, which the robot had rolled past, and pulled it
   back toward the FLOWER while the dropdown came up ("raised the dropdown and went straight into the FLOWER").

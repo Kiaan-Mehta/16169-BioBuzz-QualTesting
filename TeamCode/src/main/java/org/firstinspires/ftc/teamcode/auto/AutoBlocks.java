@@ -872,9 +872,22 @@ public class AutoBlocks {
      * forward to where it started (each within FLOWER_SHIMMY_REACHED_IN, at most FLOWER_SHIMMY_POWER, driveAlong),
      * each move at most FLOWER_SHIMMY_MOVE_SEC; all of it at most FLOWER_SHIMMY_SEC. By distance, not time: by time
      * the robot answers ~0.1 s late and just drifted back (sim).
-     * Never deeper than where it started or than the stop (wedgeGap). Not when the count already reads 4. 0 = off.
+     * Never deeper than where it started or than the stop (wedgeGap), except at the alliance FLOWER in the modular autos
+     * (MODULAR_ALLIANCE_SHIMMY_DEEPER_IN). Not when the count already reads 4. 0 = off.
      */
     public static int FLOWER_SHIMMY_CYCLES = 2;
+    /**
+     * Modular autos, the alliance FLOWER: each forward stroke of the shimmy goes this much (in.) deeper than where the
+     * hold ended, and its stop this much nearer the wall (1.5 in. by odometry, about 0.5 from the real red wall: the same
+     * as the far FLOWER's stop), 2026-12-17 ("the same type of thing with the shimmying for the first FLOWER" as the far
+     * FLOWER's 1 in. deeper). The far FLOWER's shimmy and the non-modular HogRider's are unchanged. 0 = off.
+     */
+    public static double MODULAR_ALLIANCE_SHIMMY_DEEPER_IN = 1.0;
+
+    /** {@link #MODULAR_ALLIANCE_SHIMMY_DEEPER_IN} where it applies (heading along x: an alliance FLOWER), else 0. */
+    private double shimmyDeeper(double heading) {
+        return modular && Math.abs(Math.cos(heading)) >= Math.abs(Math.sin(heading)) ? MODULAR_ALLIANCE_SHIMMY_DEEPER_IN : 0;
+    }
     public static double FLOWER_SHIMMY_BACK_IN = 1.0, FLOWER_SHIMMY_POWER = 0.22, FLOWER_SHIMMY_MOVE_SEC = 0.3,
             FLOWER_SHIMMY_SEC = 0.8, FLOWER_SHIMMY_REACHED_IN = 0.3;
 
@@ -890,7 +903,10 @@ public class AutoBlocks {
                             moves[0] = 0;
                             Pose p = follower.pose();
                             start[0] = new Pose(p.x(), p.y(), squareHeading(p.heading()));
-                            home[0] = Math.min(0, wedgeToWall(start[0]) - wedgeGap(start[0].heading()));
+                            // (modular, alliance FLOWER: the forward stroke goes MODULAR_ALLIANCE_SHIMMY_DEEPER_IN past
+                            // where the hold ended, never nearer the wall than the stop less that much)
+                            double h0 = start[0].heading(), deeper = shimmyDeeper(h0);
+                            home[0] = Math.min(deeper, wedgeToWall(start[0]) - Math.max(0, wedgeGap(h0) - deeper));
                             robot.intake.intake();
                         }),
                         race(Commands.infinite(() -> {
