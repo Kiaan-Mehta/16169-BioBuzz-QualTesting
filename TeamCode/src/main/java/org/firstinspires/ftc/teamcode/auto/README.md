@@ -10,7 +10,7 @@
 | Pause at each point | Paths only: stop and hold this long (0-10 s, 0.5 s steps) at the end of every path, so you can check the robot really is at the point the code drove it to. Telemetry's PAUSED line shows the point, where Pedro thinks the robot is, and the time left. Turn the Driver Station's 30 s auto timer off: with pauses the routine runs past 30 s, and Paths only never skips a path for time |
 | Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the feed time, `FEED_ALL_SEC`, so the timing stays close). Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
 | Shoot on the move | OFF (default) = stop, then shoot. ON = shoot while driving the next leg, with the turret leading for the robot's speed (TurretConstants.LEAD_MOVING_SHOTS). Always into the up CELL, from its side. OFF by default since the KilowattSim test (2026-12-08): moving volleys missed about a third; turn it on once moving shots go in on the field |
-| HIVE tip check | OFF (default) = trust the count, as before. ON = after a volley that should TIP the HIVE, the turret camera checks it did; if it didn't, the robot shoots that CELL again before moving on (see *Checking each TIP* below). Only matters with Shooting ON |
+| HIVE tip check | OFF (default) = trust the count, as before. ON = after a volley that should TIP the HIVE, the turret camera checks it did; if it didn't, the robot shoots that CELL again before moving on (see *Checking each TIP* below). Only matters with Shooting ON, and only with `AutoBlocks.CAMERA_SETS_RAISED` on (off: the camera decides nothing in auto) |
 
 D-pad up/down moves between lines. Choices are remembered until the Robot Controller app restarts.
 
@@ -35,8 +35,8 @@ red wall, not 48: everything the robot does is measured from where it starts, so
 and the code allows for it where it does (below). Starting at the near edge of the tabs instead moves every path about
 0.4 in. toward the red wall.
 
-**Odometry only: the camera just says which CELL is up** (`TurretConstants.CAMERA_CORRECTION`, off, 2026-12-16, for
-every OpMode). The camera used to correct the turret's aim and, a little at a time, the robot's pose from where it saw
+**Odometry only: in auto the camera decides nothing** (`TurretConstants.CAMERA_CORRECTION`, off, 2026-12-16, for
+every OpMode, and `AutoBlocks.CAMERA_SETS_RAISED`, off, 2026-12-17, for auto). The camera used to correct the turret's aim and, a little at a time, the robot's pose from where it saw
 the HIVE, so the paths followed what it saw and the same auto drove differently each run (at the first FLOWER it once
 slid left instead of going in, the next time it went in further left). Now nothing it sees moves the aim or the pose:
 the turret aims from the Pinpoint's pose at where the HIVE really is in the robot's own coordinates
@@ -394,7 +394,7 @@ the lowered CELL scores nothing and can stop the TIP (manual 10.5.1). So `HiveSi
 - if a leg starts on that half but leaves it too soon, drive slower until it crosses (stop and shoot first only if
   that isn't enough);
 - count what goes into the up CELL and flip `HiveTracker` to the other CELL when a volley should have tipped it
-  (`TIP_AT` = 8 POLLEN, the 3 staged NECTAR counting as 4: the preload tips it, then 2 full loads per tip). The camera still wins if it sees something else;
+  (`TIP_AT` = 8 POLLEN, the 3 staged NECTAR counting as 4: the preload tips it, then 2 full loads per tip). With `CAMERA_SETS_RAISED` on (off by default) the camera wins if it sees something else;
 - keep the POLLEN rather than shoot the lowered CELL if the robot never reaches the right half.
 
 The turret only swings `TurretConstants.MIN/MAX_ANGLE_DEG` (+/-132, the 2026-12-02 gear train) from the robot's front, so the robot also has
@@ -450,7 +450,8 @@ would then send the next load to the other CELL, which is still down. With the t
    shoot it, but only with `PARK_LEAVE_MARGIN_SEC` (2 s) more in hand, and then always drives back to PARK.
 6. The camera never sees the HIVE (blocked, or the turret turned away): the count's TIP stands, exactly as before.
 
-Shooting OFF (test mode) and Paths only ignore what the camera sees about TIPs: nothing is shot, so the real HIVE
+All of this needs `AutoBlocks.CAMERA_SETS_RAISED` on (off by default: the count decides, and none of it happens).
+Shooting OFF (test mode) and Paths only ignore what the camera sees about TIPs anyway: nothing is shot, so the real HIVE
 never tips, and the robot drives the legs a match would.
 
 It's OFF by default: turn it on in the init menu once the camera reliably sees the HIVE after a volley.
