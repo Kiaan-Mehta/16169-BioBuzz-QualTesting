@@ -31,7 +31,7 @@ import java.util.function.Function;
  * and a refill never goes there (AutoBlocks.refillPickup); its legs are still drawn but nothing drives them.
  */
 public enum Routine {
-    HOG_RIDER("2.5 tips: AF > SF > GDN (HogRider)", "alliance FLOWER, far FLOWER, GARDEN; shots: near (tip), far, far (tip), near; sim 23.0 s, start delay up to 6 s",
+    HOG_RIDER("2.5 tips: AF > SF > GDN (HogRider)", "alliance FLOWER, far FLOWER, GARDEN; shots: near (tip), far (far tuned spot), far (tip), near; sim 29.2 s, a start delay skips the GARDEN",
             need(12, 12), need(7.5, 7), rest(moving(18.5, 12, 7.5), stopped(19.5, 12, 7)), AF, SF, GDN),
     AF_SF("2 tips: AF > SF", "alliance FLOWER, far FLOWER; shots: near (tip), far, far (tip); sim 15.3 s, start delay up to 13.5 s",
             need(11, 12), need(4.5, 4.5), rest(moving(11, 4.5), stopped(12, 4.5)), AF, SF),

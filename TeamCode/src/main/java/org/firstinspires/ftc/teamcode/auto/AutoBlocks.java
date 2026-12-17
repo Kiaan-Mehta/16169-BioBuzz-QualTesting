@@ -710,6 +710,18 @@ public class AutoBlocks {
      * the press 0.25, and the drive in stops there too (it only stopped the press before).
      */
     public static double ALLIANCE_FLOWER_WEDGE_GAP_IN = 2.5;
+    /**
+     * The modular autos ({@link #plan}) stop this much (in.) deeper than the stops above: at the far FLOWER 1.0, so
+     * 0.5 in. from the real far wall (2026-12-17, the modular HogRider: "when intaking from the second FLOWER go in a bit
+     * more", it came out of it empty), at the alliance FLOWER 0 (its intake was good). The non-modular HogRider
+     * (HogRiderFixed) uses the stops above as they are, so the two can be compared. 0 = the same stops.
+     */
+    public static double MODULAR_FAR_FLOWER_DEEPER_IN = 1.0, MODULAR_ALLIANCE_FLOWER_DEEPER_IN = 0;
+    /**
+     * Set by {@link #plan}: a modular routine (deeper at the FLOWERs, FAR_TUNED_SHOTS, the stop after backing out of a
+     * FLOWER). HogRiderFixed never calls plan, so none of that touches it.
+     */
+    private boolean modular = false;
     public static double FLOWER_PUSH_TURN_K = 1.5, FLOWER_PUSH_TURN_MAX = 0.2;
     /**
      * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG, sliding
@@ -919,8 +931,10 @@ public class AutoBlocks {
      * it really is, FieldPoses.FIELD_IN). At the grab points: alliance FLOWER 0.8 in., far FLOWER 1.7 in.
      */
     /** The press's stop for the FLOWER ahead: driving along x it is an alliance FLOWER (alliance wall), along y the far one. */
-    private static double wedgeGap(double heading) {
-        return Math.abs(Math.cos(heading)) >= Math.abs(Math.sin(heading)) ? ALLIANCE_FLOWER_WEDGE_GAP_IN : FLOWER_WEDGE_GAP_IN;
+    private double wedgeGap(double heading) {
+        boolean alliance = Math.abs(Math.cos(heading)) >= Math.abs(Math.sin(heading));
+        double gap = alliance ? ALLIANCE_FLOWER_WEDGE_GAP_IN : FLOWER_WEDGE_GAP_IN;
+        return modular ? Math.max(0, gap - (alliance ? MODULAR_ALLIANCE_FLOWER_DEEPER_IN : MODULAR_FAR_FLOWER_DEEPER_IN)) : gap;
     }
     private double wedgeToWall(Pose field) {
         // red side (the alliance turn is its own inverse): the robot's y is true from the wall it started against, and
@@ -1112,10 +1126,29 @@ public class AutoBlocks {
                 return AutoCommands.follow(follower, () -> out == null ? null
                         : com.pedropathing.api.Paths.line(follower.pose(), out).constant(follower.pose().heading()), false);
             }));
+            // (modular: then brake to a stop and hold there, see LEAVE_FLOWER_BRAKE_MS)
+            once = sequential(once, Commands.conditional(() -> modular, brakeToStop(LEAVE_FLOWER_BRAKE_MS), Commands.instant(() -> {})));
             tries[k] = Commands.conditional(() -> RobotShape.inFlowerZone(follower.pose()),
                     k == 0 ? once : sequential(Commands.waitMs(AutoCommands.PIN_RETRY_MS), once), Commands.instant(() -> {}));
         }
         return sequential(tries);
+    }
+
+    /**
+     * Modular autos: the back-out of a FLOWER ends still doing ~25 in/s, and Pedro then holds the point it was driving
+     * to, so the robot rolled 2-3 in. past it while the dropdown came up and was pulled back toward the FLOWER, harder
+     * the farther it had rolled (sim: 3.6 in. back toward the far FLOWER; 2026-12-17 on the robot: "after the second
+     * FLOWER it raised the dropdown and then went straight into the FLOWER for about a second, then went to park").
+     * Now it brakes (no drive power) until under TUNED_STOP_SPEED, at most this long (ms), and holds where it stopped:
+     * nothing pulls it back toward the FLOWER. The non-modular HogRider keeps Pedro's hold. 0 = off.
+     */
+    public static double LEAVE_FLOWER_BRAKE_MS = 400;
+
+    private Command brakeToStop(double maxMs) {
+        if (maxMs <= 0) return Commands.instant(() -> {});
+        return sequential(Commands.instant(() -> follower.manual(0, 0, 0)),
+                race(Commands.waitUntil(() -> follower.velocity().toVector2D().magnitude() <= TUNED_STOP_SPEED), Commands.waitMs(maxMs)),
+                Commands.instant(() -> follower.hold(follower.pose())));
     }
 
     /**
@@ -1362,11 +1395,13 @@ public class AutoBlocks {
                             volleyAimUntil = from[0] + (long) ((SHOOT_TIMEOUT_MS + 200) * 1e6);
                             preAiming = false; // (the turret is told to track just below)
                         }), TurretCommands.track(robot.turret),
-                        Commands.waitUntil(() -> shooterReady(from[0])),
+                        Commands.waitUntil(() -> shooterReady(from[0]) || feedAnyway(from[0])),
                         Commands.instant(() -> {
                             if (strictlyReady()) return;
-                            forcedBefore = true;
-                            AutoCommands.setStep(AutoCommands.currentStep + " (close enough: " + notReadyWhy() + ")");
+                            boolean close = shooterReady(from[0]);
+                            forcedWaitMs = Math.max(forcedWaitMs, close ? FORCE_FIRE_AFTER_MS : FEED_ANYWAY_AFTER_MS);
+                            AutoCommands.setStep(AutoCommands.currentStep + (close ? " (close enough: " : " (fed anyway: ")
+                                    + notReadyWhy() + ")");
                         }),
                         gatedFeed(from)),
                 Commands.waitMs(SHOOT_TIMEOUT_MS)),
@@ -1387,9 +1422,10 @@ public class AutoBlocks {
                 .setExecute(() -> {
                     long now = System.nanoTime();
                     // Once POLLEN is going, the wheel's dip after each one doesn't stop the feed (FEED_THROUGH_DIP)
-                    boolean ok = began[0] && FEED_THROUGH_DIP ? canShootHere() && stillAimed()
-                            : shooterReady(volleyFrom[0]) && canShootHere();
-                    if (ok) began[0] = true;
+                    // (fed anyway: the turret's word doesn't stop it either, only the CELL out of reach from here)
+                    boolean ok = began[0] && FEED_THROUGH_DIP ? canShootHere() && (stillAimed() || feedAnyway(volleyFrom[0]))
+                            : (shooterReady(volleyFrom[0]) || feedAnyway(volleyFrom[0])) && canShootHere();
+                    if (ok) { began[0] = true; feeding = true; }
                     if (ok) {
                         if (robot.intake.mode() == Intake.Mode.FEED) fed[0] += (now - last[0]) / 1e9;
                         else {
@@ -1402,7 +1438,7 @@ public class AutoBlocks {
                     last[0] = now;
                 })
                 .setDone(() -> fed[0] >= feedSec())
-                .setEnd(end -> robot.intake.stop())
+                .setEnd(end -> { robot.intake.stop(); feeding = false; })
                 .requiring(robot.intake);
     }
 
@@ -1442,8 +1478,27 @@ public class AutoBlocks {
         return robot.turret.mode() == Turret.Mode.TRACK && robot.turret.reachable();
     }
 
-    /** A volley this auto fired close enough rather than ready ({@link #notReadyWait}). */
-    private boolean forcedBefore = false;
+    /**
+     * A volley that still hasn't fed FEED_ANYWAY_AFTER_MS after it started feeds anyway, whatever the turret, the
+     * flywheel and the hood say, as long as the up CELL can be shot from where the robot is ({@link #canShootHere}:
+     * on its half, inside the turret's travel), and keeps feeding while that holds. The non-modular HogRider does the
+     * same (HogRiderFixed.AIM_MAX_MS). 2026-12-17: the volley after the alliance FLOWER never fed on the robot (the
+     * intake never came on); the robot then kept its POLLEN, so it skipped the far FLOWER and the GARDEN, turned back
+     * and forth between the far FLOWER and the HIVE trying again, and didn't park. (In the sim a turret that never reads
+     * on target, or a flywheel that never reads ready, does exactly that without this.) 0 = off: never without ready /
+     * close enough.
+     */
+    public static double FEED_ANYWAY_AFTER_MS = 1500;
+
+    /** A volley's feed has started and not ended (gatedFeed): the tuned spot's PARK cut lets it finish. */
+    private boolean feeding = false;
+
+    private boolean feedAnyway(long volleyFrom) {
+        return FEED_ANYWAY_AFTER_MS > 0 && volleyFrom != 0 && elapsedMs(volleyFrom) >= FEED_ANYWAY_AFTER_MS && canShootHere();
+    }
+
+    /** The longest wait a volley this auto had before it fired without reading ready, ms (0: none; {@link #notReadyWait}). */
+    private double forcedWaitMs = 0;
 
     private boolean strictlyReady() {
         return robot.turret.isOnTarget() && robot.flywheel.isReady();
@@ -1709,6 +1764,7 @@ public class AutoBlocks {
             return p;
         }, p -> active[0] = p, AutoPaths.REROUTE_IN + 4, toPark ? AutoCommands.STALL_FAR_IN : PIN_RETRY_FAR_IN,
                 sec -> sec < PIN_TRY_SEC || (toPark && !PATHS_ONLY && clock.secondsLeft() > PARK_TRY_UNTIL_SEC)));
+        if (toPark) go = sequential(Commands.instant(() -> headingToPark = true), go); // (PARK_IN_TIME stands back)
         // No volley on the leg itself: turn smoothly to where the next pickup starts while driving (Heading.aim).
         Command plainLeg = sequential(Commands.instant(() -> {
             Aim.startLeg(follower.pose().heading());
@@ -1718,7 +1774,7 @@ public class AutoBlocks {
         Command first = sequential(Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, follower::pose), plainLeg);
         // The intake current says the robot is empty (a pickup found nothing): no aiming, no volley, just drive.
         Command empty = sequential(Commands.conditional(() -> parkOnly,
-                step("tuned shot done: park, no more volleys", Commands.instant(() -> {})),
+                Commands.lazy(() -> step(parkOnlyWhy + ": park, no more volleys", Commands.instant(() -> {}))),
                 step(afterExitShot ? "exit shot done: on along the leg" : "empty: no volley", Commands.instant(() -> {}))), plainLeg);
         if (!SHOOT_WHILE_DRIVING) {
             // Into a FLOWER with the volley at its line-up: arrive facing the up CELL (dropdown still up, see
@@ -1734,13 +1790,18 @@ public class AutoBlocks {
                 if (afterExitShot) Aim.releasedAt = completionOn(active[0]); // partway along it: turn from here
             }), go);
             java.util.function.DoubleSupplier back = toFlower ? () -> paths.pose(leg.end()).heading() : () -> active[0].get(1).heading();
+            Command turnBack = turnTo(toFlower ? "turn to the FLOWER" : "turn back", back, () -> legEndOrHere(active[0]));
+            // Still holding (the volley didn't fire): the FLOWER is skipped (mustSkipPickup), so no turn to it only to
+            // turn back to the HIVE for the next volley (2026-12-17: it turned FLOWER, HIVE, FLOWER, HIVE, no PARK).
+            if (toFlower) turnBack = Commands.conditional(() -> kept > 0,
+                    step("still holding POLLEN: no turn to the FLOWER (it is skipped)", Commands.instant(() -> {})), turnBack);
             // (after an exit shot that didn't fire: not again from the same spot, but from the leg's end, facing the
             // HIVE, as before exit shots; the same spot twice cost 6 s and the far FLOWER on the robot, 2026-12-15)
             return sequential(pick, Commands.conditional(empty0, empty, Commands.conditional(() -> !afterExitShot && hive.onRaisedSide(follower.pose()), first,
                     // A leg is done at its parametric end, a few inches short while it slows down: turn while
                     // holding the leg's end, not where the robot is, or it never gets there (PARK).
                     sequential(endLeg, Commands.waitMs(INTAKE_SETTLE_MS), turnAndShoot(balls, () -> legEndOrHere(active[0])),
-                            turnTo(toFlower ? "turn to the FLOWER" : "turn back", back, () -> legEndOrHere(active[0]))))));
+                            turnBack))));
         }
         boolean[] arrived = {false};
         Command onTheMove = sequential(
@@ -1857,11 +1918,12 @@ public class AutoBlocks {
     /**
      * A shooter that doesn't read ready now (spinning, but outside its tolerance) will likely only fire after
      * FORCE_FIRE_AFTER_MS: a moving volley must allow for it, or it is still firing when the leg reaches the next
-     * pickup. Only once a volley this auto has had to fire that way ({@link #forcedBefore}): the preload's can't know.
+     * pickup. Only once a volley this auto has had to fire that way ({@link #forcedWaitMs}, close enough or fed anyway):
+     * the preload's can't know.
      */
     private double notReadyWait() {
-        if (!forcedBefore || !shooting() || robot.flywheel.isReady() || spinUpSeconds() > 0) return 0;
-        return FORCE_FIRE_AFTER_MS / 1000;
+        if (forcedWaitMs <= 0 || !shooting() || robot.flywheel.isReady() || spinUpSeconds() > 0) return 0;
+        return forcedWaitMs / 1000;
     }
 
     /** Time still needed to get the flywheel up to speed from where it is now (0 once it's close). */
@@ -1941,6 +2003,7 @@ public class AutoBlocks {
     public Command plan(double[] lastNeeds, double[] parkNeeds, double[][] restAfter, Pickup... order) {
         this.restAfter = restAfter == null ? null : SHOOT_WHILE_DRIVING ? restAfter[0] : restAfter[1];
         this.parkNeedsPlan = parkNeeds;
+        modular = true; // (see the field: deeper at the far FLOWER, FAR_TUNED_SHOTS, the brake after a FLOWER)
         List<Command> steps = new ArrayList<>();
         steps.add(trackHive());
         Leg forward = Leg.between(FieldPoses.START, FieldPoses.TUNED_SHOT);
@@ -1952,7 +2015,124 @@ public class AutoBlocks {
         } else {
             steps.add(planFrom(0, FieldPoses.START, HiveSide.PRELOAD, lastNeeds, parkNeeds, order, true));
         }
-        return wrap(steps);
+        List<Command> all = new ArrayList<>();
+        all.add(parkInTime(sequential(steps.toArray(new Command[0]))));
+        return wrap(all);
+    }
+
+    /**
+     * Whatever the plan is doing, once only the drive to PARK is left of AUTO (parkDriveSeconds from where the robot is,
+     * plus PARK_IN_TIME_MARGIN_SEC), stop: holding POLLEN on the up CELL's half that would TIP the HIVE (20 points), face
+     * the HIVE and shoot it from there, then PARK if there is still time; otherwise straight to PARK (5 points; out of a
+     * FLOWER and dropdown up first, no more volleys), as the tuned spot's volley gives way to PARK (TUNED_PARK_SEC).
+     * It never cuts a volley short (it waits for it to end), and stands back once the robot drives its leg to PARK or the
+     * plan has chosen a last volley over PARK. 2026-12-17: on the robot the modular HogRider ran late after a volley
+     * that didn't fire and never parked; the plan's time checks only come between pickups (sim: pinned on the way to the
+     * tuned spot with the GARDEN's load, it got there with 2.6 s left, too late for the volley and for PARK). The
+     * non-modular HogRider has a rule like it with a fixed time (HogRiderFixed.PARK_BY_SEC). Off: only the plan's own
+     * time checks, as before. Not in PATHS ONLY.
+     */
+    public static boolean PARK_IN_TIME = true;
+    public static double PARK_IN_TIME_MARGIN_SEC = 0.25;
+    /** The rule only looks once AUTO has this little left (s): no drive to PARK takes longer (the GARDEN's ~3.5 s). */
+    public static double PARK_IN_TIME_FROM_SEC = 10;
+    /** Driving the leg to PARK, or the plan chose a last volley over PARK: PARK_IN_TIME stands back. */
+    private boolean headingToPark = false;
+    private long parkEstimateAt = 0;
+    private double parkEstimate = 0;
+
+    private Command parkInTime(Command main) {
+        if (!PARK_IN_TIME || PATHS_ONLY) return main;
+        boolean[] cut = {false};
+        return sequential(
+                race(main, Commands.waitUntil(() -> cut[0] = !headingToPark && System.nanoTime() >= volleyAimUntil
+                        && secondsLeft() <= PARK_IN_TIME_FROM_SEC && secondsLeft() <= parkEstimate() + PARK_IN_TIME_MARGIN_SEC)),
+                Commands.conditional(() -> cut[0], parkNow(), Commands.instant(() -> {})));
+    }
+
+    /** POLLEN the plan says is on board now: a held volley's, else a pickup's not shot yet. */
+    private int onBoardByPlan() {
+        return kept > 0 ? kept : unshotLoad ? HiveSide.FULL_LOAD : 0;
+    }
+
+    /** PARK_IN_TIME shoots first only if what it holds tips the HIVE (20 points); a volley that doesn't gives way to PARK (5). */
+    private boolean parkRuleShoots(int n) {
+        return n > 0 && hive.onRaisedSide(follower.pose()) && hive.wouldTip(n);
+    }
+
+    /** {@link #parkDriveSeconds}, worked out again at most every 0.25 s (it plans a route). */
+    private double parkEstimate() {
+        long now = System.nanoTime();
+        if (parkEstimateAt == 0 || now - parkEstimateAt > 250_000_000L) {
+            parkEstimate = parkDriveSeconds();
+            parkEstimateAt = now;
+        }
+        return parkEstimate;
+    }
+
+    /** PARK_IN_TIME: stop what it was doing; shoot what it holds from here if it can, then PARK (see PARK_IN_TIME). */
+    private Command parkNow() {
+        int[] n = {0};
+        // out of a FLOWER square, dropdown up, then the drawn leg to PARK nearest to where it is (re-planned from here,
+        // AutoPaths.travel, when it isn't on it), no volley on the way
+        Command park = sequential(Commands.instant(() -> { parkOnly = true; parkOnlyWhy = "out of time"; }),
+                Commands.lazy(() -> shootDuring(0, parkLegFrom(follower.pose()), true)));
+        return sequential(
+                Commands.instant(() -> {
+                    n[0] = parkOnly ? 0 : onBoardByPlan();
+                    exitShotPath = null;
+                    Aim.waitDropdown = false;
+                    dropEarlyOff();
+                    robot.intake.stop();
+                    follower.hold(follower.pose());
+                }),
+                Commands.lazy(() -> step(String.format(java.util.Locale.US, "%.1f s left: stop, %s", secondsLeft(),
+                        parkRuleShoots(n[0]) ? "shoot the TIP from here, then PARK if there's time" : "PARK"),
+                        Commands.instant(() -> {}))),
+                Commands.conditional(() -> parkRuleShoots(n[0]),
+                        sequential(Commands.instant(() -> headingToPark = true), leaveFlower(), dropdownUpToLeave(),
+                                faceHive(), Commands.lazy(() -> shootHere(n[0])),
+                                Commands.conditional(() -> secondsLeft() >= parkDriveSeconds(),
+                                        step("time left after the volley: park", park), Commands.instant(() -> {}))),
+                        park));
+    }
+
+    /** The drawn leg to PARK (not through the middle) whose start is nearest {@code field} (field coordinates). */
+    private Leg parkLegFrom(Pose field) {
+        Pose red = paths.alliance.fromRed(field); // (the alliance turn is its own inverse)
+        Leg best = Leg.SCORING_FLOWER_TO_PARK;
+        double bestD = Double.POSITIVE_INFINITY;
+        for (Leg l : Leg.values()) {
+            if (l.end() != FieldPoses.PARK || l.name().contains("MIDDLE")) continue;
+            double d = red.distance(l.points()[0]);
+            if (d < bestD) { best = l; bestD = d; }
+        }
+        return best;
+    }
+
+    /**
+     * Modular autos, stop-then-shoot: every load for the far CELL is shot from FieldPoses.FAR_TUNED_SHOT, the tuned spot
+     * turned over to the far side (36 in. from the far CELL, facing it), as the preload and the last near-CELL load are
+     * from FieldPoses.TUNED_SHOT (2026-12-17, the team: "on the second shots shoot from the same position you shoot the
+     * first ones from, just on the other side"). After a pickup the robot backs out, drives there (Leg *_TO_FAR_TUNED_SHOT),
+     * stops on the spot (ontoSpot), shoots, then drives on (Leg FAR_TUNED_SHOT_TO_*). Off: from where the leg allows, as
+     * before (the exit shot). The volley there is cut off once FAR_TUNED_PARK_SEC of AUTO are left (the drive to PARK
+     * from there: Leg FAR_TUNED_SHOT_TO_PARK, ~1.4 s planned).
+     */
+    public static boolean FAR_TUNED_SHOTS = true;
+    public static double FAR_TUNED_PARK_SEC = 3.0;
+    /**
+     * Off: a far-CELL load on the way to the GARDEN (HogRider's far FLOWER load) is shot from where the leg allows, as
+     * before (the exit shot, on the way), not from FAR_TUNED_SHOT. From there HogRider reached the GARDEN 2.2 s later
+     * (sim), too late for the last volley from TUNED_SHOT: it shot that one from the GARDEN's corner, 72 in. out, a shot
+     * the team called impossible. On: the far spot there too.
+     */
+    public static boolean FAR_TUNED_SHOT_BEFORE_GARDEN = false;
+
+    /** A volley for the far CELL is due ({@code onBoard} planned): shoot it from FAR_TUNED_SHOT. */
+    private boolean farSpotDue(int onBoard) {
+        return FAR_TUNED_SHOTS && modular && !SHOOT_WHILE_DRIVING && (shooting() || PATHS_ONLY) && !parkOnly
+                && planned(onBoard) > 0 && hive.canShootFrom(paths.pose(FieldPoses.FAR_TUNED_SHOT));
     }
 
     /**
@@ -1988,6 +2168,15 @@ public class AutoBlocks {
                     retryTip(backToShoot, onBoard, i, lastNeeds, parkNeeds, order)), skip);
         Command piece = sequential(dropEarlyFor(p), shootDuring(onBoard, travel(at, p.entry)),
                 Commands.conditional(() -> mustSkipPickup(p), skip, pickup));
+        // A load for the far CELL: shoot it from the far tuned spot first (FAR_TUNED_SHOTS), then on to the pickup.
+        Leg toFar = Leg.between(at, FieldPoses.FAR_TUNED_SHOT), fromFar = Leg.between(FieldPoses.FAR_TUNED_SHOT, p.entry);
+        if (toFar != null && fromFar != null && (p != Pickup.GDN || FAR_TUNED_SHOT_BEFORE_GARDEN)) {
+            Command viaFar = sequential(shootFromTunedSpot(onBoard, toFar, 0, FAR_TUNED_PARK_SEC), // (no settle: it drove there)
+                    Commands.instant(() -> { if (kept < 0) kept = 0; }), // it fired: empty (no volley on the next leg)
+                    dropEarlyFor(p), shootDuring(onBoard, fromFar), // (a volley it held is tried again on the way)
+                    Commands.conditional(() -> mustSkipPickup(p), skip, pickup));
+            piece = Commands.conditional(() -> farSpotDue(onBoard), viaFar, piece);
+        }
         Command main;
         if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
             main = Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= lastNeeds(lastNeeds) + failedTipExtra() + forcedExtra(),
@@ -2035,7 +2224,7 @@ public class AutoBlocks {
      * 95 in. from PARK; now it skips the GARDEN and parks.
      */
     private double forcedExtra() {
-        return forcedBefore && shooting() ? 2 * FORCE_FIRE_AFTER_MS / 1000 : 0;
+        return forcedWaitMs > 0 && shooting() ? 2 * forcedWaitMs / 1000 : 0;
     }
 
     private double failedTipExtra() {
@@ -2287,6 +2476,12 @@ public class AutoBlocks {
         if (there != null) // the last volley from the tuned spot when it's for the near CELL (else as before)
             go = Commands.conditional(() -> shooting() && planned(balls) > 0
                     && hive.canShootFrom(paths.pose(FieldPoses.TUNED_SHOT)), tunedShot(balls, there), go);
+        Leg far = Leg.between(from, FieldPoses.FAR_TUNED_SHOT);
+        if (far != null && Leg.between(FieldPoses.FAR_TUNED_SHOT, FieldPoses.PARK) != null) // ...and for the far CELL (FAR_TUNED_SHOTS)
+            go = Commands.conditional(() -> farSpotDue(balls), sequential(
+                    shootFromTunedSpot(balls, far, 0, FAR_TUNED_PARK_SEC),
+                    Commands.instant(() -> { parkOnly = true; parkOnlyWhy = "far tuned shot done"; }),
+                    toPark(FieldPoses.FAR_TUNED_SHOT, 0, null, true)), go);
         if (parkNeeds == null) return go;
         // After that volley, still drive to PARK if the drive fits in what is left: the check above counts a volley
         // on the way as well, so a robot running a little late (pinned for 2 s just after the alliance FLOWER, sim)
@@ -2295,7 +2490,9 @@ public class AutoBlocks {
                 step("time left after the volley: park", shootDuring(0, travel(from, FieldPoses.PARK), true)),
                 Commands.instant(() -> {}));
         Command shootHereInstead = Commands.conditional(() -> hive.onRaisedSide(follower.pose()),
-                sequential(faceHive(), shootHere(balls), parkAfter), step("no volley from here: park anyway", go));
+                // (the plan chose this volley over PARK: PARK_IN_TIME stands back)
+                sequential(Commands.instant(() -> headingToPark = true), faceHive(), shootHere(balls), parkAfter),
+                step("no volley from here: park anyway", go));
         return ifTimeLeft(needs(parkNeeds), go, shootHereInstead);
     }
 
@@ -2334,6 +2531,10 @@ public class AutoBlocks {
         return shootFromTunedSpot(balls, there, INTAKE_SETTLE_MS);
     }
 
+    private Command shootFromTunedSpot(int balls, Leg there, double settleMs) {
+        return shootFromTunedSpot(balls, there, settleMs, TUNED_PARK_SEC);
+    }
+
     /**
      * Stopped more than TUNED_AT_IN from the tuned spot (rolled past it, or short of it), the robot drives onto it
      * (its own position control, at most TUNED_FIX_POWER, heading kept) until within TUNED_AT_IN / 2 and still, at
@@ -2344,16 +2545,31 @@ public class AutoBlocks {
     public static double TUNED_AT_IN = 1.0, TUNED_FIX_POWER = 0.3, TUNED_FIX_K = 0.35, TUNED_FIX_D = 0.05, TUNED_FIX_MS = 800;
 
     Command ontoSpot(Pose spot) {
+        return ontoSpot(spot, false, false);
+    }
+
+    /**
+     * {@code turnToo}: also onto the spot's heading when more than TUNED_AT_DEG off it (the far tuned spot: the 180 deg
+     * turn from the far FLOWER coasted on to 280-290 deg, sim). {@code quick}: the modular autos' gains, SPOT_FIX_POWER /
+     * SPOT_FIX_K (with TUNED_FIX_POWER / K, 0.3 / 0.35, putting the robot back 2.6 in. took 1.0 s at the last volley's
+     * spot, sim, and HogRider then had no time left for that volley). The non-modular HogRider only uses the plain one.
+     */
+    public static double TUNED_AT_DEG = 4;
+    public static double SPOT_FIX_POWER = 0.45, SPOT_FIX_K = 0.6, SPOT_FIX_D = 0.08;
+
+    private Command ontoSpot(Pose spot, boolean turnToo, boolean quick) {
+        double maxPower = quick ? SPOT_FIX_POWER : TUNED_FIX_POWER, k = quick ? SPOT_FIX_K : TUNED_FIX_K, kd = quick ? SPOT_FIX_D : TUNED_FIX_D;
         double[] h = {0};
-        return Commands.conditional(() -> TUNED_AT_IN > 0 && follower.pose().distance(spot) > TUNED_AT_IN,
+        java.util.function.DoubleSupplier headingOff = () -> turnToo ? Math.toDegrees(Math.abs(angleError(follower.pose().heading(), spot.heading()))) : 0;
+        return Commands.conditional(() -> TUNED_AT_IN > 0 && (follower.pose().distance(spot) > TUNED_AT_IN || headingOff.getAsDouble() > TUNED_AT_DEG),
                 step("onto the tuned spot", sequential(
-                        Commands.instant(() -> h[0] = follower.pose().heading()),
+                        Commands.instant(() -> h[0] = turnToo ? spot.heading() : follower.pose().heading()),
                         race(Commands.infinite(() -> {
                                     Pose p = follower.pose();
                                     double dx = spot.x() - p.x(), dy = spot.y() - p.y(), d = Math.hypot(dx, dy);
                                     com.pedropathing.math.Vector2D v = follower.velocity().toVector2D();
                                     double toward = d < 1e-6 ? 0 : (v.x() * dx + v.y() * dy) / d; // + = closing in
-                                    double power = Math.max(0, Math.min(TUNED_FIX_POWER, TUNED_FIX_K * d - TUNED_FIX_D * toward));
+                                    double power = Math.max(0, Math.min(maxPower, k * d - kd * toward));
                                     double ux = d < 1e-6 ? 0 : dx / d, uy = d < 1e-6 ? 0 : dy / d, th = p.heading();
                                     double fwd = power * (ux * Math.cos(th) + uy * Math.sin(th));
                                     double left = power * (-ux * Math.sin(th) + uy * Math.cos(th)); // + = left, as Pedro's
@@ -2362,15 +2578,22 @@ public class AutoBlocks {
                                     follower.manual(fwd, left, turn);
                                 }),
                                 Commands.waitUntil(() -> follower.pose().distance(spot) <= TUNED_AT_IN / 2
+                                        && headingOff.getAsDouble() <= TUNED_AT_DEG / 2
                                         && follower.velocity().toVector2D().magnitude() <= TUNED_STOP_SPEED),
                                 Commands.waitMs(TUNED_FIX_MS)))),
                 Commands.instant(() -> {}));
     }
 
-    private Command shootFromTunedSpot(int balls, Leg there, double settleMs) {
+    /** {@code there} ends at the tuned spot (TUNED_SHOT or FAR_TUNED_SHOT); the volley gives way to PARK at {@code parkSec}. */
+    private Command shootFromTunedSpot(int balls, Leg there, double settleMs, double parkSec) {
         Path[] active = {null};
         java.util.function.Supplier<Path> plan = () -> paths.slowEnd(paths.travel(there), 1000, TUNED_SLOW_IN, TUNED_SLOW_SPEED, there.heading);
-        Command drive = sequential(leaveFlower(), dropdownUpToLeave(), Commands.instant(() -> {
+        Command drive = sequential(
+                // (modular, out of a FLOWER: the dropdown comes up as soon as its swing has room while it backs out, as
+                // for the exit shot, instead of after: the ease-off already let the last POLLEN in)
+                Commands.instant(() -> { if (modular && !PATHS_ONLY && !robot.dropdown.isStowed() && RobotShape.inFlowerZone(follower.pose())) {
+                    stowWhenClear = true; stowAskedNanos = System.nanoTime() - DROPDOWN_STOW_DELAY_MS * 1_000_000L; } }),
+                leaveFlower(), dropdownUpToLeave(), Commands.instant(() -> {
                     active[0] = plan.get();
                     Aim.startLeg(follower.pose().heading());
                 }),
@@ -2383,14 +2606,16 @@ public class AutoBlocks {
                     if (still[0] == 0) still[0] = System.nanoTime();
                     return elapsedMs(still[0]) >= TUNED_STILL_MS; // (a robot that rolled past is still for a moment as it turns back)
                 }), Commands.waitMs(TUNED_STOP_MS));
-        Pose spot = paths.pose(FieldPoses.TUNED_SHOT);
+        Pose spot = paths.pose(there.end());
         return sequential(drive, Commands.instant(() -> { still[0] = 0; follower.manual(0, 0, 0); }), stopped,
-                ontoSpot(spot),
+                ontoSpot(spot, there.end() == FieldPoses.FAR_TUNED_SHOT, true), // (the far spot: its heading too)
                 Commands.instant(() -> { stop[0] = follower.pose(); follower.hold(stop[0]); }),
                 Commands.waitMs(settleMs),
-                // the volley gives way to PARK: cut off once only TUNED_PARK_SEC are left
+                // the volley gives way to PARK: not started once only parkSec (TUNED_PARK_SEC) are left; one already
+                // feeding finishes (cut short mid-feed it left POLLEN half fed, sim), unless TUNED_FEED_GRACE_SEC more go by
                 race(turnAndShoot(balls, () -> stop[0]),
-                        Commands.waitUntil(() -> !PATHS_ONLY && clock.secondsLeft() <= TUNED_PARK_SEC)));
+                        Commands.waitUntil(() -> !PATHS_ONLY && (clock.secondsLeft() <= parkSec && !feeding
+                                || clock.secondsLeft() <= parkSec - TUNED_FEED_GRACE_SEC))));
     }
 
     /**
@@ -2427,10 +2652,18 @@ public class AutoBlocks {
      * plus margin): its volley is cut off then. Before 2026-12-14 a volley there that didn't fire was tried again
      * on the way to PARK (another SHOOT_TIMEOUT_MS), and the robot sat at the tuned spot to the end (IMG_4086).
      */
-    public static double TUNED_PARK_SEC = 4.5;
+    public static double TUNED_PARK_SEC = 4.0;
+    /**
+     * A volley already feeding when TUNED_PARK_SEC comes finishes, up to this much later (s): a feed is ~0.6 s. 2026-12-17:
+     * 4.5 s and cut mid-feed until then; with the far tuned spot HogRider got to its last volley 0.06 s after 4.5 s
+     * left (sim) and kept the GARDEN's 4. Now: 4.0, the volley (~0.6 s) and the drive to PARK (2.6 s, sim) leave ~0.8 s.
+     */
+    public static double TUNED_FEED_GRACE_SEC = 1.0;
 
     /** After the tuned shot: drive to PARK with no more volleys, whatever a volley that didn't fire kept. */
     private boolean parkOnly = false;
+    /** Why parkOnly is on, for the step line ("tuned shot done", or the PARK_IN_TIME rule). */
+    private String parkOnlyWhy = "tuned shot done";
 
     /** The last pickup's time check: {moving, stopped[, stopped and empty: unused since the current count went]}. */
     private double lastNeeds(double[] n) {

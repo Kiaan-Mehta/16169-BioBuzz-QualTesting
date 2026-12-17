@@ -118,6 +118,16 @@ public final class FieldPoses {
     private static final double NEAR_CELL_X = HIVE_CENTER_X - 12.75, NEAR_CELL_Y = HIVE_CENTER_Y - 8.8, PIVOT_BEHIND = 1.29;
     public static final Pose TUNED_SHOT = pose(START.x(), NEAR_CELL_Y + PIVOT_BEHIND
             - Math.sqrt(TUNED_SHOT_DISTANCE_IN * TUNED_SHOT_DISTANCE_IN - Math.pow(NEAR_CELL_X - START.x(), 2)), 90);
+    /**
+     * The same spot for the far CELL, on the other side of the HIVE (2026-12-17, the team: "shoot from the same position
+     * you shoot the first ones from, just on the other side"): TUNED_SHOT turned over the HIVE's middle line (y =
+     * HIVE_CENTER_Y), facing the audience, so the turret pivot is TUNED_SHOT_DISTANCE_IN from the far CELL's opening
+     * (12.75 in. toward our wall, 8.8 toward the far wall from the HIVE's center) and the shot is the same table row:
+     * (54.79, 113.9). The modular autos shoot every far-CELL load from here (AutoBlocks.FAR_TUNED_SHOTS); the
+     * non-modular HogRider doesn't use it. Its footprint is 8 in. short of the middle line (G402), 13 in. from the far
+     * FLOWER and from the HIVE frame.
+     */
+    public static final Pose FAR_TUNED_SHOT = pose(TUNED_SHOT.x(), 2 * HIVE_CENTER_Y - TUNED_SHOT.y(), 270);
 
     /**
      * PARK: ~7 in. into the LOADING ZONE (its deepest corner, facing the HIVE as legs to PARK arrive; ~8.5 in. on

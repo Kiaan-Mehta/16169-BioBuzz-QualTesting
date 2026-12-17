@@ -65,7 +65,14 @@ public enum Leg {
     TUNED_SHOT_TO_ALLIANCE_FLOWER(Heading.aim(180), TUNED_SHOT, ctrl(54.395, 27.156), ctrl(54.000, 27.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~1.3 s
     TUNED_SHOT_TO_MIDDLE(Heading.aim(-90), TUNED_SHOT, ctrl(59.644, 33.672), ctrl(66.000, 42.000), ctrl(58.750, 120.000), MIDDLE_TOP), // ~2.3 s
     TUNED_SHOT_TO_GARDEN(Heading.aim(270), TUNED_SHOT, ctrl(54.395, 27.156), ctrl(54.000, 27.000), ctrl(11.000, 32.000), GARDEN_LINEUP), // ~1.4 s
-    TUNED_SHOT_TO_PARK(Heading.faceHive(), TUNED_SHOT, ctrl(47.817, 31.233), ctrl(18.000, 48.000), ctrl(14.130, 97.025), PARK); // ~2.2 s
+    TUNED_SHOT_TO_PARK(Heading.faceHive(), TUNED_SHOT, ctrl(47.817, 31.233), ctrl(18.000, 48.000), ctrl(14.130, 97.025), PARK), // ~2.2 s
+    ALLIANCE_FLOWER_TO_FAR_TUNED_SHOT(Heading.linear(180, 270), ALLIANCE_FLOWER_LEAVE, ctrl(45.004, 46.813), ctrl(15.000, 105.000), ctrl(46.982, 112.144), FAR_TUNED_SHOT), // ~2.2 s
+    SCORING_FLOWER_TO_FAR_TUNED_SHOT(Heading.linear(91, 270), SCORING_FLOWER_GRAB, ctrl(48.400, 119.278), ctrl(54.000, 114.000), ctrl(54.395, 113.944), FAR_TUNED_SHOT), // ~0.8 s
+    GARDEN_TO_FAR_TUNED_SHOT(Heading.constant(270), GARDEN_GRAB, ctrl(7.500, 18.000), ctrl(54.000, 48.000), ctrl(0.000, 90.000), ctrl(47.457, 110.691), FAR_TUNED_SHOT), // ~2.6 s
+    FAR_TUNED_SHOT_TO_ALLIANCE_FLOWER(Heading.aim(180), FAR_TUNED_SHOT, ctrl(47.493, 110.608), ctrl(15.000, 96.000), ctrl(30.513, 46.830), ALLIANCE_FLOWER_LINEUP), // ~2.0 s
+    FAR_TUNED_SHOT_TO_SCORING_FLOWER(Heading.aim(90), FAR_TUNED_SHOT, ctrl(54.395, 113.944), ctrl(54.000, 114.000), ctrl(48.400, 110.995), SCORING_FLOWER_LINEUP), // ~0.7 s
+    FAR_TUNED_SHOT_TO_GARDEN(Heading.aim(270), FAR_TUNED_SHOT, ctrl(47.185, 111.405), ctrl(0.000, 96.000), ctrl(54.000, 30.000), ctrl(11.000, 32.000), GARDEN_LINEUP), // ~2.4 s
+    FAR_TUNED_SHOT_TO_PARK(Heading.faceHive(), FAR_TUNED_SHOT, ctrl(46.876, 112.717), ctrl(15.000, 108.000), ctrl(14.250, 106.500), PARK); // ~1.4 s
 
     public final Heading heading;
     private final Pose[] points;

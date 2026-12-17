@@ -109,7 +109,7 @@ see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
-| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 23.8 s |
+| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 29.2 s |
 | 2 tips, NON-MODULAR: GDN backup > AF > SF (Auto type NON-MODULAR) | `HOG_RIDER_FIXED` | GARDEN → alliance FLOWER → far FLOWER, one fixed list (always stops to shoot) | 27.3 s | 27.3 s |
 | 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 15.3 s | 16.2 s |
 | 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 15.4 s | 17.0 s |
@@ -119,6 +119,33 @@ see `tools/autosim`): time the real robot.
 Since 2026-12-13 a volley only goes from in front of the up CELL's opening (`HiveSide.SHOOT_MIN_FRONT_IN`,
 `SHOOT_MAX_SIDE_DEG`): the alliance FLOWER only, the GARDEN only and the middle only had nowhere to shoot their
 load on the way to PARK, so they left the menu.
+
+**The modular autos, 2026-12-17** (the team compares them with the NON-MODULAR HogRider; nothing below changes that one,
+and the sim runs it byte for byte as before):
+
+- **Far-CELL loads from the far tuned spot** (`FieldPoses.FAR_TUNED_SHOT`, `AutoBlocks.FAR_TUNED_SHOTS`): the tuned spot
+  turned over to the other side of the HIVE, (54.79, 113.9) facing the audience, 36 in. from the far CELL's opening, so
+  "the same position as the first shots, just on the other side". After the alliance FLOWER the robot backs out, drives
+  there (`ALLIANCE_FLOWER_TO_FAR_TUNED_SHOT`, turning steadily from 180 to 270), stops on the spot and its heading, shoots,
+  then goes to the far FLOWER (`FAR_TUNED_SHOT_TO_SCORING_FLOWER`). A far-CELL load on its way to PARK goes from there too.
+  Not the far FLOWER's load in HogRider, which is on its way to the GARDEN (`FAR_TUNED_SHOT_BEFORE_GARDEN`, off): from
+  the spot HogRider reached the GARDEN 2.2 s later and had no time left for the last volley in front of the HIVE. The
+  far spot costs HogRider about 1 s (sim 29.2 s, was 28.2).
+- **Every volley feeds** (`FEED_ANYWAY_AFTER_MS`, 1.5 s): one that still hasn't fed then feeds anyway, whatever the turret,
+  flywheel and hood read, as long as the up CELL can be shot from where the robot is (as the non-modular one's
+  `AIM_MAX_MS`). On the robot the second volley never fed; the robot kept its POLLEN, skipped the next pickups and
+  turned between the far FLOWER and the HIVE.
+- **No turn to a FLOWER it will skip**: holding a volley that didn't fire, it no longer turns to the FLOWER only to turn
+  back to the HIVE.
+- **PARK in time** (`PARK_IN_TIME`): once only the drive to PARK is left of AUTO, the robot stops whatever it is doing
+  (never mid-volley) and parks; holding a load that would TIP the HIVE on the up CELL's half, it shoots that first.
+- **Deeper at the far FLOWER** (`MODULAR_FAR_FLOWER_DEEPER_IN`, 1.0 in.: 0.5 in. from the real far wall); the alliance
+  FLOWER is unchanged.
+- **No pull back toward a FLOWER**: after backing out of a FLOWER the robot brakes to a stop and holds there
+  (`LEAVE_FLOWER_BRAKE_MS`). Pedro used to hold the back-out's end point, which the robot had rolled past, and pulled it
+  back toward the FLOWER while the dropdown came up ("raised the dropdown and went straight into the FLOWER").
+- **The last volley at the tuned spot** isn't started with less than `TUNED_PARK_SEC` (4.0 s, was 4.5) left, and one
+  that is already feeding finishes (it used to be cut off mid-feed).
 
 **The tuned spot** (`FieldPoses.TUNED_SHOT`): straight ahead of the start, facing the far wall, 20.3 in. out
 (54.79, 27.3), where the turret pivot is exactly 36 in. from the near CELL's opening (2026-12-16; 44 the day before), a
@@ -226,9 +253,9 @@ feeding while the flywheel slows after each POLLEN, as TeleOp's one boosted burs
 Before, every dip past the ready tolerance paused the feed, so on the robot a volley stuttered (4-5 s at the start of
 IMG_4085 / IMG_4086), could hit the 3 s timeout with less than 80% of its feed done, and counted as not fired. The
 auto then believed it still held POLLEN and skipped the far FLOWER (G407 guard): the "won't go to the second FLOWER"
-runs. **At the tuned spot** the volley is cut off once only `TUNED_PARK_SEC` (4.5 s) are left, and the robot then
-drives to PARK with no more volleys (before, a volley that didn't fire there was tried again and the robot sat there
-to the end).
+runs. **At the tuned spot** a volley isn't started once only `TUNED_PARK_SEC` (4.0 s) are left (one already feeding
+finishes), and the robot then drives to PARK with no more volleys (before, a volley that didn't fire there was tried
+again and the robot sat there to the end).
 
 **Pinned.** Another robot holding ours still (the stall guard sees no movement for 0.7 s):
 
@@ -345,7 +372,7 @@ FLOWER or the wall it hangs on. What the autos do about that:
   was 2), else it lines up first, and while it holds, shimmies and eases off it is also pulled sideways onto the line
   (`FLOWER_SIDE_K` 0.12 power per inch, at most `FLOWER_SIDE_MAX` 0.18). The far FLOWER's stop is
   `FLOWER_WEDGE_GAP_IN` 1.5 from the real far wall (see "Where to put the robot"), as deep as the alliance FLOWER
-  really goes (2.5). If it still looks off to one side, `SCORING_FLOWER_X` is the number to move (+ = toward the HIVE).
+  really goes (2.5). The modular autos go 1.0 in. deeper there (`MODULAR_FAR_FLOWER_DEEPER_IN`, 2026-12-17). If it still looks off to one side, `SCORING_FLOWER_X` is the number to move (+ = toward the HIVE).
 - **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
   from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
   (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall

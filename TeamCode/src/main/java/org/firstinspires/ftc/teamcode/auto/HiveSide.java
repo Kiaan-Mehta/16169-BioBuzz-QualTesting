@@ -88,6 +88,12 @@ public class HiveSide {
         failed = false;
     }
 
+    /** True if {@code balls} more POLLEN in the up CELL would tip the HIVE, by the count. */
+    public boolean wouldTip(int balls) {
+        sync();
+        return count + balls >= TIP_AT;
+    }
+
     /** The CELL on our starting side (up at the start). */
     public Cell nearCell() {
         return HiveTracker.startingRaisedCell(alliance);
