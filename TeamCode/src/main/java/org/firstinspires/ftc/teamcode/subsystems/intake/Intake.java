@@ -32,8 +32,6 @@ public class Intake {
         final String name;
         double targetRpm;
         long runningSinceNanos = -1;
-        /** The encoder check is still due for this run (it is made once, ENCODER_CHECK_SEC after the start). */
-        boolean checkDue;
         boolean encoderFailed;
         /** In {@link #ease} (plain power, RUN_WITHOUT_ENCODER), and the power it last sent. */
         boolean eased;
@@ -52,10 +50,7 @@ public class Intake {
 
         void run(double rpm, long now) {
             // Restart the encoder check whenever the target changes direction or starts from a stop.
-            if (rpm == 0 || Math.signum(rpm) != Math.signum(targetRpm)) {
-                runningSinceNanos = rpm == 0 ? -1 : now;
-                checkDue = rpm != 0;
-            }
+            if (rpm == 0 || Math.signum(rpm) != Math.signum(targetRpm)) runningSinceNanos = rpm == 0 ? -1 : now;
             targetRpm = rpm;
             if (eased) { // back from ease: the velocity loop again
                 eased = false;
@@ -71,13 +66,8 @@ public class Intake {
                 return;
             }
             motor.setVelocity(rpm * TICKS_PER_REV / 60.0);
-            // Once per run, ENCODER_CHECK_SEC after it starts: an unplugged or backwards encoder reads wrong from the
-            // start. Checked every loop (until 2026-12-17), a roller stalled for a moment later on (balls jammed, a
-            // full load pressing on the stopped transfer) also read under 5% and turned the velocity loop off for
-            // the rest of the OpMode (telemetry NO ENCODER, the speed then sagging with the battery).
-            if (checkDue && (now - runningSinceNanos) / 1e9 >= ENCODER_CHECK_SEC) {
-                checkDue = false;
-                if (measuredRpm() * Math.signum(rpm) >= ENCODER_FAIL_FRACTION * Math.abs(rpm)) return;
+            if ((now - runningSinceNanos) / 1e9 >= ENCODER_CHECK_SEC
+                    && measuredRpm() * Math.signum(rpm) < ENCODER_FAIL_FRACTION * Math.abs(rpm)) {
                 encoderFailed = true;
                 motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
                 motor.setPower(Math.max(-1, Math.min(1, rpm / OPEN_LOOP_FULL_RPM)));
@@ -94,7 +84,6 @@ public class Intake {
                 return;
             }
             runningSinceNanos = -1;
-            checkDue = false;
             targetRpm = 0;
             if (!eased) {
                 eased = true;

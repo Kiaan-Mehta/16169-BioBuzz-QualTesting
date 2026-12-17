@@ -35,25 +35,12 @@ public class Hood {
         estimatedDeg += Range.clip(commandedDeg - estimatedDeg, -maxStep, maxStep);
     }
 
-    /**
-     * Best guess of the real shot angle: the feedback wire if wired, calibrated and believable (see
-     * HOOD_FEEDBACK_MAX_OFF), else the slew model.
-     */
+    /** Best guess of the real shot angle: the feedback wire if wired and calibrated, else the slew model. */
     public double shotAngle() {
         double position = servo.measuredPosition(HOOD_FEEDBACK_VOLTS_AT_ZERO, HOOD_FEEDBACK_VOLTS_AT_ONE);
-        if (!believable(position)) return estimatedDeg;
+        if (Double.isNaN(position)) return estimatedDeg;
         return HOOD_STEEP_SHOT_DEG - (position - HOOD_SERVO_STEEP) * HOOD_DIRECTION * AxonServo.RANGE_DEG
                 / HOOD_GEAR_RATIO;
-    }
-
-    private boolean believable(double position) {
-        return !Double.isNaN(position) && Math.abs(position - servoPosition(estimatedDeg)) <= HOOD_FEEDBACK_MAX_OFF;
-    }
-
-    /** The feedback wire is there but its reading is too far from the model to believe (telemetry). */
-    public boolean feedbackIgnored() {
-        double position = servo.measuredPosition(HOOD_FEEDBACK_VOLTS_AT_ZERO, HOOD_FEEDBACK_VOLTS_AT_ONE);
-        return !Double.isNaN(position) && !believable(position);
     }
 
     public double commandedShotAngle() {

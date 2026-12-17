@@ -108,13 +108,6 @@ public final class FlywheelConstants {
     public static double MAX_SHOT_DEG = 78.0;
     public static double HOOD_FEEDBACK_VOLTS_AT_ZERO = 0.110;
     public static double HOOD_FEEDBACK_VOLTS_AT_ONE = 3.150;
-    /**
-     * Feedback further than this (servo position, 0..1; 0.1 = 21 shot degrees, more than the hood's whole range) from
-     * where the slew model puts the hood is not believed: the wire is unplugged or reads nonsense, and the model is used
-     * instead. Without this, a dead wire kept the hood (and so Flywheel.isReady) never ready, and every auto volley
-     * waited for its timeout.
-     */
-    public static double HOOD_FEEDBACK_MAX_OFF = 0.1;
     /** Hood slew rate in shot degrees per second (used only without feedback). */
     public static double HOOD_MAX_DEG_PER_SEC = 416;
     /** The hood is "there" when within this many degrees of its command. */

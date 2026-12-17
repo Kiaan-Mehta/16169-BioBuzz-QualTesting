@@ -299,9 +299,8 @@ public class Flywheel {
                 : String.format(Locale.US, "2, motor 2 encoder %.0f rpm", rpm2));
         String warning = motorWarning();
         if (!warning.isEmpty()) telemetry.addData("FLYWHEEL", warning);
-        telemetry.addData("Hood shot angle cmd / actual (deg), feedback V", "%.1f / %.1f, %.3f%s",
-                hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts(),
-                hood.feedbackIgnored() ? "  FEEDBACK IGNORED (unplugged? using the model)" : "");
+        telemetry.addData("Hood shot angle cmd / actual (deg), feedback V", "%.1f / %.1f, %.3f",
+                hood.commandedShotAngle(), hood.shotAngle(), hood.feedbackVolts());
         telemetry.addData("Shooter ready (wheel / hood)", "%b (%b / %b)", isReady(),
                 readySinceNanos >= 0, hood.isReady());
         telemetry.addData("Shot boost", SHOT_BOOST

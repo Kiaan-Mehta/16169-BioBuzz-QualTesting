@@ -104,9 +104,6 @@ public abstract class BioBuzzAuto extends OpMode {
         updateMenu();
 
         telemetry.addLine("===== " + alliance() + " AUTO: " + (nonModular() ? "NON-MODULAR" : "MODULAR") + " =====");
-        // The menu is static, so a test setting left on in the pits carries into the next match: say so on top.
-        if (AutoBlocks.PATHS_ONLY) telemetry.addLine("!!!!! TEST SETTING ON: PATHS ONLY (nothing is shot) !!!!!");
-        else if (!AutoBlocks.SHOOTING) telemetry.addLine("!!!!! TEST SETTING ON: SHOOTING OFF (nothing is shot) !!!!!");
         telemetry.addLine("PLACE ROBOT: " + FieldPoses.placement(alliance())
                 + (AutoBlocks.PATHS_ONLY ? ", NO POLLEN (paths only)"
                         : AutoBlocks.SHOOTING ? ", 4 POLLEN preloaded" : ", NO POLLEN (shooting off: test mode)"));

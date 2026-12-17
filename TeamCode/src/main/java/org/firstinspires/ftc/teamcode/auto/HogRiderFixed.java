@@ -42,10 +42,7 @@ import java.util.List;
  *   <li>PARK.</li>
  * </ol>
  * A volley feeds once the turret is on target and the flywheel ready, or after READY_MAX_MS with the turret on
- * target, or after AIM_MAX_MS whatever (FEED_ALL_SEC, with the shot boost), but never with the CELL out of the
- * turret's reach (then the POLLEN is kept, and the next pickup skipped, so it never holds more than 4: G407). A
- * drive to the tuned spot that ends more than TUNED_RETRY_IN off it (pinned on the way) is driven again, up to
- * TUNED_RETRIES times. The one clock rule: with PARK_BY_SEC of
+ * target, or after AIM_MAX_MS whatever (FEED_ALL_SEC, with the shot boost). The one clock rule: with PARK_BY_SEC of
  * AUTO left, whatever it is doing, it stops and parks. The pickups are the modular auto's own (AutoBlocks.flowerIntake
  * / floorIntake), and so is the way out of a FLOWER (back straight out, dropdown up before any turn). Points are RED
  * side; blue is the same turned round (Alliance.fromRed).
@@ -74,20 +71,6 @@ public final class HogRiderFixed {
     public static double READY_MAX_MS = 600, AIM_MAX_MS = 1500;
     /** Seconds of AUTO kept for the drive to PARK: then the robot stops whatever it is doing and parks. 0 = off. */
     public static double PARK_BY_SEC = 3.0;
-    /**
-     * That stop-and-park drives the same short way as the normal end (FAR_FLOWER_TO_PARK) when the robot is within this
-     * of PARK (in.), as it is anywhere past the alliance FLOWER; farther, Router plans the way. Router's way from the
-     * far FLOWER took 2.0 s instead of 1.3 s and the robot ended 4 in. short of PARK at 30 s (sim, turret never on target).
-     */
-    public static double PARK_DIRECT_IN = 45;
-    /**
-     * Still this far (in.) from the tuned spot after driving there (pinned or blocked on the way: the leg's stall guard
-     * gave up), it drives there again the same way (up to TUNED_RETRIES times) before shooting. A normal run stops within 1 in., so never does.
-     * Without it, pinned leaving the GARDEN, it shot the backup volley from the GARDEN corner, 72 in. away with the CELL
-     * behind it: out of the turret's reach, all 4 wasted (sim, 2026-12-17).
-     */
-    public static double TUNED_RETRY_IN = 6;
-    public static int TUNED_RETRIES = 2;
     /** Before a volley after a pickup: let the last POLLEN reach the transfer (ms). Not before the preload. */
     public static double SETTLE_MS = 200;
 
@@ -99,111 +82,78 @@ public final class HogRiderFixed {
         // which CELL is up comes from this list alone (see the class comment)
         s.add(Commands.instant(() -> robot.tracker.cameraSetsRaised = false));
         s.add(b.trackHive());
-        // a volley that kept its POLLEN (CELL out of reach) skips the next pickup: never more than 4 on board (G407)
-        boolean[] kept = {false};
 
         // 1. preload into the near CELL from the tuned spot (3 NECTAR + 4 should tip it; aim stays on it for the backup)
-        s.add(toTunedSpot(b, "START_TO_TUNED_SHOT", Heading.constant(90), FieldPoses.TUNED_SHOT));
-        s.add(volley(b, kept, "near CELL", near, HiveSide.START_COUNT, 0, near, HiveSide.START_COUNT + HiveSide.PRELOAD));
+        s.add(drive(b, "START_TO_TUNED_SHOT", Heading.constant(90), AutoBlocks.TUNED_SLOW_IN, AutoBlocks.TUNED_SLOW_SPEED,
+                FieldPoses.TUNED_SHOT));
+        s.add(atTunedSpot(b));
+        s.add(volley(b, "near CELL", near, HiveSide.START_COUNT, 0, near, HiveSide.START_COUNT + HiveSide.PRELOAD));
 
         // 2. GARDEN, head on
         //    (front first the whole way, turning left, away from the middle; the last bit straight down x = 11, so it
         //    doesn't slide into the red wall at the line-up)
-        s.add(unlessKept(kept, "the GARDEN",
-                drive(b, "TUNED_SHOT_TO_GARDEN", Heading.tangent(), GARDEN_SLOW_IN, AutoBlocks.TUNED_SLOW_SPEED,
-                        FieldPoses.p(36.0, 36.0), FieldPoses.p(11.0, 38.0), FieldPoses.GARDEN_LINEUP),
-                b.floorIntake(Leg.GARDEN_INTAKE),
-                b.pickupEnds(Pickup.GDN)));
+        s.add(drive(b, "TUNED_SHOT_TO_GARDEN", Heading.tangent(), GARDEN_SLOW_IN, AutoBlocks.TUNED_SLOW_SPEED,
+                FieldPoses.p(36.0, 36.0), FieldPoses.p(11.0, 38.0), FieldPoses.GARDEN_LINEUP));
+        s.add(b.floorIntake(Leg.GARDEN_INTAKE));
+        s.add(b.pickupEnds(Pickup.GDN));
 
         // 3. backup volley into the near CELL from the same tuned spot: back straight out of the corner first (no
         //    turning against the walls), then across, turning to face the HIVE on the way. Then the far CELL is up.
-        s.add(toTunedSpot(b, "GARDEN_TO_TUNED_SHOT", Heading.squareThen(270, 90, GARDEN_BACK_OUT_SHARE),
+        s.add(drive(b, "GARDEN_TO_TUNED_SHOT", Heading.squareThen(270, 90, GARDEN_BACK_OUT_SHARE),
+                AutoBlocks.TUNED_SLOW_IN, AutoBlocks.TUNED_SLOW_SPEED,
                 FieldPoses.p(10.0, 26.0), FieldPoses.p(40.0, 26.0), FieldPoses.p(54.79, 22.0), FieldPoses.TUNED_SHOT));
-        s.add(volley(b, kept, "near CELL (backup)", near, HiveSide.START_COUNT + HiveSide.PRELOAD, SETTLE_MS, far, 0));
+        s.add(atTunedSpot(b));
+        s.add(volley(b, "near CELL (backup)", near, HiveSide.START_COUNT + HiveSide.PRELOAD, SETTLE_MS, far, 0));
 
         // 4. alliance FLOWER (turning to face it on the way)
-        s.add(unlessKept(kept, "the alliance FLOWER",
-                b.dropEarlyFor(Pickup.AF),
-                drive(b, "TUNED_SHOT_TO_ALLIANCE_FLOWER", Heading.linear(90, 180), 0, 0,
-                        FieldPoses.p(40.0, 30.0), FieldPoses.p(30.513, 46.830), FieldPoses.ALLIANCE_FLOWER_LINEUP),
-                b.flowerIntake(Leg.ALLIANCE_FLOWER_INTAKE),
-                b.pickupEnds(Pickup.AF),
-                b.leaveFlower(),
-                b.dropdownUpToLeave()));
+        s.add(b.dropEarlyFor(Pickup.AF));
+        s.add(drive(b, "TUNED_SHOT_TO_ALLIANCE_FLOWER", Heading.linear(90, 180), 0, 0,
+                FieldPoses.p(40.0, 30.0), FieldPoses.p(30.513, 46.830), FieldPoses.ALLIANCE_FLOWER_LINEUP));
+        s.add(b.flowerIntake(Leg.ALLIANCE_FLOWER_INTAKE));
+        s.add(b.pickupEnds(Pickup.AF));
 
         // 5. far CELL, first load
+        s.add(b.leaveFlower());
+        s.add(b.dropdownUpToLeave());
         s.add(drive(b, "ALLIANCE_FLOWER_TO_FAR_SHOT", Heading.linear(180, 308), AutoBlocks.EXIT_SHOT_SLOW_IN,
                 AutoBlocks.EXIT_SHOT_SLOW_SPEED,
                 FieldPoses.p(29.852, 46.813), FieldPoses.p(29.482, 78.804), FieldPoses.p(33.774, 96.971), FAR_SHOT_1));
         s.add(stopHere(b));
-        s.add(volley(b, kept, "far CELL", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD));
+        s.add(volley(b, "far CELL", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD));
 
         // 6. far FLOWER (the rest of the same curve, turning to face it on the way)
-        s.add(unlessKept(kept, "the far FLOWER",
-                b.dropEarlyFor(Pickup.SF),
-                drive(b, "FAR_SHOT_TO_SCORING_FLOWER", Heading.linear(308, 90), 0, 0,
-                        FieldPoses.p(42.113, 111.490), FieldPoses.p(45.377, 114.017), FieldPoses.p(48.4, 114.771),
-                        FieldPoses.SCORING_FLOWER_LINEUP),
-                b.flowerIntake(Leg.SCORING_FLOWER_INTAKE),
-                b.pickupEnds(Pickup.SF),
-                b.leaveFlower(),
-                b.dropdownUpToLeave()));
+        s.add(b.dropEarlyFor(Pickup.SF));
+        s.add(drive(b, "FAR_SHOT_TO_SCORING_FLOWER", Heading.linear(308, 90), 0, 0,
+                FieldPoses.p(42.113, 111.490), FieldPoses.p(45.377, 114.017), FieldPoses.p(48.4, 114.771),
+                FieldPoses.SCORING_FLOWER_LINEUP));
+        s.add(b.flowerIntake(Leg.SCORING_FLOWER_INTAKE));
+        s.add(b.pickupEnds(Pickup.SF));
 
         // 7. far CELL, second load (tips it: the near CELL goes up): back out, turn to face it where the back-out ends
         //    (a drive toward PARK first, turning on the way, took longer than turning in place)
+        s.add(b.leaveFlower());
+        s.add(b.dropdownUpToLeave());
         s.add(turn(b, "face the far CELL", Math.toRadians(FAR_SHOT_2_DEG)));
-        s.add(volley(b, kept, "far CELL", far, HiveSide.FULL_LOAD, SETTLE_MS, near, 0));
+        s.add(volley(b, "far CELL", far, HiveSide.FULL_LOAD, SETTLE_MS, near, 0));
 
         // 8. PARK. The one rule with a clock in it: once only PARK_BY_SEC of AUTO are left, whatever step the robot is
         // on stops and it goes to PARK (out of a FLOWER and dropdown up first), so PARK's 5 points are never lost.
         boolean[] done = {false};
         s.add(Commands.instant(() -> done[0] = true));
         Command main = sequential(s.toArray(new Command[0]));
-        Pose parkSpot = b.paths().pose(FieldPoses.PARK);
         Command park = Commands.conditional(() -> done[0],
-                toPark(b, "FAR_FLOWER_TO_PARK"),
+                drive(b, "FAR_FLOWER_TO_PARK", Heading.faceHive(), 0, 0,
+                        FieldPoses.p(15.0, 108.0), FieldPoses.p(14.25, 106.5), FieldPoses.PARK),
                 sequential(step(String.format(java.util.Locale.US, "%.1f s left: stop and park", PARK_BY_SEC),
                                 Commands.instant(() -> b.robot().intake.stop())),
                         b.leaveFlower(), b.dropdownUpToLeave(),
-                        Commands.conditional(() -> b.follower().pose().distance(parkSpot) <= PARK_DIRECT_IN,
-                                toPark(b, "park"),
-                                // farther: Router plans the way to PARK (AutoPaths.travel re-plans when off the leg)
-                                step("park", AutoCommands.follow(b.follower(),
-                                        () -> b.paths().travel(Leg.SCORING_FLOWER_TO_PARK), false)))));
+                        // from wherever it is: Router plans the way to PARK (AutoPaths.travel re-plans when off the leg)
+                        step("park", AutoCommands.follow(b.follower(), () -> b.paths().travel(Leg.SCORING_FLOWER_TO_PARK), false))));
         List<Command> all = new ArrayList<>();
         all.add(PARK_BY_SEC > 0 && !AutoBlocks.PATHS_ONLY
                 ? race(main, Commands.waitUntil(() -> b.clock().secondsLeft() <= PARK_BY_SEC)) : main);
         all.add(park);
         return b.wrap(all);
-    }
-
-    /** {@code pickup}, unless the last volley kept its POLLEN: then skip it, so the robot never holds more than 4. */
-    private static Command unlessKept(boolean[] kept, String what, Command... pickup) {
-        return Commands.conditional(() -> !kept[0], sequential(pickup),
-                step("4 POLLEN kept from the last volley: skip " + what, Commands.instant(() -> {})));
-    }
-
-    /** The way to PARK from the far side: the far FLOWER's, facing the HIVE (from wherever the robot is). */
-    private static Command toPark(AutoBlocks b, String label) {
-        return drive(b, label, Heading.faceHive(), 0, 0,
-                FieldPoses.p(15.0, 108.0), FieldPoses.p(14.25, 106.5), FieldPoses.PARK);
-    }
-
-    /**
-     * Drive to TUNED_SHOT through {@code red} (the last TUNED_SLOW_IN in. slowly) and stop on it ({@link #atTunedSpot});
-     * still more than TUNED_RETRY_IN from it, the same drive again, up to TUNED_RETRIES times.
-     */
-    private static Command toTunedSpot(AutoBlocks b, String label, Heading heading, Pose... red) {
-        Pose spot = b.paths().pose(FieldPoses.TUNED_SHOT);
-        Command next = Commands.instant(() -> {});
-        for (int i = TUNED_RETRIES; i >= 1; i--) {
-            next = Commands.conditional(() -> b.follower().pose().distance(spot) > TUNED_RETRY_IN,
-                    sequential(drive(b, label + " (again: not at the tuned spot)", heading, AutoBlocks.TUNED_SLOW_IN,
-                            AutoBlocks.TUNED_SLOW_SPEED, red), atTunedSpot(b), next),
-                    Commands.instant(() -> {}));
-        }
-        return sequential(drive(b, label, heading, AutoBlocks.TUNED_SLOW_IN, AutoBlocks.TUNED_SLOW_SPEED, red),
-                atTunedSpot(b), next);
     }
 
     /** Stopped at the end of a drive to TUNED_SHOT: let it stop, onto the spot if it is more than TUNED_AT_IN off, hold. */
@@ -261,7 +211,7 @@ public final class HogRiderFixed {
      * the turret on target and the flywheel ready (at most READY_MAX_MS), then feed for FEED_ALL_SEC with the shot
      * boost. Then the script's next state: {@code thenUp} is up with {@code thenIn} in it.
      */
-    private static Command volley(AutoBlocks b, boolean[] kept, String which, Cell at, int inBefore, double settleMs, Cell thenUp, int thenIn) {
+    private static Command volley(AutoBlocks b, String which, Cell at, int inBefore, double settleMs, Cell thenUp, int thenIn) {
         Robot robot = b.robot();
         String name = "4 into the " + which;
         if (AutoBlocks.PATHS_ONLY) return step("PATHS ONLY: skip " + name, Commands.instant(() -> {}));
@@ -274,12 +224,8 @@ public final class HogRiderFixed {
                             return robot.turret.isOnTarget() && (robot.flywheel.isReady() || ms >= READY_MAX_MS)
                                     || ms >= AIM_MAX_MS;
                         }),
-                        // never fed with the CELL out of the turret's reach (the robot isn't where it should be): kept
-                        Commands.conditional(robot.turret::reachable,
-                                sequential(Commands.instant(() -> { kept[0] = false; robot.flywheel.startShotBoost(); }),
-                                        IntakeCommands.feedFor(robot.intake, IntakeConstants.FEED_ALL_SEC)),
-                                step("CELL out of turret reach: keep the POLLEN (the next pickup is skipped)",
-                                        Commands.instant(() -> kept[0] = true))),
+                        Commands.instant(robot.flywheel::startShotBoost),
+                        IntakeCommands.feedFor(robot.intake, IntakeConstants.FEED_ALL_SEC),
                         Commands.instant(() -> b.volleyAim(false)))
                 : Commands.waitMs(IntakeConstants.FEED_ALL_SEC * 1000); // TEST MODE: same time, nothing fed
         return sequential(

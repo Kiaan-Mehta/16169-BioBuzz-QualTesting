@@ -526,14 +526,9 @@ odometry only: nothing the camera sees changes anything, not even which CELL is 
 6. Far FLOWER
 7. Back out, dropdown up, turn to the far CELL (`FAR_SHOT_2_DEG`), 4 into it (this tips the HIVE), PARK
 
-No middle sweep, no time checks and no decisions in a normal run. A volley feeds once the turret is on target
+No middle sweep, no time checks, retries, skipped pickups or held volleys. A volley feeds once the turret is on target
 and the flywheel ready, or after `READY_MAX_MS` (600) for the flywheel and `AIM_MAX_MS` (1500) in all. The one clock
-rule: with `PARK_BY_SEC` (3.0) left it stops whatever it is doing and parks (the short way, as from the far FLOWER,
-when within `PARK_DIRECT_IN` of PARK; else Router plans it). Only when something goes wrong (2026-12-17, after a
-simulated pin): a drive to the tuned spot that ends more than `TUNED_RETRY_IN` (6 in.) off it is driven again, up to
-`TUNED_RETRIES` (2) times, and a volley never feeds with the up CELL out of the turret's reach (the POLLEN is kept and
-the next pickup skipped, so it never holds more than 4, G407; the next volley shoots them).
-Pinned leaving the GARDEN, it used to shoot the backup volley from the GARDEN corner with the CELL behind it. In the simulator it finishes at 27.3 s
+rule: with `PARK_BY_SEC` (3.0) left it stops whatever it is doing and parks. In the simulator it finishes at 27.3 s
 with 4 volleys; if the flywheel never reads ready, or with a 2 s start delay, the last volley is cut off and it parks
 with those 4 loaded (so the far CELL doesn't tip).
 
