@@ -12,6 +12,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.Alliance;
 import org.firstinspires.ftc.teamcode.MatchState;
 import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.auto.FieldPoses;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
@@ -79,15 +80,14 @@ public class BioBuzzTeleOp extends OpMode {
                     MatchState.pose, MatchState.raisedCell, MatchState.ageSeconds());
         } else {
             telemetry.addData("Using auto state", "no - starting from the auto start pose");
+            telemetry.addLine("PLACE ROBOT (same as auto): " + FieldPoses.placement(alliance));
         }
     }
 
     @Override
     public void start() {
-        Pose startPose = useAutoState
-                ? MatchState.pose
-                : alliance.fromRed(new Pose(BioBuzzAuto.START_X, BioBuzzAuto.START_Y,
-                        Math.toRadians(BioBuzzAuto.START_HEADING)));
+        // No auto just ran: the robot starts where the autos do (FieldPoses.START, turned for blue as auto does).
+        Pose startPose = useAutoState ? MatchState.pose : alliance.fromRed(FieldPoses.START);
         follower.setPose(startPose);
         follower.update();
 
