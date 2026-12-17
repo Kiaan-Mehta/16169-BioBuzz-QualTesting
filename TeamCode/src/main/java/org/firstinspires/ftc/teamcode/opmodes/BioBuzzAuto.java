@@ -96,6 +96,7 @@ public abstract class BioBuzzAuto extends OpMode {
                         : "OFF (paths only: stops and turns to the HIVE where it would shoot)")
                         : AutoBlocks.SHOOT_WHILE_DRIVING ? "ON" : "OFF (stop, then shoot)",
                 !AutoBlocks.SHOOTING || AutoBlocks.PATHS_ONLY ? "(needs shooting)"
+                        : !AutoBlocks.CAMERA_SETS_RAISED ? "(camera off: AutoBlocks.CAMERA_SETS_RAISED; the count decides)"
                         : AutoBlocks.CHECK_TIPS ? "ON (camera checks each TIP; if the HIVE didn't tip, refill and shoot that CELL again)"
                         : "OFF (trust the count)"
         };
@@ -161,7 +162,8 @@ public abstract class BioBuzzAuto extends OpMode {
         AutoCommands.PAUSE_AT_END_SEC = AutoBlocks.PATHS_ONLY ? pauseSec : 0; // read when the routine is built, just below
         // PATHS ONLY and TEST MODE (shooting off): the plan's TIPs, not the camera's HIVE. Nothing is shot, so the real
         // HIVE never tips, and the camera would undo every planned TIP: the robot would then drive other legs than a match.
-        robot.tracker.cameraSetsRaised = AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
+        // And in a match too unless AutoBlocks.CAMERA_SETS_RAISED (off): the plan's count decides, odometry only.
+        robot.tracker.cameraSetsRaised = AutoBlocks.CAMERA_SETS_RAISED && AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
         // The robot is where it was placed: START. Set the pose again (init set it too): the Pinpoint counts every
         // move after INIT, so a robot slid into place after INIT would start off by that much. Clears any camera offset.
         follower.setPose(paths.pose(FieldPoses.START));
