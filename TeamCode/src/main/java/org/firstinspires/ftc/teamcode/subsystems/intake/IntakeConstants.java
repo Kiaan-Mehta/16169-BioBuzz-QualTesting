@@ -36,7 +36,8 @@ public final class IntakeConstants {
     /** goBILDA bare motor encoder: 28 ticks per motor revolution. */
     public static double TICKS_PER_REV = 28.0;
     /**
-     * If a motor's encoder reads under this share of its target after {@link #ENCODER_CHECK_SEC} of running, the
+     * If a motor's encoder reads under this share of its target {@link #ENCODER_CHECK_SEC} after it starts (checked
+     * once per start, so a roller stalled later doesn't count), the
      * encoder is treated as unplugged or counting backwards, and that motor drops to plain power
      * (target / {@link #OPEN_LOOP_FULL_RPM}) for the rest of the OpMode. Without this, the velocity loop would
      * push it to full power.
