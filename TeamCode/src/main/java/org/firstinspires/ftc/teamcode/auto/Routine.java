@@ -61,7 +61,13 @@ public enum Routine {
             steps[2 * i + 1] = b.pause(500);
         }
         return sequential(steps);
-    });
+    }),
+
+    // Written by hand (kept by tools/autosim's emit_routines.py, which only rewrites the list above PATH_TEST)
+    HOG_RIDER_FIXED("2.5 tips, FIXED: AF > SF > GDN (HogRider, no decisions)",
+            "HogRider as one fixed list (HogRiderFixed): preload from 36 in., alliance FLOWER, far FLOWER, GARDEN head on, "
+                    + "PARK; shots: near (tip), far, far (tip), near, all standing; no time checks, retries or skips",
+            HogRiderFixed::build);
 
     public final String label;
     public final String description;

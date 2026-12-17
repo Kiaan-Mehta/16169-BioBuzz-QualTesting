@@ -269,7 +269,7 @@ public class AutoBlocks {
     public static boolean PATHS_ONLY = false;
 
     /** Shooting for real: SHOOTING on and not PATHS ONLY. */
-    private static boolean shooting() {
+    static boolean shooting() {
         return SHOOTING && !PATHS_ONLY;
     }
 
@@ -1078,7 +1078,7 @@ public class AutoBlocks {
     private Pose dropEarlyAt = null;
 
     /** Before the drive to a pickup: arm the early drop if it's a FLOWER. */
-    private Command dropEarlyFor(Pickup p) {
+    Command dropEarlyFor(Pickup p) {
         return Commands.instant(() -> dropEarlyAt = !PATHS_ONLY && DROPDOWN_EARLY_IN > 0
                 && (p == Pickup.AF || p == Pickup.SF) ? paths.pose(p.entry) : null);
     }
@@ -1168,7 +1168,7 @@ public class AutoBlocks {
      * before the next leg turns the robot (sim: the leg after the alliance FLOWER turned at 100 deg/s while it was
      * still coming up).
      */
-    private Command dropdownUpToLeave() {
+    Command dropdownUpToLeave() {
         return Commands.conditional(() -> !PATHS_ONLY && !robot.dropdown.isStowed() && !RobotShape.inFlowerZone(follower.pose()),
                 step("dropdown up before the next leg", dropdownUpNow()), Commands.instant(() -> {}));
     }
@@ -2437,7 +2437,7 @@ public class AutoBlocks {
      * The routine's steps, with the flywheel kept at the up CELL's speed the whole time (no volley waits for it to spin
      * up; there is no idle speed any more, 2026-12-15), then finish.
      */
-    private Command wrap(List<Command> steps) {
+    Command wrap(List<Command> steps) {
         Command main = sequential(steps.toArray(new Command[0]));
         if (shooting()) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
         return sequential(main, finish());
@@ -2611,6 +2611,43 @@ public class AutoBlocks {
                 IntakeCommands.stop(robot.intake),
                 Commands.instant(robot.dropdown::stow).requiring(robot.dropdown),
                 FlywheelCommands.stop(robot.flywheel)));
+    }
+
+    // ------------------------------------------------------------------ for hand-written routines (HogRiderFixed)
+
+    Follower follower() {
+        return follower;
+    }
+
+    Robot robot() {
+        return robot;
+    }
+
+    AutoPaths paths() {
+        return paths;
+    }
+
+    AutoClock clock() {
+        return clock;
+    }
+
+    /** A volley is aiming and feeding: no turret pre-aim meanwhile ({@link #preAimTurret}); off again with false. */
+    void volleyAim(boolean on) {
+        volleyAimUntil = on ? System.nanoTime() + (long) 10e9 : 0;
+        if (on) preAiming = false;
+    }
+
+    /**
+     * A fixed routine's volley is done: the robot is empty. The G409 wait (lastVolleyNanos) runs from now, the early
+     * dropdown drop at the next FLOWER no longer waits for a volley (unshotLoad), and the count starts from 0.
+     */
+    void volleyFired() {
+        lastVolleyNanos = System.nanoTime();
+        unshotLoad = false;
+        kept = -1;
+        ballCounter.shot();
+        cameraIns.clear();
+        fromPickups = 0;
     }
 
     private static String label(Leg... legs) {

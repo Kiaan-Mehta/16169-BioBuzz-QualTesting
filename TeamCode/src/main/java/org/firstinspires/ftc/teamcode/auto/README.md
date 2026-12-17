@@ -162,6 +162,7 @@ see `tools/autosim`): time the real robot.
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
 | 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 23.8 s |
+| 2.5 tips, FIXED: AF > SF > GDN (HogRider, no decisions) | `HOG_RIDER_FIXED` | the same, as one fixed list (always stops to shoot) | 23.7 s | 23.7 s |
 | 2.5 tips: AF > SF > MID > GDN | `AF_SF_MID_GDN` | alliance FLOWER → far FLOWER → middle → GARDEN | 25.4 s | 26.3 s |
 | 2 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 19.7 s | 20.7 s |
 | 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 19.8 s | 21.5 s |
@@ -532,6 +533,24 @@ a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
    front of the intake (skipped if AUTO is running late)
 7. Back out toward PARK, shooting those into the near CELL before it crosses the middle (it slows down for that),
    then park (if time is short, it shoots from where it is, but only if it can reach the up CELL)
+
+**HogRider, fixed** (`HOG_RIDER_FIXED`, `HogRiderFixed.java`) is the same auto written out step by step instead of
+planned by `AutoBlocks.plan()`, so every run does the same thing in the same order:
+
+1. Straight ahead to `TUNED_36` (36 in. from the near CELL, a shot-table row), stop, preload into the near CELL
+2. Alliance FLOWER (the same pickup code as HogRider)
+3. Back out, dropdown up, drive to `FAR_SHOT_1`, stop, 4 into the far CELL
+4. Far FLOWER
+5. Back out, dropdown up, turn to the far CELL (`FAR_SHOT_2_DEG`), 4 into it (this tips the HIVE)
+6. Down the red side to the GARDEN, head on (front first, facing the audience wall); no middle sweep
+7. Back out of the corner to `LAST_SHOT` (44 in. from the near CELL, on the way to PARK), stop, 4 into it, PARK
+
+There are no time checks, retries, skipped pickups or held volleys, and the camera corrects the pose but never
+changes which CELL is aimed at. A volley feeds once the turret is on target and the flywheel ready, or after
+`READY_MAX_MS` (600) for the flywheel and `AIM_MAX_MS` (1500) in all. The one clock rule: with `PARK_BY_SEC` (4.5)
+left it stops whatever it is doing and parks. In the simulator it finishes at 23.7 s, or 27.7 s with the ball count
+uncalibrated (every FLOWER hold runs its full time); if the flywheel never reads ready, the last volley is cut off and
+it parks with 4 loaded.
 
 Every other auto is the same four pickups in a different order or with some left out:
 
