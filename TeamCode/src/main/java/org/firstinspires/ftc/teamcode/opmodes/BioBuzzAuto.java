@@ -167,7 +167,8 @@ public abstract class BioBuzzAuto extends OpMode {
         follower.setPose(paths.pose(FieldPoses.START));
         // PATHS ONLY checks the paths on odometry alone: the turret doesn't track then, so the camera would move the
         // pose only when it happened to glimpse the HIVE, by up to MAX_POSE_CORRECTION_IN from CELL positions that
-        // are still estimates. TeleOp builds its own Robot, so this doesn't carry over.
+        // are still estimates. TeleOp builds its own Robot, so this doesn't carry over. Whether the camera moves the
+        // pose at all, in every OpMode, is TurretConstants.CORRECT_POSE.
         robot.correctPose = !AutoBlocks.PATHS_ONLY;
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);

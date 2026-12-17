@@ -39,6 +39,8 @@ import java.util.concurrent.TimeUnit;
  *    odometry drift; it is low-pass filtered and added to the aim point, and it keeps working after the
  *    camera loses sight of the HIVE. {@code Turret.correctPose} then moves it into the Pedro pose a little at a
  *    time ({@link #takePoseCorrection}), so paths use it too; the aim point doesn't move while that happens.
+ *    All of that only with TurretConstants.CAMERA_CORRECTION on. It is off (2026-12-16): the camera only says
+ *    which CELL is raised, and the aim and the pose stay on odometry.
  *  - A sighted CELL's measured height tells us whether it is raised (~59 in.) or lowered (~44 in.). Seeing
  *    either of our CELLs is enough to know which one is raised.
  */
@@ -156,9 +158,11 @@ public class HiveTracker {
      */
     public void restore(Cell raisedCell, double correctionX, double correctionY, boolean cameraConfirmed) {
         setRaisedCell(raisedCell);
-        this.correctionX = correctionX;
-        this.correctionY = correctionY;
-        this.hasCorrection = true;
+        if (CAMERA_CORRECTION) { // off: only the raised CELL carries over
+            this.correctionX = correctionX;
+            this.correctionY = correctionY;
+            this.hasCorrection = true;
+        }
         this.raisedConfirmedByCamera = cameraConfirmed;
     }
 
@@ -371,7 +375,10 @@ public class HiveTracker {
         boolean isRaised = raisedHeight;
 
         updateRaised(isRaised ? cell : other(cell));
-        updateCorrection(measuredX, measuredY, priorPosition(cell, isRaised), d.percentClusterFound);
+        // CAMERA_CORRECTION off: the sighting only says which CELL is up; the aim and the pose stay on odometry.
+        if (CAMERA_CORRECTION) {
+            updateCorrection(measuredX, measuredY, priorPosition(cell, isRaised), d.percentClusterFound);
+        }
     }
 
     /**
@@ -432,8 +439,12 @@ public class HiveTracker {
         correctionY += gain * dy;
     }
 
-    /** Where a CELL opening should be in Pedro field coordinates, ignoring odometry error. */
+    /**
+     * Where a CELL opening should be in Pedro field coordinates, ignoring odometry error: from the HIVE's center in
+     * the robot's own coordinates (TurretConstants.HIVE_CENTER_X / Y, written for red; blue's turned half a turn).
+     */
     double[] priorPosition(Cell cell, boolean isRaised) {
+        Pose center = alliance.fromRed(new Pose(HIVE_CENTER_X, HIVE_CENTER_Y, 0));
         double far = Math.toRadians(FAR_WALL_DIRECTION_DEG);
         double farX = Math.cos(far), farY = Math.sin(far);
         // Facing the field from the audience, blue is on the right: rotate "far" by -90 degrees.
@@ -442,14 +453,18 @@ public class HiveTracker {
         double end = cell == Cell.SCORING ? 1 : -1;
         double reach = isRaised ? RAISED_CELL_REACH : LOWERED_CELL_REACH;
         return new double[]{
-                FIELD_CENTER_X + side * HIVE_SIDE_OFFSET * blueX + end * reach * farX,
-                FIELD_CENTER_Y + side * HIVE_SIDE_OFFSET * blueY + end * reach * farY
+                center.x() + side * HIVE_SIDE_OFFSET * blueX + end * reach * farX,
+                center.y() + side * HIVE_SIDE_OFFSET * blueY + end * reach * farY
         };
     }
 
-    /** Field position (x, y) of the raised CELL's opening center, including the camera correction. */
+    /**
+     * Field position (x, y) of the raised CELL's opening center: where TurretConstants puts it, plus the camera's
+     * correction only with CAMERA_CORRECTION on.
+     */
     public double[] aimPoint() {
         double[] p = priorPosition(raised, true);
+        if (!CAMERA_CORRECTION) return p;
         return new double[]{p[0] + correctionX, p[1] + correctionY};
     }
 
@@ -473,11 +488,12 @@ public class HiveTracker {
     /**
      * Hands part of the correction over to the robot pose: returns the field shift {dx, dy} the pose should get
      * (at most {@code maxStep} inches) and removes it from the correction, so the aim point stays where it was.
-     * Null if the pose should not move ({@link TurretConstants#CORRECT_POSE} off, nothing measured yet, or a
-     * correction over {@link TurretConstants#MAX_POSE_CORRECTION_IN}).
+     * Null if the pose should not move ({@link TurretConstants#CAMERA_CORRECTION} or
+     * {@link TurretConstants#CORRECT_POSE} off, nothing measured yet, or a correction over
+     * {@link TurretConstants#MAX_POSE_CORRECTION_IN}).
      */
     double[] takePoseCorrection(double maxStep) {
-        if (!CORRECT_POSE || !hasCorrection || maxStep <= 0) return null;
+        if (!CAMERA_CORRECTION || !CORRECT_POSE || !hasCorrection || maxStep <= 0) return null;
         double size = Math.hypot(correctionX, correctionY);
         if (size < 1e-3 || size > MAX_POSE_CORRECTION_IN) return null;
         double scale = Math.min(1.0, maxStep / size);

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems.turret;
 
+import org.firstinspires.ftc.teamcode.auto.FieldPoses;
+
 /**
  * Every tunable number for the turret lives here. Units: inches, degrees, seconds unless noted.
  *
@@ -145,9 +147,14 @@ public final class TurretConstants {
     // The HIVE frame is anchored at field center. Each alliance's HIVE is a seesaw with a CELL at each end;
     // exactly one CELL is raised. AprilTag cluster origins sit at the center of each CELL opening.
     // The positions below are estimates from the manual drawings; the camera correction absorbs the error.
-    /** Field center in Pedro coordinates. */
-    public static double FIELD_CENTER_X = 72.0;
-    public static double FIELD_CENTER_Y = 72.0;
+    /**
+     * The HIVE's center in the robot's own (Pedro) coordinates, written for RED; blue's is red's turned half a turn
+     * around (72, 72) (Alliance.fromRed). Not (72, 72): the real field is 141.2 in., and the robot's coordinates
+     * count from where it starts, so this is FieldPoses.HIVE_CENTER_X / Y = (71.5, 70.6), measured 2026-12-16. With
+     * CAMERA_CORRECTION off the turret aims only by this, the CELL offsets below and the Pinpoint pose.
+     */
+    public static double HIVE_CENTER_X = FieldPoses.HIVE_CENTER_X;
+    public static double HIVE_CENTER_Y = FieldPoses.HIVE_CENTER_Y;
     /**
      * Pedro-frame direction (deg) pointing from the audience toward the far wall (the "SCORING" CELL side).
      * 90 assumes the Pedro field picture is drawn with the audience at the bottom and red on the left.
@@ -194,10 +201,18 @@ public final class TurretConstants {
     /** ...unless this many outliers in a row agree (e.g. odometry got bumped), then snap to it. */
     public static int OUTLIER_FRAMES_TO_RESET = 4;
 
-    // ---------------- Camera correction -> Pedro pose ----------------
-    // The filtered correction is moved into the Pedro pose a little at a time, so paths (not only the turret's
-    // aim) use it. Needs CorrectedLocalizer in Constants.create(); without it the correction only moves the aim.
-    /** false = use the correction for aiming only and never touch the Pedro pose. */
+    // ---------------- Camera correction -> aim and Pedro pose ----------------
+    /**
+     * false (the team's choice, 2026-12-16): the turret camera only says which CELL is raised. Nothing it sees moves
+     * the turret's aim or the robot's pose, in every OpMode (auto, TeleOp, the tests): the turret aims from the
+     * Pinpoint pose at HIVE_CENTER_X / Y. If the aim is off in TeleOp, driver 2 trims it or locks the turret
+     * forward (TeleOpControls). true: each sighting also corrects the aim, and with CORRECT_POSE the pose.
+     */
+    public static boolean CAMERA_CORRECTION = false;
+    // With CAMERA_CORRECTION on, the filtered correction is moved into the Pedro pose a little at a time, so paths
+    // (not only the turret's aim) use it. Needs CorrectedLocalizer in Constants.create(); without it the correction
+    // only moves the aim.
+    /** false = use the correction for aiming only and never touch the Pedro pose. Only with CAMERA_CORRECTION on. */
     public static boolean CORRECT_POSE = true;
     /** Fastest the camera may move the Pedro pose, so a correction never makes a path jerk. */
     public static double POSE_CORRECTION_IN_PER_SEC = 6.0;

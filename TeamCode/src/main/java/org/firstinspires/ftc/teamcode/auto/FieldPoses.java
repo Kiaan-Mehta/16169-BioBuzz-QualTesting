@@ -70,6 +70,13 @@ public final class FieldPoses {
      * on the FLOWER's pipes (3.34 in. out), and missed it (2026-12-15).
      */
     public static final double SCORING_FLOWER_X = START_SEAM_X + 0.4;
+    /**
+     * Where the HIVE's center really is in the robot's own coordinates (they start from where it was placed): the
+     * real field's center, FIELD_IN / 2 out from the start wall, and across, the real one plus how far the start's
+     * seam really is from 48 (two TILEs of FIELD_IN / 6: 47.07 in.). (71.5, 70.6), not (72, 72). The tuned spot
+     * (TUNED_SHOT) is measured from it. The turret aims at TurretConstants' CELL positions plus the camera's correction.
+     */
+    public static final double HIVE_CENTER_X = FIELD_IN / 2 + START_SEAM_X - 2 * FIELD_IN / 6, HIVE_CENTER_Y = FIELD_IN / 2;
 
     // ---- scoring-side FLOWER (far wall, on the B/C seam): dropdown pickup, then back straight out (-y)
     public static final Pose SCORING_FLOWER_LINEUP = pose(SCORING_FLOWER_X, 118.995, 90);
@@ -98,16 +105,17 @@ public final class FieldPoses {
     // ---- end of auto (visualizer Path 12 ended at y 91.7; the old auto parked at (12, 108))
     /**
      * The tuned shot: straight ahead of the start, facing the far wall, where the turret pivot is exactly
-     * TUNED_SHOT_DISTANCE_IN from the near CELL's opening, a row of the shot table (FlywheelConstants.TABLE_DISTANCE_IN:
-     * 24, 36, 44, 60), so the shot is the table's own and not a blend of two rows. 13.8 in. ahead of the start. The
-     * preload volley goes from here (AutoBlocks.FIRST_SHOT_TUNED; from the wall, 58 in. off, it wasn't accurate,
+     * TUNED_SHOT_DISTANCE_IN from the near CELL's opening (where it really is, HIVE_CENTER_X / Y), a row of the shot
+     * table (FlywheelConstants.TABLE_DISTANCE_IN: 24, 36, 44, 60), so the shot is the table's own and not a blend of
+     * two rows. 36 in. (2026-12-16, the team's pick; 44 on 2026-12-15): (54.79, 27.3), 20.3 in. ahead of the start.
+     * The preload volley goes from here (AutoBlocks.FIRST_SHOT_TUNED; from the wall, 58 in. off, it wasn't accurate,
      * 2026-12-15), and so does the last volley when it is for the near CELL and there's time (TUNED_LAST_SHOT), and a
      * missed TIP's second try. Until 2026-12-15 it was 6 in. ahead of the start (52 in., between two rows).
      */
-    public static final double TUNED_SHOT_DISTANCE_IN = 44;
+    public static final double TUNED_SHOT_DISTANCE_IN = 36;
     /** The near CELL's opening when it is up (TurretConstants: 12.75 in. toward our wall, 8.8 toward the audience from
-     *  the field center) and the turret pivot, 1.29 in. behind the wheel center (TurretConstants.TURRET_OFFSET_X). */
-    private static final double NEAR_CELL_X = 72 - 12.75, NEAR_CELL_Y = 72 - 8.8, PIVOT_BEHIND = 1.29;
+     *  the HIVE's center) and the turret pivot, 1.29 in. behind the wheel center (TurretConstants.TURRET_OFFSET_X). */
+    private static final double NEAR_CELL_X = HIVE_CENTER_X - 12.75, NEAR_CELL_Y = HIVE_CENTER_Y - 8.8, PIVOT_BEHIND = 1.29;
     public static final Pose TUNED_SHOT = pose(START.x(), NEAR_CELL_Y + PIVOT_BEHIND
             - Math.sqrt(TUNED_SHOT_DISTANCE_IN * TUNED_SHOT_DISTANCE_IN - Math.pow(NEAR_CELL_X - START.x(), 2)), 90);
 

@@ -35,6 +35,17 @@ red wall, not 48: everything the robot does is measured from where it starts, so
 and the code allows for it where it does (below). Starting at the near edge of the tabs instead moves every path about
 0.4 in. toward the red wall.
 
+**Odometry only: the camera just says which CELL is up** (`TurretConstants.CAMERA_CORRECTION`, off, 2026-12-16, for
+every OpMode). The camera used to correct the turret's aim and, a little at a time, the robot's pose from where it saw
+the HIVE, so the paths followed what it saw and the same auto drove differently each run (at the first FLOWER it once
+slid left instead of going in, the next time it went in further left). Now nothing it sees moves the aim or the pose:
+the turret aims from the Pinpoint's pose at where the HIVE really is in the robot's own coordinates
+(`TurretConstants.HIVE_CENTER_X / Y` = `FieldPoses.HIVE_CENTER_X / Y` = (71.5, 70.6): the real field's center from where
+the robot started, not (72, 72)), and the camera still says which CELL is up (TIPs, the HIVE tip check, a missed TIP's
+retry). The tuned spot is measured from the same center. TeleOp works the same way. Auto's own
+`AutoBlocks.CAMERA_CORRECTS` did this for auto only that day and was folded into the TurretConstants switch. On: as
+before (with `CORRECT_POSE` also moving the pose). Start the robot square on its spot: everything follows from it now.
+
 **The real field's far wall** (`FieldPoses.FIELD_IN`, 141.2). The robot's y is true from the wall it starts against (the
 audience wall for red, the far wall for blue), so the wall across from it is at 141.2, not 144. The far FLOWER's stop
 (`wedgeToWall`) uses that: with 144 the dropdown went in to 0.2 in. from the real wall, 2 in. deeper than at the
@@ -178,16 +189,18 @@ Since 2026-12-13 a volley only goes from in front of the up CELL's opening (`Hiv
 `SHOOT_MAX_SIDE_DEG`): the alliance FLOWER only, the GARDEN only and the middle only had nowhere to shoot their
 load on the way to PARK, so they left the menu.
 
-**The tuned spot** (`FieldPoses.TUNED_SHOT`, 2026-12-15): straight ahead of the start, facing the far wall, 13.8 in.
-out (54.79, 20.72), where the turret pivot is exactly 44 in. from the near CELL's opening, a row of the shot table
-(`FlywheelConstants.TABLE_DISTANCE_IN` 24 / 36 / 44 / 60; `FieldPoses.TUNED_SHOT_DISTANCE_IN` picks the row). Until
-2026-12-15 it was 6 in. off the wall (52 in., between two rows).
+**The tuned spot** (`FieldPoses.TUNED_SHOT`): straight ahead of the start, facing the far wall, 20.3 in. out
+(54.79, 27.3), where the turret pivot is exactly 36 in. from the near CELL's opening (2026-12-16; 44 the day before), a
+row of the shot table (`FlywheelConstants.TABLE_DISTANCE_IN` 24 / 36 / 44 / 60; `FieldPoses.TUNED_SHOT_DISTANCE_IN`
+picks the row), measured to where the HIVE really is (below). Until 2026-12-15 it was 6 in. off the wall (52 in.,
+between two rows).
 
 - **The preload goes from there** (`AutoBlocks.FIRST_SHOT_TUNED`, on; stop-then-shoot only): the robot drives straight
-  ahead to it (`START_TO_TUNED_SHOT`), slows for the last 10 in., lets itself stop, waits until it has been still
-  for 0.15 s, holds there and shoots, then goes on to the first pickup from there (`TUNED_SHOT_TO_*`). From the wall
-  (58 in. out) the preload wasn't accurate. It shoots standing about 0.5 in. past the spot (sim; the shot table goes
-  by the real distance). Costs about 0.8 s (the flywheel spins up on the way). Off: from the start, as before.
+  ahead to it (`START_TO_TUNED_SHOT`), slows to 15 in/s for the last 10 in., lets itself stop, waits until it has been
+  still for 0.1 s, holds there and shoots, then goes on to the first pickup from there (`TUNED_SHOT_TO_*`). From the
+  wall (58 in. out) the preload wasn't accurate. In the sim it fires 1.14 s after START standing 1.1 in. past the spot
+  (the shot table goes by the real distance); the flywheel's spin-up is most of that time, so driving in faster only
+  lands it further past. Off: from the start, as before.
 - **The last volley too** (`AutoBlocks.TUNED_LAST_SHOT`, on): when the last load is for the near CELL and there's time,
   the robot drives there, stops the same way, shoots, then parks: the autos ending at the GARDEN shot from its corner
   before, 43 deg to the side and 72 in. away.
@@ -349,9 +362,12 @@ FLOWER or the wall it hangs on. What the autos do about that:
   Before this, raising it at the alliance FLOWER grab swung it 0.6 in. past the wall line.
 - **Slow at the end.** The pickup does the last 5 in. at 10 in/s (`FLOWER_END_IN`, `FLOWER_END_SPEED`; 5 in/s until
   2026-12-14), so it stops on the grab point (was 1.2-2 in. into the wall before this).
-- **Straight in, then press.** Arriving lined up with the dropdown already down and no longer sliding sideways, it
-  drives straight in without stopping at the line-up point (`FLOWER_STRAIGHT_IN`). It goes in until the lowered
-  dropdown's front edge is `FLOWER_WEDGE_GAP_IN` / `ALLIANCE_FLOWER_WEDGE_GAP_IN` (3 in., both FLOWERs) from the wall by
+- **Line up, straight in, then press.** Every FLOWER the same way (2026-12-16): it lines up on the FLOWER's line with
+  the dropdown going down, then drives straight in. Going in without the stop (`FLOWER_STRAIGHT_IN`, now off) hung on
+  how it arrived, so one run could go in straight and the next line up first. The match log says which and why
+  (`in straight: ...` / `line up first: 0.9 in. off its line, 0 deg off, sliding 12 in/s, dropdown down`). It goes in
+  until the lowered dropdown's front edge is `ALLIANCE_FLOWER_WEDGE_GAP_IN` (3 in.) / `FLOWER_WEDGE_GAP_IN` (2 in. from
+  the real far wall) from the wall by
   odometry: the drive in itself ends 0.75 in. short of that (`FLOWER_STOP_SHORT_IN`, where the drawn grab point is
   deeper) and the hold eases in the rest, pressing at most `FLOWER_PUSH_POWER` (0.25) if the FLOWER stops it short and
   nothing at the stop, for `FLOWER_HOLD_SEC` (1.0 s) or until the count reads 4 (`driveAlong`: its own position

@@ -255,6 +255,14 @@ public class Turret {
                 && Math.abs(commandedRad - measuredRad) < Math.toRadians(ON_TARGET_TOLERANCE_DEG);
     }
 
+    /**
+     * Ready to shoot wherever it is pointed, in any mode (tracking, or locked at a fixed angle in TeleOp): the
+     * command inside the travel and the turret within ON_TARGET_TOLERANCE_DEG of it.
+     */
+    public boolean isSettled() {
+        return reachable && Math.abs(commandedRad - measuredRad) < Math.toRadians(ON_TARGET_TOLERANCE_DEG);
+    }
+
     /** Degrees between where the turret is told to point and where it is (feedback, or the slew model). */
     public double aimErrorDegrees() {
         return Math.toDegrees(Math.abs(commandedRad - measuredRad));
@@ -320,7 +328,11 @@ public class Turret {
         }
         telemetry.addData("Raised CELL", "%s (camera confirmed: %b)", tracker.raisedCell(), tracker.hasSeenHive());
         telemetry.addData("Aim point", "(%.1f, %.1f)  dist %.1f  lead %.1f in", aim[0], aim[1], targetDistance, lead);
-        telemetry.addData("Camera correction (not yet in pose)", "(%.1f, %.1f)", corr[0], corr[1]);
+        if (CAMERA_CORRECTION) {
+            telemetry.addData("Camera correction (not yet in pose)", "(%.1f, %.1f)", corr[0], corr[1]);
+        } else {
+            telemetry.addData("Camera correction", "off: odometry aim, camera only picks the raised CELL");
+        }
         telemetry.addData("Last sighting", "%s  h=%.1f in  %d%% tags  %.1fs ago",
                 tracker.lastSeenCell(), tracker.lastSeenHeight(), tracker.lastPercentFound(), tracker.secondsSinceSeen());
         telemetry.addData("Camera", tracker.cameraState());

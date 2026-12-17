@@ -56,7 +56,7 @@ public final class FlywheelConstants {
     public static double MIN_POWER = -0.1;
 
     /** The wheel must be within this of its target... */
-    public static double READY_TOLERANCE_RPM = 50.0;
+    public static double READY_TOLERANCE_RPM = 100;
     /** ...for this long (and the hood must have arrived) before {@code isReady()} says go. */
     public static double READY_TIME_SEC = 0.1;
 
