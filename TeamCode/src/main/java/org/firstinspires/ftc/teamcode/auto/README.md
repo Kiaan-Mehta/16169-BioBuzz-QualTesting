@@ -123,7 +123,12 @@ load on the way to PARK, so they left the menu.
 **The modular autos, 2026-12-17** (the team compares them with the NON-MODULAR HogRider; nothing below changes that one,
 and the sim runs it byte for byte as before). Later the same day the team turned the far tuned spot back OFF
 (`FAR_TUNED_SHOTS = false`: the first FLOWER's load is shot on the way to the far FLOWER again) and made HogRider
-AF > SF: it shoots the far FLOWER's load and parks, no GARDEN. The other changes below stay.
+AF > SF: it shoots the far FLOWER's load and parks, no GARDEN. The other changes below stay. Then (same evening) the
+team asked for the far spot for the SECOND volley only (`SECOND_VOLLEY_FAR_TUNED`, on): the first pickup's load is shot
+from `FAR_TUNED_SHOT` on the way to the next pickup; every other volley stays where it was (the preload from the tuned
+spot, the far FLOWER's load backing out of it, then PARK). It needs `SECOND_VOLLEY_FAR_EXTRA_SEC` (2.5 s) spare over
+what the plan still needs after that pickup, or it shoots on the way as before: in the sim HogRider uses the far spot
+up to an 8 s start delay (parks at 20.5 s with none, was 19.3) and runs exactly as before from 8.5 s.
 
 - **Far-CELL loads from the far tuned spot** (`FieldPoses.FAR_TUNED_SHOT`, `AutoBlocks.FAR_TUNED_SHOTS`): the tuned spot
   turned over to the other side of the HIVE, (54.79, 113.9) facing the audience, 36 in. from the far CELL's opening, so

@@ -2131,10 +2131,34 @@ public class AutoBlocks {
      */
     public static boolean FAR_TUNED_SHOT_BEFORE_GARDEN = false;
 
-    /** A volley for the far CELL is due ({@code onBoard} planned): shoot it from FAR_TUNED_SHOT. */
-    private boolean farSpotDue(int onBoard) {
-        return FAR_TUNED_SHOTS && modular && !SHOOT_WHILE_DRIVING && (shooting() || PATHS_ONLY) && !parkOnly
+    /**
+     * ON (2026-12-17, the team: "the only thing I want changed is the second shooting position, to the 36 in. spot on
+     * the other side"): the SECOND volley only, the first pickup's load (HogRider: the alliance FLOWER's), is shot from
+     * FieldPoses.FAR_TUNED_SHOT on the way to the next pickup, as FAR_TUNED_SHOTS would; every other volley stays where
+     * it was (the preload from TUNED_SHOT; the far FLOWER's load backing out of it, then PARK). Only with time for the
+     * detour: at least SECOND_VOLLEY_FAR_EXTRA_SEC spare over what the plan still needs after that pickup (restAfter);
+     * else the second volley goes from where the leg allows, exactly as with this off. Off: as before.
+     */
+    public static boolean SECOND_VOLLEY_FAR_TUNED = true;
+    /**
+     * Spare time the far spot needs (s): from the alliance FLOWER to PARK it takes 13.5 s instead of 12.3 (sim), and
+     * the plan counts 12 (restAfter), so 1.5 s plus ~1 s for a slower robot. With 1.5, a 9 s start delay took the
+     * detour and missed PARK (sim); with 2.5 the far spot is used up to an 8 s start delay, and from 8.5 s it shoots on
+     * the way exactly as before.
+     */
+    public static double SECOND_VOLLEY_FAR_EXTRA_SEC = 2.5;
+
+    /** A volley for the far CELL is due ({@code onBoard} planned) and {@code allowed}: shoot it from FAR_TUNED_SHOT. */
+    private boolean farSpotDue(int onBoard, boolean allowed) {
+        return allowed && modular && !SHOOT_WHILE_DRIVING && (shooting() || PATHS_ONLY) && !parkOnly
                 && planned(onBoard) > 0 && hive.canShootFrom(paths.pose(FieldPoses.FAR_TUNED_SHOT));
+    }
+
+    /** SECOND_VOLLEY_FAR_TUNED: the volley on the way to pickup {@code i} is the second, with time for the detour. */
+    private boolean secondVolleyAtFarSpot(int i) {
+        if (!SECOND_VOLLEY_FAR_TUNED || i != 1) return false;
+        if (PATHS_ONLY || restAfter == null || restAfter.length == 0) return true;
+        return spareMs(0) / 1000 >= SECOND_VOLLEY_FAR_EXTRA_SEC + failedTipExtra() + forcedExtra();
     }
 
     /**
@@ -2177,7 +2201,7 @@ public class AutoBlocks {
                     Commands.instant(() -> { if (kept < 0) kept = 0; }), // it fired: empty (no volley on the next leg)
                     dropEarlyFor(p), shootDuring(onBoard, fromFar), // (a volley it held is tried again on the way)
                     Commands.conditional(() -> mustSkipPickup(p), skip, pickup));
-            piece = Commands.conditional(() -> farSpotDue(onBoard), viaFar, piece);
+            piece = Commands.conditional(() -> farSpotDue(onBoard, FAR_TUNED_SHOTS || secondVolleyAtFarSpot(i)), viaFar, piece);
         }
         Command main;
         if (i == order.length - 1 && order.length > 1 && lastNeeds != null) {
@@ -2480,7 +2504,7 @@ public class AutoBlocks {
                     && hive.canShootFrom(paths.pose(FieldPoses.TUNED_SHOT)), tunedShot(balls, there), go);
         Leg far = Leg.between(from, FieldPoses.FAR_TUNED_SHOT);
         if (far != null && Leg.between(FieldPoses.FAR_TUNED_SHOT, FieldPoses.PARK) != null) // ...and for the far CELL (FAR_TUNED_SHOTS)
-            go = Commands.conditional(() -> farSpotDue(balls), sequential(
+            go = Commands.conditional(() -> farSpotDue(balls, FAR_TUNED_SHOTS), sequential(
                     shootFromTunedSpot(balls, far, 0, FAR_TUNED_PARK_SEC),
                     Commands.instant(() -> { parkOnly = true; parkOnlyWhy = "far tuned shot done"; }),
                     toPark(FieldPoses.FAR_TUNED_SHOT, 0, null, true)), go);

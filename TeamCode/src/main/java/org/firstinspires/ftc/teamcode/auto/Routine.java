@@ -34,7 +34,7 @@ public enum Routine {
     // (2026-12-17, the team: HogRider shoots the far FLOWER's load and parks; no GARDEN. It is AF > SF now, the same
     // as AF_SF below; the GARDEN's version was AF, SF, GDN with need(12, 12), need(7.5, 7),
     // rest(moving(18.5, 12, 7.5), stopped(19.5, 12, 7)).)
-    HOG_RIDER("2 tips: AF > SF (HogRider)", "alliance FLOWER, far FLOWER, then park (no GARDEN); shots: near (tip), far, far (tip); sim 15.3 s, start delay up to 13.5 s",
+    HOG_RIDER("2 tips: AF > SF (HogRider)", "alliance FLOWER, far FLOWER, then park (no GARDEN); shots: near (tip), far (far tuned spot), far (tip); sim 20.5 s",
             need(11, 12), need(4.5, 4.5), rest(moving(11, 4.5), stopped(12, 4.5)), AF, SF),
     AF_SF("2 tips: AF > SF", "alliance FLOWER, far FLOWER; shots: near (tip), far, far (tip); sim 15.3 s, start delay up to 13.5 s",
             need(11, 12), need(4.5, 4.5), rest(moving(11, 4.5), stopped(12, 4.5)), AF, SF),
