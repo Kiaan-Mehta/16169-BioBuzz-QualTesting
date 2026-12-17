@@ -41,8 +41,11 @@ the HIVE, so the paths followed what it saw and the same auto drove differently 
 slid left instead of going in, the next time it went in further left). Now nothing it sees moves the aim or the pose:
 the turret aims from the Pinpoint's pose at where the HIVE really is in the robot's own coordinates
 (`TurretConstants.HIVE_CENTER_X / Y` = `FieldPoses.HIVE_CENTER_X / Y` = (71.5, 70.6): the real field's center from where
-the robot started, not (72, 72)), and the camera still says which CELL is up (TIPs, the HIVE tip check, a missed TIP's
-retry). The tuned spot is measured from the same center. TeleOp works the same way. Auto's own
+the robot started, not (72, 72)), and in TeleOp the camera still says which CELL is up. In auto it doesn't (`AutoBlocks.CAMERA_SETS_RAISED`, off,
+2026-12-17): the plan's count decides, so a missed TIP's retry and the HIVE tip check never fire. With it on, the
+camera seeing the near CELL still up after the preload (a miss or a misread), once the robot faced the HIVE after the
+alliance FLOWER, made HogRider skip the far volley and drive `SCORING_FLOWER_TO_TUNED_SHOT` down the middle to shoot it
+again, then back to the far FLOWER. The tuned spot is measured from the same center. TeleOp works the same way. Auto's own
 `AutoBlocks.CAMERA_CORRECTS` did this for auto only that day and was folded into the TurretConstants switch. On: as
 before (with `CORRECT_POSE` also moving the pose). Start the robot square on its spot: everything follows from it now.
 

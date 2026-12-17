@@ -206,6 +206,16 @@ public class AutoBlocks {
      */
     public static boolean CHECK_TIPS = false;
     /**
+     * Off (2026-12-17): in auto the turret camera decides nothing. Which CELL is up follows the plan's count alone
+     * (HiveSide: a volley that should TIP the HIVE switches the CELL), as the aim and the pose already follow odometry
+     * alone (TurretConstants.CAMERA_CORRECTION). With it on, the camera seeing the old CELL still up (a missed TIP,
+     * or a misread) made HogRider skip the far FLOWER's volley, then drive SCORING_FLOWER_TO_TUNED_SHOT down the middle
+     * under the HIVE to shoot it again and back (sim: whenever the answer came 3-8 s after the preload, i.e. once the
+     * robot had turned from the alliance FLOWER to face the HIVE; 8 s late it also cut the far volley off mid-feed and
+     * missed PARK). On: the camera sets the raised CELL as before, and CHECK_TIPS can work.
+     */
+    public static boolean CAMERA_SETS_RAISED = false;
+    /**
      * Refill time checks (seconds): taking each pickup from where it starts (sim: a FLOWER 1.5-2 s when the intake
      * current reads 4, up to ~3 s holding the whole FLOWER_HOLD_SEC; the GARDEN 0.6-1.4 s; the middle ~2 s; rounded
      * up), and what a refill keeps in hand on top of the drive estimate (Router's rough model), the volley on the way
@@ -2034,7 +2044,7 @@ public class AutoBlocks {
 
     /** {@link #CHECK_TIPS} and shooting for real. */
     private static boolean tipCheckOn() {
-        return CHECK_TIPS && shooting();
+        return CHECK_TIPS && CAMERA_SETS_RAISED && shooting();
     }
 
     /**
