@@ -2118,8 +2118,10 @@ public class AutoBlocks {
      * stops on the spot (ontoSpot), shoots, then drives on (Leg FAR_TUNED_SHOT_TO_*). Off: from where the leg allows, as
      * before (the exit shot). The volley there is cut off once FAR_TUNED_PARK_SEC of AUTO are left (the drive to PARK
      * from there: Leg FAR_TUNED_SHOT_TO_PARK, ~1.4 s planned).
+     * OFF since 2026-12-17 (the team, after trying it: back to shooting the first FLOWER's load on the way to the far
+     * FLOWER, as before). The legs and the spot stay for turning it back on.
      */
-    public static boolean FAR_TUNED_SHOTS = true;
+    public static boolean FAR_TUNED_SHOTS = false;
     public static double FAR_TUNED_PARK_SEC = 3.0;
     /**
      * Off: a far-CELL load on the way to the GARDEN (HogRider's far FLOWER load) is shot from where the leg allows, as

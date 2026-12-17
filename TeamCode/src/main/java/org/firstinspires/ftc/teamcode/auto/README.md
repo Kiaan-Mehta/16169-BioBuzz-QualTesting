@@ -109,7 +109,7 @@ see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
-| 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 29.2 s |
+| 2 tips: AF > SF (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → PARK (no GARDEN since 2026-12-17; the same as `AF_SF`) | 15.3 s | 16.2 s |
 | 2 tips, NON-MODULAR: GDN backup > AF > SF (Auto type NON-MODULAR) | `HOG_RIDER_FIXED` | GARDEN → alliance FLOWER → far FLOWER, one fixed list (always stops to shoot) | 27.3 s | 27.3 s |
 | 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 15.3 s | 16.2 s |
 | 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 15.4 s | 17.0 s |
@@ -121,7 +121,9 @@ Since 2026-12-13 a volley only goes from in front of the up CELL's opening (`Hiv
 load on the way to PARK, so they left the menu.
 
 **The modular autos, 2026-12-17** (the team compares them with the NON-MODULAR HogRider; nothing below changes that one,
-and the sim runs it byte for byte as before):
+and the sim runs it byte for byte as before). Later the same day the team turned the far tuned spot back OFF
+(`FAR_TUNED_SHOTS = false`: the first FLOWER's load is shot on the way to the far FLOWER again) and made HogRider
+AF > SF: it shoots the far FLOWER's load and parks, no GARDEN. The other changes below stay.
 
 - **Far-CELL loads from the far tuned spot** (`FieldPoses.FAR_TUNED_SHOT`, `AutoBlocks.FAR_TUNED_SHOTS`): the tuned spot
   turned over to the other side of the HIVE, (54.79, 113.9) facing the audience, 36 in. from the far CELL's opening, so
@@ -504,12 +506,11 @@ a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
 2. Pick up from the alliance FLOWER (the dropdown goes down while it lines up)
 3. Back out and drive to the far FLOWER, shooting those into the far CELL once across the middle
 4. Pick up from the far FLOWER
-5. Back out and drive down the side (not through the middle) to the GARDEN, shooting those into the far CELL on the
-   way (this tips the HIVE)
-6. Line up beside the red wall facing the audience wall and drive straight into the GARDEN, all 4 POLLEN across the
-   front of the intake (skipped if AUTO is running late)
-7. Back out toward PARK, shooting those into the near CELL before it crosses the middle (it slows down for that),
-   then park (if time is short, it shoots from where it is, but only if it can reach the up CELL)
+5. Back out and drive to PARK, shooting those into the far CELL on the way (this tips the HIVE), and park
+
+Until 2026-12-17 it then went on to the GARDEN and shot that load into the near CELL from the tuned spot; the team
+dropped that ("shoot and park"). For it back: `HOG_RIDER(..., AF, SF, GDN)` with the time checks in the comment
+above it in `Routine.java`, and `HOG` in `tools/autosim/pick.py`.
 
 **The non-modular HogRider** (init menu "Auto type: NON-MODULAR", `HOG_RIDER_FIXED`, `HogRiderFixed.java`) is one
 fixed list instead of a plan from `AutoBlocks.plan()`, so every run does the same thing in the same order. It uses
@@ -542,7 +543,7 @@ Every other auto is the same four pickups in a different order or with some left
 | GDN | GARDEN (audience-side corner) | head on: line up beside the red wall facing the audience wall, drive straight in with all 4 across the intake; the next leg backs out |
 
 `Routine.java` holds one line per auto, e.g.
-`HOG_RIDER(..., AF, SF, GDN)` (see the file for its time checks).
+`HOG_RIDER(..., AF, SF)` (see the file for its time checks).
 `AutoBlocks.plan()` turns that into the full routine with one rule: shoot the preload on the way to the first
 pickup, each load on the way to the next pickup, and the last load on the way to PARK, each into the up CELL as
 above. The two `need(...)` values are time checks: skip the last pickup (then park from the one before), or shoot
