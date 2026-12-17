@@ -54,9 +54,10 @@ public enum Routine {
     }),
 
     // Written by hand (kept by tools/autosim's emit_routines.py, which only rewrites the list above PATH_TEST)
-    HOG_RIDER_FIXED("2.5 tips, FIXED: AF > SF > GDN (HogRider, no decisions)",
-            "HogRider as one fixed list (HogRiderFixed): preload from 36 in., alliance FLOWER, far FLOWER, GARDEN head on, "
-                    + "PARK; shots: near (tip), far, far (tip), near, all standing; no time checks, retries or skips",
+    // The init menu's "Auto type: NON-MODULAR" runs this (BioBuzzAuto.NON_MODULAR); the routine list skips it.
+    HOG_RIDER_FIXED("2 tips, NON-MODULAR: GDN backup > AF > SF (HogRider, no decisions)",
+            "fixed list, odometry only (HogRiderFixed): preload and GARDEN both into the near CELL from the 36 in. spot "
+                    + "(backup for its TIP), alliance FLOWER and far FLOWER into the far CELL, PARK; no camera, time checks, retries or skips",
             HogRiderFixed::build);
 
     public final String label;

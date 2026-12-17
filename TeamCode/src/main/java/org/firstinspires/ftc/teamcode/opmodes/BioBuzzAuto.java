@@ -25,7 +25,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * ({@link FieldPoses}, {@link org.firstinspires.ftc.teamcode.auto.Leg}) and rotated for BLUE by
  * {@link Alliance#fromRed}.
  *
- * During init, gamepad 1 picks the routine ({@link Routine}), a start delay, PATHS ONLY (drives the paths and nothing
+ * During init, gamepad 1 picks the auto type (MODULAR / NON-MODULAR, {@link #NON_MODULAR}), the routine ({@link Routine}), a start delay, PATHS ONLY (drives the paths and nothing
  * else; see {@link AutoBlocks#PATHS_ONLY}) and how long it stops at the end of each path, SHOOTING (OFF = test mode: drives and picks up, never shoots; see
  * {@link AutoBlocks#SHOOTING}), whether to shoot on the move and the POLLEN camera:
  * D-pad up/down chooses a line, D-pad left/right changes it. The choice is remembered until the app restarts.
@@ -43,12 +43,22 @@ public abstract class BioBuzzAuto extends OpMode {
 
     // Init-menu choices; static so they carry over between matches.
     public static Routine routine = Routine.HOG_RIDER;
+    /**
+     * Init menu "Auto type" (2026-12-17, until the team picks one): MODULAR (default) runs {@link #routine}, planned by
+     * AutoBlocks.plan; NON-MODULAR runs the fixed, odometry-only HogRider (Routine.HOG_RIDER_FIXED, HogRiderFixed).
+     */
+    public static boolean NON_MODULAR = false;
+
+    /** The routine START runs: the fixed HogRider when NON_MODULAR, else the one picked. */
+    private static Routine running() {
+        return NON_MODULAR ? Routine.HOG_RIDER_FIXED : routine;
+    }
     public static double startDelaySec = 0;
     public static double MAX_DELAY_SEC = 15, DELAY_STEP_SEC = 0.5;
     /** PATHS ONLY: stop this long at the end of every path to check the robot is where the code meant it to be. */
     public static double pauseSec = 0;
     public static double MAX_PAUSE_SEC = 10, PAUSE_STEP_SEC = 0.5;
-    private static final String[] MENU = {"Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "HIVE tip check"};
+    private static final String[] MENU = {"Auto type", "Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "HIVE tip check"};
     private int menuLine = 0;
 
     private Follower follower;
@@ -86,7 +96,8 @@ public abstract class BioBuzzAuto extends OpMode {
                 + (AutoBlocks.PATHS_ONLY ? ", NO POLLEN (paths only)"
                         : AutoBlocks.SHOOTING ? ", 4 POLLEN preloaded" : ", NO POLLEN (shooting off: test mode)"));
         String[] values = {
-                routine.label,
+                NON_MODULAR ? "NON-MODULAR (fixed HogRider, odometry only)" : "MODULAR (the routine below)",
+                NON_MODULAR ? "(non-modular) " + Routine.HOG_RIDER_FIXED.label : routine.label,
                 String.format("%.1f s", startDelaySec),
                 AutoBlocks.PATHS_ONLY ? "ON  ** drives the paths only: no intake, dropdown, shooter, turret, camera grabs or camera pose correction; load no POLLEN; turn the Driver Station's 30 s timer off **" : "OFF",
                 AutoBlocks.PATHS_ONLY ? (pauseSec > 0 ? String.format("%.1f s at the end of every path", pauseSec) : "0 s (no stops)") : "(paths only)",
@@ -103,7 +114,7 @@ public abstract class BioBuzzAuto extends OpMode {
         for (int i = 0; i < MENU.length; i++) {
             telemetry.addLine((i == menuLine ? ">> " : "   ") + MENU[i] + ": " + values[i]);
         }
-        telemetry.addLine("   " + routine.description);
+        telemetry.addLine("   " + running().description);
         telemetry.addLine("D-pad up/down: choose   left/right: change");
         if (!missingLegs.isEmpty()) telemetry.addLine("!! Missing legs: " + missingLegs);
         Pose start = follower.pose();
@@ -128,25 +139,30 @@ public abstract class BioBuzzAuto extends OpMode {
 
         switch (menuLine) {
             case 0:
-                Routine[] all = Routine.values();
-                routine = all[(routine.ordinal() + dir + all.length) % all.length];
+                NON_MODULAR = !NON_MODULAR;
                 break;
             case 1:
-                startDelaySec = Math.max(0, Math.min(MAX_DELAY_SEC, startDelaySec + dir * DELAY_STEP_SEC));
+                if (NON_MODULAR) break; // the fixed HogRider has no choices
+                Routine[] all = Routine.values();
+                do routine = all[(routine.ordinal() + dir + all.length) % all.length];
+                while (routine == Routine.HOG_RIDER_FIXED); // chosen by "Auto type", not in this list
                 break;
             case 2:
-                AutoBlocks.PATHS_ONLY = !AutoBlocks.PATHS_ONLY;
+                startDelaySec = Math.max(0, Math.min(MAX_DELAY_SEC, startDelaySec + dir * DELAY_STEP_SEC));
                 break;
             case 3:
-                pauseSec = Math.max(0, Math.min(MAX_PAUSE_SEC, pauseSec + dir * PAUSE_STEP_SEC));
+                AutoBlocks.PATHS_ONLY = !AutoBlocks.PATHS_ONLY;
                 break;
             case 4:
-                AutoBlocks.SHOOTING = !AutoBlocks.SHOOTING;
+                pauseSec = Math.max(0, Math.min(MAX_PAUSE_SEC, pauseSec + dir * PAUSE_STEP_SEC));
                 break;
             case 5:
-                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                AutoBlocks.SHOOTING = !AutoBlocks.SHOOTING;
                 break;
             case 6:
+                AutoBlocks.SHOOT_WHILE_DRIVING = !AutoBlocks.SHOOT_WHILE_DRIVING;
+                break;
+            case 7:
                 AutoBlocks.CHECK_TIPS = !AutoBlocks.CHECK_TIPS;
                 break;
         }
@@ -189,11 +205,11 @@ public abstract class BioBuzzAuto extends OpMode {
                 // logging must never stop the auto
             }
         };
-        com.qualcomm.robotcore.util.RobotLog.ii("16169Auto", "START " + routine.label + (AutoBlocks.PATHS_ONLY ? " PATHS ONLY"
+        com.qualcomm.robotcore.util.RobotLog.ii("16169Auto", "START " + running().label + (AutoBlocks.PATHS_ONLY ? " PATHS ONLY"
                 : AutoBlocks.SHOOTING ? "" : " SHOOTING OFF") + " | start delay " + startDelaySec + " s");
         schedule(sequential(
                 AutoCommands.step("start delay", Commands.waitMs(startDelaySec * 1000)),
-                routine.build(blocks)));
+                running().build(blocks)));
     }
 
     @Override
@@ -205,7 +221,7 @@ public abstract class BioBuzzAuto extends OpMode {
         MatchState.saveFromAuto(follower.pose(), alliance(), robot.tracker);
 
         Pose pose = follower.pose();
-        telemetry.addData("Routine", routine.label + (AutoBlocks.PATHS_ONLY ? "   [PATHS ONLY]"
+        telemetry.addData("Routine", running().label + (AutoBlocks.PATHS_ONLY ? "   [PATHS ONLY]"
                 : AutoBlocks.SHOOTING ? "" : "   [SHOOTING OFF: test mode]"));
         telemetry.addData("Step", AutoCommands.currentStep);
         if (!AutoCommands.pauseInfo.isEmpty()) telemetry.addData("PAUSED", AutoCommands.pauseInfo);

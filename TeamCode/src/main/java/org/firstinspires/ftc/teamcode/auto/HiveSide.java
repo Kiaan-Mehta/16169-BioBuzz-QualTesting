@@ -75,6 +75,19 @@ public class HiveSide {
         this.known = tracker.raisedCell();
     }
 
+    /**
+     * A fixed routine (HogRiderFixed) says which CELL is up and how much is in it, instead of the volleys' count: the
+     * turret aims there at once, and a change of CELL counts as a TIP. The camera has no say (cameraSetsRaised off).
+     */
+    void script(Cell up, int inIt) {
+        if (up != known) tips++;
+        tracker.setRaisedCell(up);
+        known = up;
+        count = inIt;
+        failsSeen = tracker.failedTips();
+        failed = false;
+    }
+
     /** The CELL on our starting side (up at the start). */
     public Cell nearCell() {
         return HiveTracker.startingRaisedCell(alliance);

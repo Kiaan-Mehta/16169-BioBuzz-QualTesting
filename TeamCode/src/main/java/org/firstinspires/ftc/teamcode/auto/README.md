@@ -4,6 +4,7 @@
 
 | Line | D-pad left/right changes |
 |---|---|
+| Auto type | MODULAR (default) = the routine on the next line, planned by `AutoBlocks.plan()`. NON-MODULAR = the fixed HogRider (`HOG_RIDER_FIXED`, below): the same every run, odometry only. Both stay until the team picks one |
 | Routine | HogRider (default) and the 10 other autos below, plus Path test |
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
 | Paths only | ON = drive the routine's paths, turns and waits and nothing else: no intake, dropdown, flywheel, turret, feeding, FLOWER hold, count checks, retries or camera grabs, and volleys are skipped without waiting. The robot makes the same decisions as in a match, so it drives the same legs. Load no POLLEN. The Driver Station says PATHS ONLY on the routine line |
@@ -109,7 +110,7 @@ see `tools/autosim`): time the real robot.
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
 | 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 23.8 s |
-| 2.5 tips, FIXED: AF > SF > GDN (HogRider, no decisions) | `HOG_RIDER_FIXED` | the same, as one fixed list (always stops to shoot) | 23.7 s | 23.7 s |
+| 2 tips, NON-MODULAR: GDN backup > AF > SF (Auto type NON-MODULAR) | `HOG_RIDER_FIXED` | GARDEN → alliance FLOWER → far FLOWER, one fixed list (always stops to shoot) | 27.3 s | 27.3 s |
 | 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 15.3 s | 16.2 s |
 | 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 15.4 s | 17.0 s |
 | 1.5 tips: SF | `SF_ONLY` | far FLOWER | 9.5 s | 9.5 s |
@@ -483,23 +484,26 @@ a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
 7. Back out toward PARK, shooting those into the near CELL before it crosses the middle (it slows down for that),
    then park (if time is short, it shoots from where it is, but only if it can reach the up CELL)
 
-**HogRider, fixed** (`HOG_RIDER_FIXED`, `HogRiderFixed.java`) is the same auto written out step by step instead of
-planned by `AutoBlocks.plan()`, so every run does the same thing in the same order:
+**The non-modular HogRider** (init menu "Auto type: NON-MODULAR", `HOG_RIDER_FIXED`, `HogRiderFixed.java`) is one
+fixed list instead of a plan from `AutoBlocks.plan()`, so every run does the same thing in the same order. It uses
+odometry only: nothing the camera sees changes anything, not even which CELL is up (the list says which, through
+`HiveSide.script`). Instead of a camera TIP check, the near CELL gets a backup volley from the same tuned spot:
 
-1. Straight ahead to `TUNED_36` (36 in. from the near CELL, a shot-table row), stop, preload into the near CELL
-2. Alliance FLOWER (the same pickup code as HogRider)
-3. Back out, dropdown up, drive to `FAR_SHOT_1`, stop, 4 into the far CELL
-4. Far FLOWER
-5. Back out, dropdown up, turn to the far CELL (`FAR_SHOT_2_DEG`), 4 into it (this tips the HIVE)
-6. Down the red side to the GARDEN, head on (front first, facing the audience wall); no middle sweep
-7. Back out of the corner to `LAST_SHOT` (44 in. from the near CELL, on the way to PARK), stop, 4 into it, PARK
+1. From the usual START, straight ahead to `TUNED_SHOT` (36 in. from the near CELL, the table's row), stop (onto the
+   spot if more than 1 in. off), preload into the near CELL
+2. To the GARDEN and take it head on (front first, facing the audience wall)
+3. Back straight out of the corner, across to `TUNED_SHOT` again, stop, 4 more into the near CELL (the backup: the
+   HIVE tips even if the preload missed)
+4. Alliance FLOWER (the same pickup code as HogRider)
+5. Back out, dropdown up, drive to `FAR_SHOT_1`, stop, 4 into the far CELL
+6. Far FLOWER
+7. Back out, dropdown up, turn to the far CELL (`FAR_SHOT_2_DEG`), 4 into it (this tips the HIVE), PARK
 
-There are no time checks, retries, skipped pickups or held volleys, and the camera corrects the pose but never
-changes which CELL is aimed at. A volley feeds once the turret is on target and the flywheel ready, or after
-`READY_MAX_MS` (600) for the flywheel and `AIM_MAX_MS` (1500) in all. The one clock rule: with `PARK_BY_SEC` (4.5)
-left it stops whatever it is doing and parks. In the simulator it finishes at 23.7 s, or 27.7 s with the ball count
-uncalibrated (every FLOWER hold runs its full time); if the flywheel never reads ready, the last volley is cut off and
-it parks with 4 loaded.
+No middle sweep, no time checks, retries, skipped pickups or held volleys. A volley feeds once the turret is on target
+and the flywheel ready, or after `READY_MAX_MS` (600) for the flywheel and `AIM_MAX_MS` (1500) in all. The one clock
+rule: with `PARK_BY_SEC` (3.0) left it stops whatever it is doing and parks. In the simulator it finishes at 27.3 s
+with 4 volleys; if the flywheel never reads ready, or with a 2 s start delay, the last volley is cut off and it parks
+with those 4 loaded (so the far CELL doesn't tip).
 
 Every other auto is the same four pickups in a different order or with some left out:
 

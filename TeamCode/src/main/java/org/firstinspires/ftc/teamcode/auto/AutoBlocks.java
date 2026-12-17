@@ -2343,7 +2343,7 @@ public class AutoBlocks {
      */
     public static double TUNED_AT_IN = 1.0, TUNED_FIX_POWER = 0.3, TUNED_FIX_K = 0.35, TUNED_FIX_D = 0.05, TUNED_FIX_MS = 800;
 
-    private Command ontoSpot(Pose spot) {
+    Command ontoSpot(Pose spot) {
         double[] h = {0};
         return Commands.conditional(() -> TUNED_AT_IN > 0 && follower.pose().distance(spot) > TUNED_AT_IN,
                 step("onto the tuned spot", sequential(
