@@ -16,12 +16,9 @@ paths+pause|-Dset.AutoBlocks.PATHS_ONLY=true $A.pauseSec=2 -Dpreload=0|300
 shootoff|-Dset.AutoBlocks.SHOOTING=false -Dpreload=0|34
 real|-Dshooter=real|34
 real+delay15|-Dshooter=real $A.startDelaySec=15|40
-uncalibrated|-Dnocurrent|34
-uncalibrated+delay15|-Dnocurrent $A.startDelaySec=15|40
 nospin|-Dfault=nospin|40
 offspeed|-Dfault=offspeed|34
 turretstuck|-Dshooter=real -Dfault=turretstuck|40
-zerocurrent|-Dfault=zerocurrent|34
 blindcam|-Dfault=blindcam|34
 short|-Dshort=AF:2,SF:1,GDN:3|34
 nanpose|-Dfault=nanpose@6:0.3|34

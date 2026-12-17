@@ -110,9 +110,7 @@ public abstract class BioBuzzAuto extends OpMode {
                 start.x(), start.y(), Math.toDegrees(start.heading()));
         telemetry.addData("Raised CELL at start", robot.tracker.raisedCell());
         telemetry.addData("Camera", robot.tracker.cameraState());
-        telemetry.addData("POLLEN count", org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated()
-                ? "intake current" + (AutoBlocks.USE_POLLEN_CAMERA ? ", camera second" : "")
-                : AutoBlocks.USE_POLLEN_CAMERA ? "camera (AMPS_WITH_BALLS not calibrated)" : "none: planned counts (calibrate AMPS_WITH_BALLS)");
+        telemetry.addData("POLLEN count", AutoBlocks.USE_POLLEN_CAMERA ? "camera" : "by the plan (no count)");
     }
 
     /** The WasPressed methods clear themselves when read, so each is read exactly once per loop. */

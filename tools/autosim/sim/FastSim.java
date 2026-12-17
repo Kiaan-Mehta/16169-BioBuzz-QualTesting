@@ -155,10 +155,7 @@ public class FastSim {
             Field f = c.getField(fld); String v = System.getProperty(k);
             if (f.getType() == double.class) f.setDouble(null, Double.parseDouble(v)); else if (f.getType() == boolean.class) f.setBoolean(null, Boolean.parseBoolean(v)); else if (f.getType() == int.class) f.setInt(null, Integer.parseInt(v));
         }
-        // POLLEN count from the intake current: calibrated to the sim intake's current unless -Dnocurrent
-        org.firstinspires.ftc.teamcode.subsystems.intake.Intake I0 = null;
-        if (System.getProperty("nocurrent") == null) { double e = org.firstinspires.ftc.teamcode.subsystems.intake.Intake.AMPS_EMPTY, k = org.firstinspires.ftc.teamcode.subsystems.intake.Intake.AMPS_PER_BALL;
-            org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCountConstants.AMPS_WITH_BALLS = new double[]{e, e + k, e + 2 * k, e + 3 * k, e + 4 * k}; }
+        // (the intake-current POLLEN count was removed from the auto on 2026-12-16: it counts by the plan)
         // -Dvmax=fwd,strafe: what-if top speeds (in/s) for both the robot and Foresight (a re-tune on a full battery, say).
         // 535 rpm on a 104 mm wheel is 114.7 in/s free; the tuned 75.5 / 63.7 are what this robot measured loaded.
         if (System.getProperty("vmax") != null) { String[] v = System.getProperty("vmax").split(",");
@@ -456,7 +453,7 @@ public class FastSim {
             side, custom == null ? a[1] : String.join(">", custom), AutoBlocks.SHOOT_WHILE_DRIVING, doneAt > 0, doneAt, robot.intake.feeds, robot.dropdown.deploys, end.distance(park),
             org.firstinspires.ftc.teamcode.MatchState.pose != null);
         System.out.printf("POLLEN: %s count | shot %d, counted %d, volleys miscounted %d, skipped %d, retries %d | %s%n",
-            org.firstinspires.ftc.teamcode.subsystems.intake.IntakeBallCounter.calibrated() ? "intake-current" : cam ? "camera" : "planned",
+            cam ? "camera" : "planned",
             fedTrue, fedCounted, countOff, skipped, retries, String.join("; ", volleyLog));
         if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
         System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d%n", shootLoops, badLoops, worst, robot.flywheel.boosts);

@@ -8,7 +8,7 @@
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
 | Paths only | ON = drive the routine's paths, turns and waits and nothing else: no intake, dropdown, flywheel, turret, feeding, FLOWER hold, count checks, retries or camera grabs, and volleys are skipped without waiting. The robot makes the same decisions as in a match, so it drives the same legs. Load no POLLEN. The Driver Station says PATHS ONLY on the routine line |
 | Pause at each point | Paths only: stop and hold this long (0-10 s, 0.5 s steps) at the end of every path, so you can check the robot really is at the point the code drove it to. Telemetry's PAUSED line shows the point, where Pedro thinks the robot is, and the time left. Turn the Driver Station's 30 s auto timer off: with pauses the routine runs past 30 s, and Paths only never skips a path for time |
-| Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the feed time, `FEED_ALL_SEC`, so the timing stays close) and the count is the planned one, not the intake current's. Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
+| Shooting | ON = the real auto. OFF = **test mode**: drives and picks up exactly as it would, but never spins the flywheel, turns the turret or feeds; each volley is skipped (it waits the feed time, `FEED_ALL_SEC`, so the timing stays close). Load no POLLEN, and stock only the first pickup (it can't empty itself, so a second full pickup would leave it holding 8). The Driver Station says SHOOTING OFF on the routine line |
 | Shoot on the move | OFF (default) = stop, then shoot. ON = shoot while driving the next leg, with the turret leading for the robot's speed (TurretConstants.LEAD_MOVING_SHOTS). Always into the up CELL, from its side. OFF by default since the KilowattSim test (2026-12-08): moving volleys missed about a third; turn it on once moving shots go in on the field |
 | HIVE tip check | OFF (default) = trust the count, as before. ON = after a volley that should TIP the HIVE, the turret camera checks it did; if it didn't, the robot shoots that CELL again before moving on (see *Checking each TIP* below). Only matters with Shooting ON |
 
@@ -51,83 +51,15 @@ audience wall for red, the far wall for blue), so the wall across from it is at 
 (`wedgeToWall`) uses that: with 144 the dropdown went in to 0.2 in. from the real wall, 2 in. deeper than at the
 alliance FLOWER (2026-12-15).
 
-## Counting POLLEN: intake current first, camera second
+## Counting POLLEN: by the plan
 
-Knowing how many POLLEN are on board lets the auto stop the intake at 4 (G407), take a FLOWER or the GARDEN again
-when it came up short, skip a volley when a pickup found nothing, and tell the HIVE tracker what it really shot.
-
-**Intake current (main count, `subsystems/intake/IntakeBallCounter`).** While intaking, the transfer (motor B) is
-stopped and the roller bed (motor A) keeps pushing every ball it holds against it. Each ball adds drag, so motor A
-draws more current the more balls there are. The counter:
-
-- ignores the first 0.3 s of each intake run (start-up spike), smooths over 0.15 s, and only believes a new count
-  once it has held for 0.1 s (`COUNT_SETTLE_SEC`, `COUNT_FILTER_SEC`, `COUNT_HOLD_SEC`);
-- keeps its count while the intake is off, because balls only leave in a volley, which sets it to 0;
-- **re-zeros itself every cycle.** The auto starts the roller bed right after each volley
-  (`AutoBlocks.INTAKE_ON_AFTER_VOLLEY`). The robot is known empty then, so the first steady 0.2 s re-measures
-  "empty" for this battery and these rollers, and every level shifts with it. It only does this if the reading
-  stayed steady (no ball came in) and moved less than 3/4 of a ball's worth;
-- **re-scales itself every match** (`AutoBlocks.MEASURE_PRELOAD_CURRENT`). While the flywheel spins up for the
-  preload, the roller bed runs for up to 0.6 s with the 4 preloaded POLLEN in. That reading and the first self-zero
-  after the preload volley give one ball's step for today, and every level is scaled to it (only between 0.6x and
-  1.6x the calibrated step, `SCALE_MIN`/`SCALE_MAX`). The count stays 4 meanwhile, and the bed stops once it has
-  0.3 s of readings, when the preload is fed, or 24 in. from the start (G407: no intaking with 4 on board where a
-  5th could be). Telemetry shows it as `step x0.95`.
-
-**Calibrate it once:** run **Intake Current Test** (Test group). With the robot empty, press A (intake on), wait for
-the reading to settle, then press X to record the 0 POLLEN level. Feed in one ball by hand, D-pad up to 1, and press
-X again. Repeat up to 4. Y uses the values right away, and telemetry prints the `AMPS_WITH_BALLS = {...};` line to
-paste into `IntakeCountConstants`. Each level must be clearly higher than the one before. Until it's calibrated
-(all zeros) the auto counts with the camera if that's on, and otherwise assumes every pickup gave 4, as before.
-
-**What the auto does with the count:**
-
-- **G407:** the intake stops 150 ms after the count reaches 4 (`FULL_STOP_MS`).
-- **Short pickup:** if a FLOWER or the GARDEN reads under 4 and there are at least 2.5 s of AUTO beyond what the rest
-  of the plan needs (`RETRY_NEEDS_MS`, `rest(...)`), the robot drives back to where that pickup starts and takes it again, once. A full pickup costs
-  nothing, because the decision waits only if the count is short, and only until 0.25 s after the pickup drive
-  ended (`COUNT_DECIDE_MS`), so it overlaps the dropdown going up.
-  If a retry brings in nothing, the count is reading low, so there are no more retries that auto (recalibrate).
-- **Empty:** if the count is 0 after a pickup (the middle was empty), the next leg skips the aiming and the volley.
-  Not while the current is already a quarter of a ball above empty: that's a ball still coming in (the last one of
-  the middle sweep, say), and it gets shot.
-- **HIVE:** each volley reports the counted number, so tip tracking follows what really went in.
-- **Shot speed:** every volley uses the one shot table, whatever the count (the ball-count speed offset was
-  removed on 2026-12-14: the improved flywheel doesn't need it). Every auto feed also starts the team's shot boost,
-  as TeleOp's do.
-- **A dead reading:** a running roller bed always draws current. If the reading stays under 30% of the calibrated
-  empty level for 0.2 s while intaking (`FAULT_BELOW_SHARE`, `FAULT_SEC`: a dead sensor port, the wrong motor in the
-  config), the counter calls itself faulty and the auto counts by the plan for the rest of AUTO; telemetry says
-  `by the plan: the intake current read about 0 A`. Before this, a reading of 0 A looked like "empty" every time:
-  the auto skipped its volleys and took a 5th POLLEN (G407). In the simulator a dead reading now runs exactly like an
-  uncalibrated count (112 of 112 runs the same, 0 failures; before, 96 of 112 failed).
-
-**The camera as second count:** with the POLLEN camera ON it still counts (below). It fills in a ball it saw go in
-that the current hasn't caught up with, which happens when the intake stops right after that ball. It is also the
-count whenever the current isn't calibrated. When the current reads 4 after a pickup, the camera's back-off and look
-is skipped (the robot can't take more anyway), which saves 1-2.5 s per auto with the camera on (HogRider with
-the camera was 24.2 s before it; 19.2 s now). Telemetry shows both, e.g. `3 (intake current), camera says 3
-[zero +0.05 A, step x0.97]`, and flags `<< DISAGREE` when they are 2 or more apart.
-
-**In the simulator** (the sim intake draws 1.2 A + 0.6 A per ball, with noise and a start-up spike):
-
-| Test | Result |
-|---|---|
-| Every auto, both alliances, both shooting modes, camera on/off (112 runs) | every volley counted right |
-| 1-2 balls missed at each FLOWER and the GARDEN (96 runs, both shooting modes, camera on/off) | 1042 of 1048 balls shot, every run parked, latest finish 28.1 s |
-| A 0, 4, 8 or 10 s start delay, with and without a missed ball at each pickup (160 runs) | every run parked by 28.9 s; the extras only use time the rest of the plan doesn't need |
-| 1, 2 or 4 loose balls in the middle (42 runs) | 503 of 506 shot (a ball still coming in at the end of the sweep is waited for) |
-| Shoved 17-20 in. and 20-35 deg mid-auto (84 runs) | every volley still counted right; one run pushed across the middle just before its last volley parks holding 4 |
-| Empty level drifted 0.35-0.4 A either way (battery, warm rollers) | self-zero absorbs it: no miscounts, no wasted retries |
-| 0.25 A of noise | no effect |
-| Each ball draws 25% less or 30% more than calibrated (96 runs) | the preload self-scale fixes it: same times, retries and balls as a perfect calibration (before: 124 miscounted volleys, 61 balls lost, 6 loads held) |
-
-Re-run the Intake Current Test anyway if the rollers or the transfer change: the self-scale only corrects up to
-0.6-1.6x, and it assumes the preload sits against the transfer the way a pickup does (check that on the robot).
-
-Two things to check on the robot. Pressing the dropdown into a FLOWER may load the rollers on its own, so watch the
-count during a FLOWER pickup; only the reading after the pickup is used. And if you ever turn on jam detection, keep
-`JAM_CURRENT_AMPS` well above the 4-ball level.
+**The intake-current count is gone** (removed 2026-12-16, the team: "we do not want that now"; `IntakeBallCounter`,
+`IntakeCountConstants` and the Intake Current Test are deleted). The auto counts by the plan: the preload is 4, every
+pickup gives its load (a FLOWER or the GARDEN 4), every volley shoots what it holds (one that fed too short keeps the
+rest, `kept`). G407: after a full pickup the intake stops until the next volley (`fullByPlan`; at a FLOWER only once the
+robot has backed out, `FLOWER_INTAKE_AFTER_SEC`). Nothing runs the roller bed at START or after a volley, a short
+pickup is never taken again, and the FLOWER hold always takes its `FLOWER_HOLD_SEC`. The POLLEN camera (below) is the
+only other count, and it is off.
 
 ## The POLLEN camera option
 
@@ -166,21 +98,16 @@ Every option works with every auto and both alliances.
 ## The autos
 
 Each auto is named by how many HIVE tips it makes, then where it goes in order (AF alliance FLOWER, SF far FLOWER,
-MID the middle, GDN GARDEN). A .5 means the up CELL is at least half way to the next tip when AUTO ends; a range
-means it depends on how many loose balls the middle run finds. Times are from the simulator (the real auto code,
+GDN GARDEN). A .5 means the up CELL is at least half way to the next tip when AUTO ends. **No middle sweep** (the team,
+2026-12-16): the autos through the middle (`AF_SF_MID_GDN`, `AF_SF_MID`, `GDN_SF_MID`, `SF_MID`, `AF_MID`, `GDN_MID`)
+left the menu, a refill after a missed TIP never goes there, and the Path test skips its legs. Times are from the simulator (the real auto code,
 see `tools/autosim`): time the real robot.
 
 | Name (init menu) | Routine | Where it goes | Shooting on the move | Stop to shoot (default) |
 |---|---|---|---|---|
 | 2.5 tips: AF > SF > GDN (HogRider) | `HOG_RIDER` | alliance FLOWER → far FLOWER → GARDEN | 23.0 s | 23.8 s |
-| 2.5 tips: AF > SF > MID > GDN | `AF_SF_MID_GDN` | alliance FLOWER → far FLOWER → middle → GARDEN | 25.4 s | 26.3 s |
-| 2 tips: AF > SF > MID | `AF_SF_MID` | alliance FLOWER → far FLOWER → middle | 19.7 s | 20.7 s |
-| 2 tips: GDN > SF > MID | `GDN_SF_MID` | GARDEN → far FLOWER → middle | 19.8 s | 21.5 s |
 | 2 tips: AF > SF | `AF_SF` | alliance FLOWER → far FLOWER | 15.3 s | 16.2 s |
 | 2 tips: GDN > SF | `GDN_SF` | GARDEN → far FLOWER | 15.4 s | 17.0 s |
-| 1.5 tips: SF > MID | `SF_MID` | far FLOWER → middle | 13.9 s | 13.9 s |
-| 1.5 tips: AF > MID | `AF_MID` | alliance FLOWER → middle | 14.6 s | 15.2 s |
-| 1.5 tips: GDN > MID | `GDN_MID` | GARDEN → middle | 14.7 s | 14.8 s |
 | 1.5 tips: SF | `SF_ONLY` | far FLOWER | 9.5 s | 9.5 s |
 | 1 tip: preload, park | `PRELOAD_PARK` | shoots the preload, then parks | 4.7 s | 4.7 s |
 
@@ -196,7 +123,8 @@ between two rows).
 
 - **The preload goes from there** (`AutoBlocks.FIRST_SHOT_TUNED`, on; stop-then-shoot only): the robot drives straight
   ahead to it (`START_TO_TUNED_SHOT`), slows to 15 in/s for the last 10 in., lets itself stop, waits until it has been
-  still for 0.1 s, holds there and shoots, then goes on to the first pickup from there (`TUNED_SHOT_TO_*`). From the
+  still for 0.1 s, drives back onto the spot if it stopped more than 1 in. off it (`TUNED_AT_IN`, its own position
+  control, 2026-12-16), holds there and shoots, then goes on to the first pickup from there (`TUNED_SHOT_TO_*`). From the
   wall (58 in. out) the preload wasn't accurate. In the sim it fires 1.14 s after START standing 1.1 in. past the spot
   (the shot table goes by the real distance); the flywheel's spin-up is most of that time, so driving in faster only
   lands it further past. Off: from the start, as before.
@@ -207,13 +135,18 @@ between two rows).
   side of the HIVE like `START_TO_SCORING_FLOWER`: routed, it went up the middle under our HIVE right after the
   preload's TIP and 8 in. over the middle line.
 
+**Never through the middle** (`Router.KEEP_OUT_OF_MIDDLE`, 2026-12-16). Paths pass our side of the HIVE on the wall
+side only: the lane under the HIVE, between its frame and the middle line, is kept for the middle sweep's own legs
+(and a robot already in it). That goes for the generated legs (only `SCORING_FLOWER_TO_TUNED_SHOT` used the lane; it
+now goes round by the red wall) and for every re-plan on the robot, which could pick the lane before.
+
 Times are with the 1.0 s feed (`IntakeConstants.FEED_ALL_SEC`) since 2026-12-12: each volley feeds 0.7 s longer than
 the 0.3 s it had before, which put HogRider from 16.1 to 18.3 s moving and 19.2 to 21.9 s stopping. The routines were
 re-picked then; `pick.py` now also rules out an order that crosses the middle (G402) in either shooting mode, as CI
 does (it had picked MID > SF orders whose stop-to-shoot runs crossed by 9.4 in.). Earlier, HogRider took 26-28 s and
 got down to about 18.4 s; the same-loop hand-offs and the other changes below took 1-3 s off each auto (all 14: 161 to
 143 s moving). Keeping the dropdown and corners off the FLOWERS and walls (the robot's real shape, from the CAD) and
-the robot on our side of the middle (G402) put 0-2.5 s back (143 to 157 s). Times are with the intake current calibrated (the camera column is in the menu
+the robot on our side of the middle (G402) put 0-2.5 s back (143 to 157 s). Times were with the intake current calibrated (removed since; the camera column is in the menu
 page); uncalibrated, an auto with the middle is about 0.5 s slower because it still shoots after an empty middle.
 Where the speed came from is the next section.
 
@@ -244,7 +177,6 @@ Where the speed came from is the next section.
 - **No dead loops between steps** (`AutoCommands.sequential/parallel/race`). Ivy's groups start the next step one
   loop after the last one ends, and nested groups add more, about 8 loops (0.15 s) between a leg and the next
   line-up. Ours hand off in the same loop. This alone took 2.6 s off HogRider in the simulator.
-- **The count check overlaps the dropdown going up** (`COUNT_DECIDE_MS` counts from the end of the pickup drive).
 - **The turret turns ahead of the robot** (`AutoBlocks.PRE_AIM_TURRET`): during a turn of more than 20 deg it goes
   to where the CELL will be when the turn ends, instead of chasing it, so the volley doesn't wait for the turret.
 - **Paths made for the pickups** (`Router`, generated into `Leg.java`). Every travel leg backs straight out of the
@@ -365,11 +297,11 @@ FLOWER or the wall it hangs on. What the autos do about that:
   the dropdown going down, then drives straight in. Going in without the stop (`FLOWER_STRAIGHT_IN`, now off) hung on
   how it arrived, so one run could go in straight and the next line up first. The match log says which and why
   (`in straight: ...` / `line up first: 0.9 in. off its line, 0 deg off, sliding 12 in/s, dropdown down`). It goes in
-  until the lowered dropdown's front edge is `ALLIANCE_FLOWER_WEDGE_GAP_IN` (3 in.) / `FLOWER_WEDGE_GAP_IN` (2 in. from
-  the real far wall) from the wall by
+  until the lowered dropdown's front edge is `ALLIANCE_FLOWER_WEDGE_GAP_IN` (2.5 in.) / `FLOWER_WEDGE_GAP_IN` (1.5 in.
+  from the real far wall; both 0.5 in. deeper on 2026-12-16) from the wall by
   odometry: the drive in itself ends 0.75 in. short of that (`FLOWER_STOP_SHORT_IN`, where the drawn grab point is
   deeper) and the hold eases in the rest, pressing at most `FLOWER_PUSH_POWER` (0.25) if the FLOWER stops it short and
-  nothing at the stop, for `FLOWER_HOLD_SEC` (1.0 s) or until the count reads 4 (`driveAlong`: its own position
+  nothing at the stop, for `FLOWER_HOLD_SEC` (1.0 s) (`driveAlong`: its own position
   control, `FLOWER_POS_K` / `FLOWER_POS_D`, since Pedro's hold coasted 1-1.5 in. past). 2026-12-15: at 1 / 2 in. with
   a 0.35 press it went too far in and the POLLEN jammed. Sim: deepest 2.95 in., settles at 3.0.
   Until 2026-12-14 it held a point 2 in. ahead instead, which Pedro turns into about 0.23 power: on the robot
@@ -407,8 +339,8 @@ FLOWER or the wall it hangs on. What the autos do about that:
   FLOWER's pipes (3.34 in. out). It only goes straight in from a leg within 1 in. of the line (`STRAIGHT_IN_OFF_IN`,
   was 2), else it lines up first, and while it holds, shimmies and eases off it is also pulled sideways onto the line
   (`FLOWER_SIDE_K` 0.12 power per inch, at most `FLOWER_SIDE_MAX` 0.18). The far FLOWER's stop is
-  `FLOWER_WEDGE_GAP_IN` 2.0 from the real far wall (see "Where to put the robot"), as deep as the alliance FLOWER
-  really goes. If it still looks off to one side, `SCORING_FLOWER_X` is the number to move (+ = toward the HIVE).
+  `FLOWER_WEDGE_GAP_IN` 1.5 from the real far wall (see "Where to put the robot"), as deep as the alliance FLOWER
+  really goes (2.5). If it still looks off to one side, `SCORING_FLOWER_X` is the number to move (+ = toward the HIVE).
 - **Back out square, then turn.** After a FLOWER pickup the robot backs straight out of the FLOWER's zone (19.9 in.
   from its wall) before it turns or starts a volley leg (`AutoBlocks.leaveFlower`). Within 13.7 in. of a FLOWER
   (center to FLOWER: the down dropdown's sweep plus 0.5) every heading rule keeps the robot square to its wall
@@ -439,7 +371,7 @@ checks (`tools/autosim/check_verify.py` fails a run that breaks a checked one):
 | R105 / G416: within 18 x 24 x 29 in. at all times | Dropdown down 19.2 in. long, at the top of its swing 21.4 in.; 13.7 in. wide | |
 | G402: the other side is theirs in AUTO (contact with their robot or controlling their elements there: MAJOR FOUL) | No part of the robot crosses the middle (x 72): heading rules keep the outline 5 in. off it (3 in. turning in place), and big turns near it go the long way round (`Heading.middleSafe`, `middleTurnVia`). Moving legs check this from the path point and from where the robot really is (`Heading.robotX`), whichever is nearer the middle: off the end of the middle lane at full speed the robot ran 4.8 in. wide of its path, and its turn toward the near CELL put a corner 0.4 in. over (sim, PATHS ONLY, 2026-12-15). Camera search areas stop at x 64 | Closest 0.2 in. in the CI runs (0.1 in. pinned after a FLOWER); only a 10-13 in. shove toward the middle takes it over |
 | G406 / G418: no damage, no shaking a FLOWER, no hitting the wall to knock elements out; POLLEN only out of the bottom | FLOWER pickups creep in and do the last 5 in. at 5 in/s, the wedge goes in the Retrieval Opening, the dropdown never moves near a wall | Wall touches 12 in/s at most |
-| G407: control 4 at most | The intake stops at 4 (intake current, camera second). FLOWERS and the GARDEN start with 4 each | |
+| G407: control 4 at most | By the plan: after a full pickup the intake stops until the next volley (`fullByPlan`). FLOWERS and the GARDEN start with 4 each | |
 | G409: don't catch what a TIPPED HIVE drops until it hits something else | The middle sweep starts `G409_CLEAR_SEC` (1 s) or more after the last volley, and on any leg the intake stops while the robot is under our HIVE within 1 s of a volley (`AutoBlocks.g409`); sim: 1.4 s at the soonest | Fails under 1 s |
 | G410 / G408: NECTAR only into FLOWERS in the last 60 s; never the other alliance's | The autos never put anything in a FLOWER. A TIP drops our CELL's NECTAR under the HIVE: the middle sweep may pick ours up (it counts toward the 4); it must not take theirs | |
 | G415: no grabbing or hooking field elements (a concave shape partly round a FLOWER is fine) | The wedge only slides into the Retrieval Opening | |
@@ -513,9 +445,6 @@ would then send the next load to the other CELL, which is still down. With the t
 5. Parked with time to spare and the CELL still not tipped (say the last volley missed): it leaves PARK to refill or
    shoot it, but only with `PARK_LEAVE_MARGIN_SEC` (2 s) more in hand, and then always drives back to PARK.
 6. The camera never sees the HIVE (blocked, or the turret turned away): the count's TIP stands, exactly as before.
-7. If the plan says POLLEN came aboard, no volley has fired since and the intake current still says empty (an empty
-   FLOWER, or a current sensor reading 0), it doesn't go off to refill: with a dead sensor that was a 5th POLLEN
-   (G407) in the simulator.
 
 Shooting OFF (test mode) and Paths only ignore what the camera sees about TIPs: nothing is shot, so the real HIVE
 never tips, and the robot drives the legs a match would.
@@ -645,8 +574,7 @@ Drawing a leg by hand instead:
       places is about 4 in. off. Measure it and fix `PollenConstants` before turning the camera on.
 - [ ] POLLEN camera: check `Pickup` camera areas and `PollenConstants.PICKUP_TIMEOUT_MS` on the field before turning
       it on in a match.
-- [ ] Intake current: calibrate `AMPS_WITH_BALLS` with the Intake Current Test, then run an auto and watch
-      "POLLEN on board" (source, zero, DISAGREE). Time a volley of 4 to see how short `IntakeConstants.FEED_ALL_SEC` (1.0) could be.
+- [ ] Time a volley of 4 to see how short `IntakeConstants.FEED_ALL_SEC` (1.0) could be.
 - [ ] POLLEN camera count: watch "POLLEN on board" while feeding balls in by hand at different speeds. Tune
       `PollenMap.INTAKE_MOUTH_IN` (where the rollers grab a ball) and `AutoBlocks.FULL_STOP_MS` (how long the intake
       runs after the 4th goes in).
@@ -658,11 +586,7 @@ Drawing a leg by hand instead:
       in, and the robot, short on time, stopped a couple of centimeters out of it.
 - [ ] The `need(...)` / `rest(...)` values in `Routine.java` come from the simulator: rerun `run.sh` once the
       model matches the real robot.
-- [ ] Preload self-scale: preload 4 and check the 4-ball current matches `AMPS_WITH_BALLS[4]` (the preload must
-      sit against the transfer like a pickup does), and that a 0.6 s roller run at the start is fine under G407.
-      If not, `MEASURE_PRELOAD_CURRENT = false`.
 - [ ] Turret pre-aim: watch the turret through a big turn; if it fights the turn, `PRE_AIM_TURRET = false`.
-- [ ] Loop time with the intake current read every loop (compare intake on vs off).
 - [ ] Shoving: the re-plan is tested in the simulator only. Push the robot by hand during a Path test leg and watch it
       re-plan (telemetry shows "(re-planned)").
 - [ ] Flywheel always on: check the battery holds up for a full match with it.
@@ -692,11 +616,11 @@ Almost everything here is new files. Only four files the rest of the team also e
 | File | Change |
 |---|---|
 | `opmodes/BioBuzzAuto.java` | rewritten: the init menu and the routine runner |
-| `subsystems/intake/Intake.java` | two methods added: `readCurrentA()`, `unjamming()` |
+| `subsystems/intake/Intake.java` | one method added: `unjamming()` (`readCurrentA()` went with the current count, 2026-12-16) |
 | `subsystems/pollen/PollenTracker.java` | `sightings()` added (every POLLEN in view, not just the nearest) |
 | `subsystems/pollen/PollenCommands.java` | one line: no `Command.NOOP` (it hangs in Ivy 1.1.1, see above) |
 
-`IntakeConstants` is untouched: the count's settings are in `IntakeCountConstants`. Auto's feed time is
+`IntakeConstants` is untouched. Auto's feed time is
 `IntakeConstants.FEED_ALL_SEC` (since 2026-12-12), so changing it changes auto's timing: rerun `tools/autosim/run.sh`.
 
 **Until it's merged:** try not to edit those four files on master. If someone does, press "Update branch" on the pull
