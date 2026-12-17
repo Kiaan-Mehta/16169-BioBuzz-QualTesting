@@ -432,6 +432,19 @@ public class HiveTracker {
         correctionY += gain * dy;
     }
 
+    /**
+     * False: the camera's correction is left out of {@link #aimPoint()}, so the turret aims from odometry alone (the
+     * camera still sees which CELL is up and answers TIP checks). Auto turns it off (AutoBlocks.CAMERA_CORRECTS).
+     */
+    public boolean cameraAims = true;
+    /**
+     * With {@link #cameraAims} off, added to the aim point instead of the camera's correction (field inches): auto puts
+     * the HIVE where it really is in the robot's own coordinates (FieldPoses.HIVE_CENTER_X / Y, measured from where it
+     * started), since without the camera nothing else moves the aim onto the real HIVE. The camera's correction is
+     * still measured against TurretConstants.FIELD_CENTER_X / Y, as TeleOp (MatchState) takes it.
+     */
+    public double centerShiftX = 0, centerShiftY = 0;
+
     /** Where a CELL opening should be in Pedro field coordinates, ignoring odometry error. */
     double[] priorPosition(Cell cell, boolean isRaised) {
         double far = Math.toRadians(FAR_WALL_DIRECTION_DEG);
@@ -447,10 +460,11 @@ public class HiveTracker {
         };
     }
 
-    /** Field position (x, y) of the raised CELL's opening center, including the camera correction. */
+    /** Field position (x, y) of the raised CELL's opening center, including the camera correction ({@link #cameraAims}). */
     public double[] aimPoint() {
         double[] p = priorPosition(raised, true);
-        return new double[]{p[0] + correctionX, p[1] + correctionY};
+        return cameraAims ? new double[]{p[0] + correctionX, p[1] + correctionY}
+                : new double[]{p[0] + centerShiftX, p[1] + centerShiftY};
     }
 
     public double aimHeight() {

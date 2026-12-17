@@ -748,8 +748,8 @@ public class AutoBlocks {
                 // line-up (FLOWER_STRAIGHT_IN; on the robot the stop, then the creep, looked like going in twice and
                 // it stopped short, 2026-12-14). Else line up first, as before.
                 Commands.conditional(() -> straightIn(legs),
-                        Commands.instant(() -> {}),
-                parallel(lineUp(legs), sequential( // dropdown goes down while it lines up (already down: lowered early)
+                        Commands.instant(() -> AutoCommands.setStep("in straight: " + entryState(legs))),
+                parallel(Commands.instant(() -> AutoCommands.setStep("line up first: " + entryState(legs))), lineUp(legs), sequential( // dropdown goes down while it lines up (already down: lowered early)
                         // (at most until the line-up is given up on: pinned, it may never have room)
                         race(Commands.waitUntil(() -> robot.dropdown.isDeployed() || dropdownCanSwing() && facingLine(legs)),
                                 Commands.waitMs(LINE_UP_PIN_MS)),
@@ -852,10 +852,14 @@ public class AutoBlocks {
     public static double ALLIANCE_FLOWER_WEDGE_GAP_IN = 3.0;
     public static double FLOWER_PUSH_TURN_K = 1.5, FLOWER_PUSH_TURN_MAX = 0.2;
     /**
-     * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG) with
-     * the dropdown already down (see flowerIntake). Off: always stop at the line-up first, as before.
+     * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG, sliding
+     * under STRAIGHT_IN_SIDE_SPEED) with the dropdown already down (see flowerIntake). Off (2026-12-16): always line up
+     * first, then straight in, so every FLOWER is taken the same way. Whether it went in straight hung on how it
+     * arrived (in the sim it never did: it arrives sliding sideways ~12 in/s), so on the robot the same auto could go in
+     * one way one run and the other the next. The match log says which and why ("in straight: ..." / "line up first:
+     * ..."). On: as on 2026-12-14.
      */
-    public static boolean FLOWER_STRAIGHT_IN = true;
+    public static boolean FLOWER_STRAIGHT_IN = false;
     /**
      * ... and only when the robot is no longer sliding sideways off the leg before (under STRAIGHT_IN_SIDE_SPEED
      * in/s across the line): in the sim it arrived at the alliance FLOWER still sliding, went in 3 in. off the line
@@ -876,6 +880,16 @@ public class AutoBlocks {
 
     private boolean notTurning() {
         return Math.abs(follower.velocity().omega) <= Math.toRadians(DROP_MAX_TURN_DEG_PER_SEC);
+    }
+
+    /** For the match log: why a FLOWER went in straight or lined up first (the same auto should do the same each run). */
+    private String entryState(Leg... legs) {
+        Path p = paths.get(legs);
+        double h = p.get(0).heading();
+        com.pedropathing.math.Vector2D v = follower.velocity().toVector2D();
+        return String.format(java.util.Locale.US, "%.1f in. off its line, %.0f deg off, sliding %.0f in/s, dropdown %s",
+                offLine(p), Math.toDegrees(Math.abs(angleError(follower.pose().heading(), h))),
+                Math.abs(v.magnitude() * Math.sin(v.theta() - h)), robot.dropdown.isDeployed() ? "down" : "not down");
     }
 
     private boolean straightIn(Leg... legs) {
@@ -2097,7 +2111,7 @@ public class AutoBlocks {
         Leg forward = Leg.between(FieldPoses.START, FieldPoses.TUNED_SHOT);
         if (FIRST_SHOT_TUNED && !SHOOT_WHILE_DRIVING && forward != null && (shooting() || PATHS_ONLY)) {
             steps.add(step("drive ahead to the tuned spot for the preload", Commands.instant(() -> {})));
-            steps.add(shootFromTunedSpot(HiveSide.PRELOAD, forward));
+            steps.add(shootFromTunedSpot(HiveSide.PRELOAD, forward, 0)); // (the preload needs no settling)
             steps.add(Commands.instant(() -> { if (kept < 0) kept = 0; })); // it fired: empty (no volley on the next leg)
             steps.add(planFrom(0, FieldPoses.TUNED_SHOT, 0, lastNeeds, parkNeeds, order, true));
         } else {
@@ -2115,6 +2129,15 @@ public class AutoBlocks {
      * Shooting on the move: always from the start.
      */
     public static boolean FIRST_SHOT_TUNED = true;
+
+    /**
+     * Off (2026-12-16): in auto the turret camera only says which CELL is up (the TIP checks); the turret aims from
+     * odometry (Pinpoint) at where the HIVE really is in the robot's own coordinates (FieldPoses.HIVE_CENTER_X / Y), and
+     * nothing the camera sees moves the robot's pose. On: as before, the camera's correction moves the aim and, a
+     * little at a time, the pose (so paths followed what it saw, and the same auto drove differently from one run to
+     * the next: at the first FLOWER it slid left instead of going in, 2026-12-16). Set in BioBuzzAuto.start.
+     */
+    public static boolean CAMERA_CORRECTS = false;
 
     /**
      * The plan from pickup {@code i} on, the robot at {@code at} with {@code onBoard} (planned): drive to the pickup
@@ -2498,9 +2521,15 @@ public class AutoBlocks {
      * (sim, 2026-12-15). Now it stops 1-2 in. past it (sim), and shoots from there: the shot table goes by the real
      * distance, the point is the robot standing near a row it was tuned at, not pulled back onto it while it shoots.
      */
-    public static double TUNED_SLOW_IN = 10, TUNED_SLOW_SPEED = 12, TUNED_STOP_SPEED = 2, TUNED_STILL_MS = 150, TUNED_STOP_MS = 1000;
+    public static double TUNED_SLOW_IN = 10, TUNED_SLOW_SPEED = 15, TUNED_STOP_SPEED = 2, TUNED_STILL_MS = 100, TUNED_STOP_MS = 1000;
+    // (2026-12-16, "speed it up": the preload fires 1.23 s after START instead of 1.36, the flywheel's spin-up being
+    // most of that (full speed in fired at 1.22 s but 4.4 in. past the spot); no intake settle for the preload)
 
     private Command shootFromTunedSpot(int balls, Leg there) {
+        return shootFromTunedSpot(balls, there, INTAKE_SETTLE_MS);
+    }
+
+    private Command shootFromTunedSpot(int balls, Leg there, double settleMs) {
         Path[] active = {null};
         java.util.function.Supplier<Path> plan = () -> paths.slowEnd(paths.travel(there), 1000, TUNED_SLOW_IN, TUNED_SLOW_SPEED, there.heading);
         Command drive = sequential(leaveFlower(), dropdownUpToLeave(), Commands.instant(() -> {
@@ -2518,7 +2547,7 @@ public class AutoBlocks {
                 }), Commands.waitMs(TUNED_STOP_MS));
         return sequential(drive, Commands.instant(() -> { still[0] = 0; follower.manual(0, 0, 0); }), stopped,
                 Commands.instant(() -> { stop[0] = follower.pose(); follower.hold(stop[0]); }),
-                Commands.waitMs(INTAKE_SETTLE_MS),
+                Commands.waitMs(settleMs),
                 // the volley gives way to PARK: cut off once only TUNED_PARK_SEC are left
                 race(turnAndShoot(balls, () -> stop[0]),
                         Commands.waitUntil(() -> !PATHS_ONLY && clock.secondsLeft() <= TUNED_PARK_SEC)));

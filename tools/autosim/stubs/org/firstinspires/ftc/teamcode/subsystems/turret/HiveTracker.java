@@ -25,6 +25,8 @@ public class HiveTracker { public enum Cell { SCORING, AUDIENCE }
  /** Seconds after an expected TIP that the camera sees it happened. */
  public static double SEEN_SEC = 1.2;
  public boolean cameraSetsRaised = true; private Cell seen; private long setAt;
+ /** As the real one's; the sim's HIVE is at 72, 72 on its 144 in. field, so the aim leaves the shift out. */
+ public boolean cameraAims = true; public double centerShiftX = 0, centerShiftY = 0;
  private TipCheck tipCheck = TipCheck.NONE; private Cell tipFrom; private long tipAt; private boolean willFail; private int expected = 0, failedTips = 0;
  public void setRaisedCell(Cell c){ if (seen == null) seen = raised; raised = c; setAt = System.nanoTime(); tipCheck = TipCheck.NONE; tipFrom = null; }
  public void expectTip(Cell c){ Cell from = raised; setRaisedCell(c); seen = null; if (from == c) return;
