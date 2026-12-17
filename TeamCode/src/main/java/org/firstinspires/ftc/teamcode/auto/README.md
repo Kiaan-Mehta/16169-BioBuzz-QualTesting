@@ -4,7 +4,7 @@
 
 | Line | D-pad left/right changes |
 |---|---|
-| Auto type | MODULAR (default) = the routine on the next line, planned by `AutoBlocks.plan()`. NON-MODULAR = the fixed HogRider (`HOG_RIDER_FIXED`, below): the same every run, odometry only. Both stay until the team picks one |
+| Auto type | MODULAR (default) = the routine on the next line, planned by `AutoBlocks.plan()`. NON-MODULAR = the fixed HogRider (`HOG_RIDER_FIXED`, below): the same every run, odometry only. Both stay until the team picks one. The OpModes **Red Auto Non-Modular** / **Blue Auto Non-Modular** always run the non-modular one, whatever this line says; the init header says which type will run |
 | Routine | HogRider (default) and the 10 other autos below, plus Path test |
 | Start delay | 0-15 s in 0.5 s steps (to stay out of a partner's way) |
 | Paths only | ON = drive the routine's paths, turns and waits and nothing else: no intake, dropdown, flywheel, turret, feeding, FLOWER hold, count checks, retries or camera grabs, and volleys are skipped without waiting. The robot makes the same decisions as in a match, so it drives the same legs. Load no POLLEN. The Driver Station says PATHS ONLY on the routine line |
