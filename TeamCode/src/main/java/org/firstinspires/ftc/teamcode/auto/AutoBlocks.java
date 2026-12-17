@@ -2131,15 +2131,6 @@ public class AutoBlocks {
     public static boolean FIRST_SHOT_TUNED = true;
 
     /**
-     * Off (2026-12-16): in auto the turret camera only says which CELL is up (the TIP checks); the turret aims from
-     * odometry (Pinpoint) at where the HIVE really is in the robot's own coordinates (FieldPoses.HIVE_CENTER_X / Y), and
-     * nothing the camera sees moves the robot's pose. On: as before, the camera's correction moves the aim and, a
-     * little at a time, the pose (so paths followed what it saw, and the same auto drove differently from one run to
-     * the next: at the first FLOWER it slid left instead of going in, 2026-12-16). Set in BioBuzzAuto.start.
-     */
-    public static boolean CAMERA_CORRECTS = false;
-
-    /**
      * The plan from pickup {@code i} on, the robot at {@code at} with {@code onBoard} (planned): drive to the pickup
      * shooting what's on board, take it, and so on, then PARK. Before every leg after the first, the HIVE tip check
      * ({@link #tipChecked}) may take over.

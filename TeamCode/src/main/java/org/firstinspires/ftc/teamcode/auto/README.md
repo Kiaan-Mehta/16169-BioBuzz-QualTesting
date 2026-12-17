@@ -35,14 +35,16 @@ red wall, not 48: everything the robot does is measured from where it starts, so
 and the code allows for it where it does (below). Starting at the near edge of the tabs instead moves every path about
 0.4 in. toward the red wall.
 
-**The turret aims from odometry in auto; the camera only checks the TIPs** (`AutoBlocks.CAMERA_CORRECTS`, off,
-2026-12-16). The turret camera used to correct the aim and, a little at a time, the robot's pose from where it saw the
-HIVE, so the paths followed what it saw and the same auto drove differently each run (at the first FLOWER it once slid
-left instead of going in, the next time it went in further left). Now nothing it sees moves the pose or the aim: the
-turret aims from the Pinpoint's pose at where the HIVE really is in the robot's own coordinates
-(`FieldPoses.HIVE_CENTER_X / Y` = (71.5, 70.6): the real field's center from where the robot started, not (72, 72)),
-and the camera still says which CELL is up (TIPs, the HIVE tip check, a missed TIP's retry). TeleOp is unchanged. On:
-as before. Start the robot square on its spot: everything follows from it now.
+**Odometry only: the camera just says which CELL is up** (`TurretConstants.CAMERA_CORRECTION`, off, 2026-12-16, for
+every OpMode). The camera used to correct the turret's aim and, a little at a time, the robot's pose from where it saw
+the HIVE, so the paths followed what it saw and the same auto drove differently each run (at the first FLOWER it once
+slid left instead of going in, the next time it went in further left). Now nothing it sees moves the aim or the pose:
+the turret aims from the Pinpoint's pose at where the HIVE really is in the robot's own coordinates
+(`TurretConstants.HIVE_CENTER_X / Y` = `FieldPoses.HIVE_CENTER_X / Y` = (71.5, 70.6): the real field's center from where
+the robot started, not (72, 72)), and the camera still says which CELL is up (TIPs, the HIVE tip check, a missed TIP's
+retry). The tuned spot is measured from the same center. TeleOp works the same way. Auto's own
+`AutoBlocks.CAMERA_CORRECTS` did this for auto only that day and was folded into the TurretConstants switch. On: as
+before (with `CORRECT_POSE` also moving the pose). Start the robot square on its spot: everything follows from it now.
 
 **The real field's far wall** (`FieldPoses.FIELD_IN`, 141.2). The robot's y is true from the wall it starts against (the
 audience wall for red, the far wall for blue), so the wall across from it is at 141.2, not 144. The far FLOWER's stop

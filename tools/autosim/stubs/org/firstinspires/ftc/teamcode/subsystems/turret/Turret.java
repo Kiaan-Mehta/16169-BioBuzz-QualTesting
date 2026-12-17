@@ -17,6 +17,8 @@ public class Turret { public static final boolean REAL = "real".equals(System.ge
   double step = TurretConstants.SERVO_MAX_DEG_PER_SEC * dt; angle += Math.max(-step, Math.min(step, want - angle)); }
  public void track(){ tracking = true; } public void holdAngle(double deg){ tracking = false; hold = deg; }
  public boolean isOnTarget(){ if (simclock.Faults.on("turretstuck")) return false; return REAL ? tracking && Math.abs(desiredDeg.getAsDouble() - angle) < TurretConstants.ON_TARGET_TOLERANCE_DEG : tracking; }
+ // as the real one: in any mode, the command inside the travel and the turret within ON_TARGET_TOLERANCE_DEG of it
+ public boolean isSettled(){ return reachable() && (simclock.Faults.on("turretstuck") ? false : aimErrorDegrees() < TurretConstants.ON_TARGET_TOLERANCE_DEG); }
  public double aimErrorDegrees(){ return REAL ? Math.abs(Math.max(TurretConstants.MIN_ANGLE_DEG, Math.min(TurretConstants.MAX_ANGLE_DEG, tracking ? desiredDeg.getAsDouble() : hold)) - angle) : 0; }
  // as the real one: about the angle it is told (a FIXED hold inside the travel reads reachable, whatever the CELL)
  public boolean reachable(){ if (simclock.Faults.on("turretstuck")) return false; double a = tracking ? desiredDeg.getAsDouble() : hold; return !REAL || (a >= TurretConstants.MIN_ANGLE_DEG && a <= TurretConstants.MAX_ANGLE_DEG); }

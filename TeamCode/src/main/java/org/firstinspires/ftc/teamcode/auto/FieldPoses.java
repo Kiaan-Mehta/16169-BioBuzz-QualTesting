@@ -73,9 +73,8 @@ public final class FieldPoses {
     /**
      * Where the HIVE's center really is in the robot's own coordinates (they start from where it was placed): the
      * real field's center, FIELD_IN / 2 out from the start wall, and across, the real one plus how far the start's
-     * seam really is from 48 (two TILEs of FIELD_IN / 6: 47.07 in.). (71.5, 70.6), not (72, 72). Auto's turret aims
-     * at the HIVE there (BioBuzzAuto: HiveTracker.centerShiftX / Y) when the camera doesn't correct it
-     * (AutoBlocks.CAMERA_CORRECTS off), and the tuned spot is measured from it.
+     * seam really is from 48 (two TILEs of FIELD_IN / 6: 47.07 in.). (71.5, 70.6), not (72, 72). The tuned spot
+     * (TUNED_SHOT) is measured from it. The turret aims at TurretConstants' CELL positions plus the camera's correction.
      */
     public static final double HIVE_CENTER_X = FIELD_IN / 2 + START_SEAM_X - 2 * FIELD_IN / 6, HIVE_CENTER_Y = FIELD_IN / 2;
 

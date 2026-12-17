@@ -19,7 +19,6 @@ import org.firstinspires.ftc.teamcode.auto.AutoPaths;
 import org.firstinspires.ftc.teamcode.auto.FieldPoses;
 import org.firstinspires.ftc.teamcode.auto.Routine;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
-import org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants;
 
 /**
  * BIOBUZZ auto. {@link RedAuto} and {@link BlueAuto} share this code; every pose is written for RED
@@ -168,16 +167,9 @@ public abstract class BioBuzzAuto extends OpMode {
         follower.setPose(paths.pose(FieldPoses.START));
         // PATHS ONLY checks the paths on odometry alone: the turret doesn't track then, so the camera would move the
         // pose only when it happened to glimpse the HIVE, by up to MAX_POSE_CORRECTION_IN from CELL positions that
-        // are still estimates. TeleOp builds its own Robot, so this doesn't carry over.
-        robot.correctPose = !AutoBlocks.PATHS_ONLY && AutoBlocks.CAMERA_CORRECTS;
-        // CAMERA_CORRECTS off (the default): the turret aims from odometry at where the HIVE really is in the robot's
-        // own coordinates, and the camera only says which CELL is up (TIP checks). It used to move the pose and the aim
-        // from what it saw, so the same auto drove differently each run (2026-12-16: once it slid left at the first
-        // FLOWER instead of going in, the next time it went in further left).
-        robot.tracker.cameraAims = AutoBlocks.CAMERA_CORRECTS;
-        Pose hive = paths.pose(new Pose(FieldPoses.HIVE_CENTER_X, FieldPoses.HIVE_CENTER_Y, 0));
-        robot.tracker.centerShiftX = AutoBlocks.CAMERA_CORRECTS ? 0 : hive.x() - TurretConstants.FIELD_CENTER_X;
-        robot.tracker.centerShiftY = AutoBlocks.CAMERA_CORRECTS ? 0 : hive.y() - TurretConstants.FIELD_CENTER_Y;
+        // are still estimates. TeleOp builds its own Robot, so this doesn't carry over. Whether the camera moves the
+        // pose at all, in every OpMode, is TurretConstants.CORRECT_POSE.
+        robot.correctPose = !AutoBlocks.PATHS_ONLY;
         clock.start();
         blocks = new AutoBlocks(follower, robot, paths, clock);
         // Every step into the Robot Controller's match log (FIRST/matchlogs on the Control Hub: REV Hardware Client >

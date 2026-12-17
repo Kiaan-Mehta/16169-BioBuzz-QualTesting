@@ -17,6 +17,7 @@ import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
+import org.firstinspires.ftc.teamcode.subsystems.turret.Turret;
 import org.firstinspires.ftc.teamcode.subsystems.turret.TurretCommands;
 
 import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
@@ -32,8 +33,10 @@ import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
  *   A = intake on / off, B = eject on / off (press, not hold; pressing either while a shot still waits for aim
  *   or speed drops that shot), Y = shoot everything (back to back, once aimed and at speed; it can't be
  *   cancelled once it feeds), right bumper = lower / raise the dropdown.
- * gamepad2 (operator): A = turret track, Y = turret forward, dpad left/right = turret trim, dpad up/down =
- *   override raised CELL (up = SCORING / far side, down = AUDIENCE side).
+ * gamepad2 (operator): A = turret track, Y = turret forward (locked straight; the shoot button then fires straight
+ *   ahead and doesn't switch back to tracking, A does), dpad left/right = turret trim (1 deg a press, on top of
+ *   tracking or the lock), dpad up/down = override raised CELL (up = SCORING / far side, down = AUDIENCE side).
+ * The turret aims from odometry only (TurretConstants.CAMERA_CORRECTION off); the camera only picks the raised CELL.
  * The flywheel and hood hold the speed and angle for the turret's distance to the raised CELL the whole time.
  */
 @TeleOp
@@ -171,7 +174,10 @@ public class BioBuzzTeleOp extends OpMode {
         // until A or B is pressed again.
         intakeToggle = Intake.Mode.STOP;
         robot.intake.stop(); // directly: the shot's group may claim the intake before a scheduled stop runs
-        shooting = FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
+        // Turret locked (turret forward): shoot where it points, without switching it back to tracking.
+        shooting = robot.turret.mode() == Turret.Mode.FIXED
+                ? FlywheelCommands.shootAsAimed(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake))
+                : FlywheelCommands.shoot(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
         shooting.schedule();
     }
 

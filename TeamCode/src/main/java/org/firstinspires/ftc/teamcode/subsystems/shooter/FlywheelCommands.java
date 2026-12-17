@@ -56,6 +56,20 @@ public final class FlywheelCommands {
     }
 
     /**
+     * As {@link #shoot}, but the turret stays where it is pointed instead of being switched to tracking: for TeleOp
+     * with the turret locked at a fixed angle (driver 2's turret forward). Waits until the turret has reached that
+     * angle ({@link Turret#isSettled}) and the flywheel and hood are ready.
+     */
+    public static Command shootAsAimed(Flywheel flywheel, Turret turret, Command feed) {
+        return Groups.deadline(
+                Groups.sequential(
+                        Commands.waitUntil(() -> turret.isSettled() && flywheel.isReady()),
+                        boostedFeed(flywheel, feed)),
+                spinForTarget(flywheel, turret),
+                noReverse(flywheel));
+    }
+
+    /**
      * Keep the flywheel's power at or above 0 (no MIN_POWER braking) while this runs; back to normal when it ends,
      * however it ends. Never finishes by itself. Claims nothing, so it can run beside {@link #spinForTarget}.
      */
