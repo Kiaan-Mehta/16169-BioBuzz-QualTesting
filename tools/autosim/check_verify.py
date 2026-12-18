@@ -8,7 +8,9 @@ reach (the HIVE didn't tip as planned) is right, not a failure: the summary coun
 5 in. of a wall, the robot never turns more than 30 deg where its corners or dropdown could sweep into a FLOWER, and it
 never comes within 0.5 in. of a FLOWER it is only passing (FLOWER size assumed: RobotShape.FLOWER_DEPTH / HALF_WIDTH).
 Game rules: no part of the robot crosses the middle (G402), it ends at least 1 in. into the LOADING ZONE (PARK), and
-it isn't under the HIVE with the intake on within 1 s of a TIP (G409). Also: it is at least 1 in. into the LOADING
+it isn't under the HIVE with the intake on within 1 s of a TIP (G409). Tuned-spot volleys (AutoBlocks.SPOT_EXACT)
+feed only from 36 +/- 0.5 in. (turret pivot to the up CELL) unless they gave up on the spot, and both tuned spots are
+36 in. from their CELLs by FieldPoses. Also: it is at least 1 in. into the LOADING
 ZONE when AUTO ends, 30 s after START (the start delay counts), never has a 5th POLLEN offered to a running intake
 with 4 on board (G407), and never skips a volley while it really holds POLLEN.
 
@@ -24,6 +26,7 @@ FLOWER_TURN_DEG = 30
 FLOWER_PASS_IN = 0.5
 PARK_DEPTH_IN = 1.0
 TIP_CLEAR_SEC = 1.0
+SPOT_IN, SPOT_TOL_IN = 36.0, 0.51  # AutoBlocks.SPOT_SHOT_TOL_IN 0.5 (+ the sim's rounding)
 
 
 def main(path):
@@ -36,6 +39,7 @@ def main(path):
     worst_turn, worst_pass = 0.0, 99.0
     worst_mid, worst_park, worst_tip, worst_park30 = -99.0, 99.0, 99.0, 99.0
     held = 0
+    worst_spot, gave_up = 0.0, 0
     for l in lines:
         name = l.split(":")[0]
         config = name.split()[3].split("/", 1)[1] if "/" in name.split()[3] else ""
@@ -75,6 +79,16 @@ def main(path):
             worst_park30 = min(worst_park30, float(m.group(1)))
             if float(m.group(1)) < PARK_DEPTH_IN:
                 why.append("only %s in. into the LOADING ZONE when AUTO ends (PARK)" % m.group(1))
+        # tuned-spot volleys (AutoBlocks.SPOT_EXACT): fed only with the turret pivot TUNED_SHOT_DISTANCE_IN (36) +/-
+        # SPOT_SHOT_TOL_IN from the up CELL, unless it gave up (blocked); the spots themselves exactly 36 by FieldPoses
+        for a, b in re.findall(r"([\d.]+)-([\d.]+) in \(tuned spot\)", l):
+            worst_spot = max(worst_spot, abs(float(a) - SPOT_IN), abs(float(b) - SPOT_IN))
+            if abs(float(a) - SPOT_IN) > SPOT_TOL_IN or abs(float(b) - SPOT_IN) > SPOT_TOL_IN:
+                why.append("a tuned-spot volley fed from %s-%s in., not %.0f +/- %.1f" % (a, b, SPOT_IN, SPOT_TOL_IN))
+        gave_up += len(re.findall(r"\(tuned spot, gave up\)", l))
+        m = re.search(r"tuned spots by geometry: near ([\d.]+) in, far ([\d.]+) in", l)
+        if m and (abs(float(m.group(1)) - SPOT_IN) > 0.01 or abs(float(m.group(2)) - SPOT_IN) > 0.01):
+            why.append("tuned spots %s / %s in. from their CELLs, not %.0f" % (m.group(1), m.group(2), SPOT_IN))
         if re.search(r"Exception|Error", l):
             why.append("threw an error")
         m = re.search(r"dropdown swings near a wall=(\d+)", l)
@@ -110,8 +124,9 @@ def main(path):
             bad.append(name + ": " + ", ".join(why))
     print("%d runs, %d failed, worst wall hit %d in/s, widest turn by a FLOWER %.0f deg, closest pass %.1f in., "
           "closest to the middle %.1f in., PARK %.1f in. into the zone (%.1f in. at 30 s), under the HIVE %.1f s after a TIP at the soonest, "
-          "held a volley (up CELL out of reach) in %d"
-          % (len(lines), len(bad), worst_wall, worst_turn, worst_pass, -worst_mid, worst_park, worst_park30, worst_tip, held))
+          "held a volley (up CELL out of reach) in %d, tuned-spot volleys within %.2f in. of 36 (gave up on the spot %d times)"
+          % (len(lines), len(bad), worst_wall, worst_turn, worst_pass, -worst_mid, worst_park, worst_park30, worst_tip, held,
+             worst_spot, gave_up))
     for b in bad:
         print("  FAIL " + b)
     return 1 if bad else 0

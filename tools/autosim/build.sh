@@ -13,7 +13,7 @@ cp -r .deps/Ivy/core/src/main/java/com .deps/Ivy/pedro/src/main/java/com $B/src/
 cp -r stubs/. sim/. $B/src/
 A=$B/src/org/firstinspires/ftc/teamcode
 mkdir -p $A/auto && cp $T/auto/*.java $A/auto/
-for f in Alliance.java MatchState.java pedro/CorrectedLocalizer.java opmodes/BioBuzzAuto.java opmodes/RedAuto.java opmodes/BlueAuto.java \
+for f in Alliance.java MatchState.java pedro/CorrectedLocalizer.java pedro/VoltageDrive.java opmodes/BioBuzzAuto.java opmodes/RedAuto.java opmodes/BlueAuto.java \
   subsystems/intake/IntakeCommands.java subsystems/intake/IntakeConstants.java \
   subsystems/pollen/PollenMap.java subsystems/shooter/FlywheelCommands.java subsystems/turret/TurretCommands.java \
   subsystems/turret/TurretConstants.java subsystems/shooter/FlywheelConstants.java; do mkdir -p $(dirname $A/$f); cp $T/$f $A/$f; done

@@ -33,6 +33,7 @@ One run, from `.build`:
     java -Dset.org.firstinspires.ftc.teamcode.subsystems.intake.Intake.ACTUAL_OFFSET=-0.4 ...   # empty level drifted
     java -Dset.org.firstinspires.ftc.teamcode.subsystems.intake.Intake.ACTUAL_PER_BALL_SCALE=0.8 ...   # miscalibrated
     java -Dvmax=92,77.7 -cp out FastSim RED HOG_RIDER true 34          # what-if top speeds (535 rpm free is 114.7 in/s)
+    java -Dshooter=real -Dbattery=12.2 -cp out FastSim RED HOG_RIDER false 34 x   # a used battery (below)
     java -Dshooter=real -cp out FastSim RED HOG_RIDER true 34 x        # turret slews, flywheel spins up and recovers
     java -Dshooter=real -DflyTau=0.4 -DflyCoast=3 ...                  # flywheel time constants (s), once measured
     java -Drest=12,8,4 -cp out FastSim RED ORDER:AF,SF,MID true 34 x   # an order with camera grabs / retries allowed
@@ -63,6 +64,16 @@ of its swing) are what touch the walls. Each run prints a `geometry:` line:
 And a `rules:` line for the game rules (auto/README, "The game rules the autos follow"): how far any part of the
 robot got past the middle (G402, negative: it stayed that far short), how far into the LOADING ZONE it ends (PARK),
 and how soon after a HIVE TIP it was under the HIVE with the intake on (G409).
+
+`-Dbattery=V` (2026-12-17): the battery's voltage at rest; none = the robot as tuned, as before. The drive motors push
+with power x volts / `-DtunedV` (13.0, the battery the Foresight tune stands for) and the battery dips by up to `-Dsag`
+(0.8 V) at full drive power; the flywheel heads for 6000 rpm x power x volts / 13 with its power scaled as the real
+one does; the Control Hub's voltage reading (pedro/VoltageDrive, the modular autos' drive boost) is the dipped voltage.
+A `battery:` line gives the lowest voltage and the boost used. Each run also prints `shot from`: every volley's real
+distance from the turret pivot to the up CELL while it fed ("(tuned spot)": a tuned-spot volley, AutoBlocks.SPOT_EXACT;
+CI fails one outside 36 +/- 0.5 in. unless it says "gave up"), and `tuned spots by geometry` (both must be 36.000). The
+HIVE tracker stand-in aims where the real one does (TurretConstants' HIVE center, (71.5, 70.6)); until 2026-12-17 it
+used (72, 72), 1.5 in. off.
 
 Hardware faults (`-Dfault=a,b@t:dur`, `sim/simclock/Faults.java`): `nospin` (the flywheel never gets to speed),
 `turretstuck` (never on target), `blindcam` (the POLLEN camera sees

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.pedro.VoltageDrive;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeCommands;
 import org.firstinspires.ftc.teamcode.subsystems.intake.IntakeConstants;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelCommands;
@@ -1425,6 +1426,8 @@ public class AutoBlocks {
                     // (fed anyway: the turret's word doesn't stop it either, only the CELL out of reach from here)
                     boolean ok = began[0] && FEED_THROUGH_DIP ? canShootHere() && (stillAimed() || feedAnyway(volleyFrom[0]))
                             : (shooterReady(volleyFrom[0]) || feedAnyway(volleyFrom[0])) && canShootHere();
+                    ok = ok && spotOk(robot.intake.mode() == Intake.Mode.FEED); // a tuned-spot volley: only from 36 in. (SPOT_EXACT)
+                    if (ok && !began[0]) saySpotDistance();
                     if (ok) { began[0] = true; feeding = true; }
                     if (ok) {
                         if (robot.intake.mode() == Intake.Mode.FEED) fed[0] += (now - last[0]) / 1e9;
@@ -1991,6 +1994,14 @@ public class AutoBlocks {
     // ------------------------------------------------------------------ whole routines
 
     /**
+     * Modular autos (2026-12-17, the team: on a full battery the auto ran "significantly" better than on one that had
+     * run 2-3 autos): the drive powers are brought back up to a VoltageDrive.NOMINAL_VOLTAGE battery's when the battery is
+     * lower (pedro/VoltageDrive), for every path, hold and push. A battery at or above it drives exactly as before.
+     * TeleOp and the non-modular auto don't use it. Off: no boost.
+     */
+    public static boolean DRIVE_BATTERY_BOOST = true;
+
+    /**
      * Builds a whole auto from pickups in order, with one rule: the preload is shot while driving to the first
      * pickup, each load while driving to the next one, and the last load while driving to PARK. Every volley goes
      * into the raised CELL from the side it faces ({@link #shootDuring}); tools/autosim only keeps orders where that
@@ -2004,6 +2015,7 @@ public class AutoBlocks {
         this.restAfter = restAfter == null ? null : SHOOT_WHILE_DRIVING ? restAfter[0] : restAfter[1];
         this.parkNeedsPlan = parkNeeds;
         modular = true; // (see the field: deeper at the far FLOWER, FAR_TUNED_SHOTS, the brake after a FLOWER)
+        if (follower.drivetrain instanceof VoltageDrive) ((VoltageDrive) follower.drivetrain).setEnabled(DRIVE_BATTERY_BOOST);
         List<Command> steps = new ArrayList<>();
         steps.add(trackHive());
         Leg forward = Leg.between(FieldPoses.START, FieldPoses.TUNED_SHOT);
@@ -2482,7 +2494,8 @@ public class AutoBlocks {
      */
     Command wrap(List<Command> steps) {
         Command main = sequential(steps.toArray(new Command[0]));
-        if (shooting()) main = Groups.deadline(main, FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
+        // (modular: spinForShot, the measured distance unless a tuned-spot volley sets its row; non-modular as before)
+        if (shooting()) main = Groups.deadline(main, modular ? spinForShot() : FlywheelCommands.spinForTarget(robot.flywheel, robot.turret));
         return sequential(main, finish());
     }
 
@@ -2584,6 +2597,7 @@ public class AutoBlocks {
     public static double SPOT_FIX_POWER = 0.45, SPOT_FIX_K = 0.6, SPOT_FIX_D = 0.08;
 
     private Command ontoSpot(Pose spot, boolean turnToo, boolean quick) {
+        if (quick && SPOT_EXACT) return ontoSpotExact(spot, turnToo); // (modular, SPOT_EXACT)
         double maxPower = quick ? SPOT_FIX_POWER : TUNED_FIX_POWER, k = quick ? SPOT_FIX_K : TUNED_FIX_K, kd = quick ? SPOT_FIX_D : TUNED_FIX_D;
         double[] h = {0};
         java.util.function.DoubleSupplier headingOff = () -> turnToo ? Math.toDegrees(Math.abs(angleError(follower.pose().heading(), spot.heading()))) : 0;
@@ -2610,6 +2624,159 @@ public class AutoBlocks {
                 Commands.instant(() -> {}));
     }
 
+    /**
+     * SPOT_EXACT's way onto a tuned spot: a PD on the whole position error (SPOT_FIX_K), damped in every direction
+     * (SPOT_EXACT_D; the old one damped only the speed toward the spot, so it wandered round it), at most SPOT_FIX_POWER, at least
+     * SPOT_MIN_POWER while it still has to move and has nearly stopped (static friction), braking once within SPOT_AT_IN;
+     * done once within SPOT_AT_IN, under SPOT_STILL_SPEED and (the far spot) its heading within TUNED_AT_DEG / 2, at
+     * most SPOT_FIX_MS.
+     */
+    private Command ontoSpotExact(Pose spot, boolean turnToo) {
+        double[] h = {0};
+        java.util.function.DoubleSupplier headingOff = () -> turnToo ? Math.toDegrees(Math.abs(angleError(follower.pose().heading(), spot.heading()))) : 0;
+        java.util.function.BooleanSupplier there = () -> follower.pose().distance(spot) <= SPOT_AT_IN
+                && headingOff.getAsDouble() <= TUNED_AT_DEG / 2 && follower.velocity().toVector2D().magnitude() <= SPOT_STILL_SPEED;
+        return Commands.conditional(() -> !there.getAsBoolean(),
+                step("onto the tuned spot", sequential(
+                        Commands.instant(() -> h[0] = turnToo ? spot.heading() : follower.pose().heading()),
+                        race(Commands.infinite(() -> {
+                                    Pose p = follower.pose();
+                                    double ex = spot.x() - p.x(), ey = spot.y() - p.y(), d = Math.hypot(ex, ey);
+                                    com.pedropathing.math.Vector2D v = follower.velocity().toVector2D();
+                                    double cx = SPOT_FIX_K * ex - SPOT_EXACT_D * v.x(), cy = SPOT_FIX_K * ey - SPOT_EXACT_D * v.y();
+                                    double c = Math.hypot(cx, cy);
+                                    if (d <= SPOT_AT_IN) cx = cy = c = 0; // there: no drive (the wheels brake)
+                                    else if (c > SPOT_FIX_POWER) { cx *= SPOT_FIX_POWER / c; cy *= SPOT_FIX_POWER / c; }
+                                    else if (c < SPOT_MIN_POWER && v.magnitude() < SPOT_STILL_SPEED) { // not left to static friction
+                                        cx = SPOT_MIN_POWER * ex / d; cy = SPOT_MIN_POWER * ey / d; }
+                                    double th = p.heading();
+                                    double fwd = cx * Math.cos(th) + cy * Math.sin(th);
+                                    double left = -cx * Math.sin(th) + cy * Math.cos(th); // + = left, as Pedro's
+                                    double turn = Math.max(-FLOWER_PUSH_TURN_MAX, Math.min(FLOWER_PUSH_TURN_MAX,
+                                            FLOWER_PUSH_TURN_K * angleError(th, h[0])));
+                                    follower.manual(fwd, left, turn);
+                                }),
+                                Commands.waitUntil(there),
+                                Commands.waitMs(SPOT_FIX_MS)))),
+                Commands.instant(() -> {}));
+    }
+
+    /**
+     * Modular autos (2026-12-17, the team: "make sure the position is at 36 in on both sides and confirm that it can't
+     * be at anything else because sometimes it's closer than 36 in which causes us to miss"). Both tuned spots
+     * (FieldPoses.TUNED_SHOT, FAR_TUNED_SHOT) put the turret pivot TUNED_SHOT_DISTANCE_IN (36 in.) from the up CELL's
+     * opening, but the robot shot from wherever it was once within 0.5 in. of the spot, often still rolling, and Pedro then
+     * held that spot, not the tuned one: with the aim point where the turret really aims (HIVE center (71.5, 70.6)), the sim
+     * had the preload fed from 35.4-35.8 in. and the far spot's volley from 35.7-36.0. Now, with SPOT_EXACT:
+     * <ul>
+     *   <li>the robot drives onto the spot until within SPOT_AT_IN and under SPOT_STILL_SPEED in/s, never at less than
+     *       SPOT_MIN_POWER while it still has to move (a small error isn't left to the wheels' static friction), for at most
+     *       SPOT_FIX_MS;</li>
+     *   <li>Pedro then holds the tuned spot itself, not where the robot happened to stop;</li>
+     *   <li>the flywheel and hood are set from the shot table's 36 in. row itself, not from the measured distance;</li>
+     *   <li>the volley only starts feeding with the turret pivot within SPOT_START_TOL_IN of 36 in. from the up CELL (by
+     *       the robot's pose, as the turret aims) and the robot still, and only keeps feeding while it stays within
+     *       SPOT_SHOT_TOL_IN: it waits if it isn't there yet, and stops feeding if it is pushed off (starting again once
+     *       it is back);</li>
+     *   <li>the drive there hands over to this SPOT_TAKEOVER_IN from the spot, so the robot brakes onto it instead of
+     *       rolling past it and coming back (the volley fires ~0.3 s sooner than before, sim);</li>
+     *   <li>the one way out: a robot still off the distance SPOT_GIVE_UP_MS after the drive there ended (another robot
+     *       in the way) shoots from where it is, holding still, at the table's speed and angle for that distance, rather than keep its 4
+     *       POLLEN (G407: it would then skip every pickup after) and miss PARK. 0 = never, it keeps them.</li>
+     * </ul>
+     * The step line and the match log say "from 36.0 in." when the feed starts. Off: as before.
+     */
+    public static boolean SPOT_EXACT = true;
+    public static double SPOT_AT_IN = 0.25, SPOT_STILL_SPEED = 1.0, SPOT_MIN_POWER = 0.1, SPOT_FIX_MS = 1500;
+    /** Damping (power per in/s, every direction) getting onto the spot; SPOT_FIX_K / SPOT_FIX_POWER as the old one. */
+    public static double SPOT_EXACT_D = 0.1;
+    /** Let the robot coast to a stop after the drive before getting onto the spot (as before); off: straight on. */
+    public static boolean SPOT_COAST_FIRST = false;
+    /** The drive there ends this close to the spot (in.) and ontoSpotExact brings it in (0 = at the drive's end). */
+    public static double SPOT_TAKEOVER_IN = 3;
+    public static double SPOT_START_TOL_IN = 0.3, SPOT_SHOT_TOL_IN = 0.5, SPOT_GIVE_UP_MS = 3000;
+
+    /** A tuned-spot volley's guard (SPOT_EXACT): its spot, null = none. */
+    private Pose spotGuard = null;
+    private long spotGuardFrom = 0;
+    private boolean spotGaveUp = false, spotSaid = false;
+    /** The shot table distance the flywheel and hood use instead of the measured one (NaN: the measured one). */
+    private double fixedShotIn = Double.NaN;
+
+    /**
+     * Horizontal distance (in.) from the turret pivot (TurretConstants.TURRET_OFFSET_X / Y from the wheel center) to the
+     * up CELL's opening where the turret aims (the tracker's aim point), by the robot's pose: Turret.targetDistance
+     * for a robot standing still.
+     */
+    double shotDistance() {
+        Pose p = follower.pose();
+        double h = p.heading(), ox = org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_X,
+                oy = org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_Y;
+        double[] aim = robot.tracker.aimPoint();
+        return Math.hypot(aim[0] - (p.x() + ox * Math.cos(h) - oy * Math.sin(h)), aim[1] - (p.y() + ox * Math.sin(h) + oy * Math.cos(h)));
+    }
+
+    /** A tuned-spot volley's guard is on (SPOT_EXACT; for the simulator's checks). */
+    public boolean atTunedSpot() {
+        return spotGuard != null;
+    }
+
+    /** ...and it gave up on the spot (SPOT_GIVE_UP_MS: shot from where it was). */
+    public boolean tunedSpotGaveUp() {
+        return spotGuard != null && spotGaveUp;
+    }
+
+    /**
+     * A tuned-spot volley may feed now, or it gave up: {@code feedingNow}, while the turret pivot stays within
+     * SPOT_SHOT_TOL_IN of 36 in. from the up CELL; to start (or start again after a shove), within SPOT_START_TOL_IN and
+     * under TUNED_STOP_SPEED.
+     */
+    private boolean spotOk(boolean feedingNow) {
+        if (spotGuard == null || spotGaveUp) return true;
+        double d = shotDistance();
+        if (feedingNow ? Math.abs(d - FieldPoses.TUNED_SHOT_DISTANCE_IN) <= SPOT_SHOT_TOL_IN
+                : Math.abs(d - FieldPoses.TUNED_SHOT_DISTANCE_IN) <= SPOT_START_TOL_IN
+                        && follower.velocity().toVector2D().magnitude() <= TUNED_STOP_SPEED) return true;
+        if (SPOT_GIVE_UP_MS > 0 && elapsedMs(spotGuardFrom) >= SPOT_GIVE_UP_MS) {
+            spotGaveUp = true;
+            fixedShotIn = Double.NaN; // the table's settings for where it really is
+            follower.hold(follower.pose()); // and it stays there while it feeds (no longer pulled toward the spot)
+            AutoCommands.setStep(AutoCommands.currentStep + String.format(java.util.Locale.US, " (NOT on the spot: from %.1f in.)", d));
+            return true;
+        }
+        return false;
+    }
+
+    /** Once, when a guarded volley starts feeding: say where from. */
+    private void saySpotDistance() {
+        if (spotGuard == null || spotSaid || spotGaveUp) return;
+        spotSaid = true;
+        AutoCommands.setStep(AutoCommands.currentStep + String.format(java.util.Locale.US, " (from %.1f in.)", shotDistance()));
+    }
+
+    /** SPOT_EXACT: {@code body}, the tuned-spot guard (spotGuardOn) turned off however it ends. */
+    private Command spotGuarded(Command body) {
+        if (!SPOT_EXACT) return body;
+        return Groups.deadline(body, new com.pedropathing.ivy.CommandBuilder()
+                .setDone(() -> false)
+                .setEnd(end -> { spotGuard = null; fixedShotIn = Double.NaN; }));
+    }
+
+    /** The guard on, from now: the drive to the spot has ended (SPOT_GIVE_UP_MS counts from here). */
+    private void spotGuardOn(Pose spot) {
+        if (!SPOT_EXACT) return;
+        spotGuard = spot;
+        spotGuardFrom = System.nanoTime();
+        spotGaveUp = false;
+        spotSaid = false;
+    }
+
+    /** The flywheel and hood for the volley: the measured distance, or the tuned spot's row (fixedShotIn). */
+    private Command spinForShot() {
+        return Commands.infinite(() -> robot.flywheel.setTargetForDistance(
+                Double.isNaN(fixedShotIn) ? robot.turret.targetDistance() : fixedShotIn)).requiring(robot.flywheel);
+    }
+
     /** {@code there} ends at the tuned spot (TUNED_SHOT or FAR_TUNED_SHOT); the volley gives way to PARK at {@code parkSec}. */
     private Command shootFromTunedSpot(int balls, Leg there, double settleMs, double parkSec) {
         Path[] active = {null};
@@ -2623,8 +2790,11 @@ public class AutoBlocks {
                     active[0] = plan.get();
                     Aim.startLeg(follower.pose().heading());
                 }),
-                step(there.name(), AutoCommands.followLeg(follower, () -> active[0], plan, p -> active[0] = p,
-                        AutoPaths.REROUTE_IN + 4, PIN_RETRY_FAR_IN, sec -> sec < PIN_TRY_SEC)));
+                // (SPOT_EXACT: ontoSpotExact takes over SPOT_TAKEOVER_IN from the spot, so it brakes onto it, not past it)
+                race(step(there.name(), AutoCommands.followLeg(follower, () -> active[0], plan, p -> active[0] = p,
+                        AutoPaths.REROUTE_IN + 4, PIN_RETRY_FAR_IN, sec -> sec < PIN_TRY_SEC)),
+                        Commands.waitUntil(() -> SPOT_EXACT && SPOT_TAKEOVER_IN > 0 && AutoCommands.PAUSE_AT_END_SEC <= 0 // (PATHS ONLY's
+                                && follower.pose().distance(paths.pose(there.end())) <= SPOT_TAKEOVER_IN)));            // pause at each point: the leg's own end)
         Pose[] stop = {null}; // where it stopped: held there for the volley (not pulled back onto the spot meanwhile)
         long[] still = {0}; // since when it has been under TUNED_STOP_SPEED (0: it isn't)
         Command stopped = race(Commands.waitUntil(() -> {
@@ -2633,15 +2803,32 @@ public class AutoBlocks {
                     return elapsedMs(still[0]) >= TUNED_STILL_MS; // (a robot that rolled past is still for a moment as it turns back)
                 }), Commands.waitMs(TUNED_STOP_MS));
         Pose spot = paths.pose(there.end());
+        Command parkCut = Commands.waitUntil(() -> !PATHS_ONLY && (clock.secondsLeft() <= parkSec && !feeding
+                || clock.secondsLeft() <= parkSec - TUNED_FEED_GRACE_SEC));
+        if (SPOT_EXACT) // see SPOT_EXACT: onto the spot itself, hold it, shoot only from 36 in., the shooter at its row
+            return spotGuarded(sequential(drive,
+                    // (no coasting to a stop first: ontoSpotExact brakes it onto the spot, 0.2-0.3 s sooner, sim)
+                    Commands.conditional(() -> SPOT_COAST_FIRST, sequential(Commands.instant(() -> { still[0] = 0; follower.manual(0, 0, 0); }), stopped),
+                            Commands.instant(() -> {})),
+                    Commands.instant(() -> spotGuardOn(spot)),
+                    // (PARK cuts the getting-on too: it may take up to SPOT_FIX_MS)
+                    race(sequential(
+                            ontoSpot(spot, there.end() == FieldPoses.FAR_TUNED_SHOT, true), // (the far spot: its heading too)
+                            Commands.instant(() -> {
+                                stop[0] = new Pose(spot.x(), spot.y(), follower.pose().heading());
+                                follower.hold(stop[0]);
+                                fixedShotIn = FieldPoses.TUNED_SHOT_DISTANCE_IN;
+                            }),
+                            Commands.waitMs(settleMs),
+                            turnAndShoot(balls, () -> stop[0])),
+                        parkCut)));
         return sequential(drive, Commands.instant(() -> { still[0] = 0; follower.manual(0, 0, 0); }), stopped,
                 ontoSpot(spot, there.end() == FieldPoses.FAR_TUNED_SHOT, true), // (the far spot: its heading too)
                 Commands.instant(() -> { stop[0] = follower.pose(); follower.hold(stop[0]); }),
                 Commands.waitMs(settleMs),
                 // the volley gives way to PARK: not started once only parkSec (TUNED_PARK_SEC) are left; one already
                 // feeding finishes (cut short mid-feed it left POLLEN half fed, sim), unless TUNED_FEED_GRACE_SEC more go by
-                race(turnAndShoot(balls, () -> stop[0]),
-                        Commands.waitUntil(() -> !PATHS_ONLY && (clock.secondsLeft() <= parkSec && !feeding
-                                || clock.secondsLeft() <= parkSec - TUNED_FEED_GRACE_SEC))));
+                race(turnAndShoot(balls, () -> stop[0]), parkCut));
     }
 
     /**

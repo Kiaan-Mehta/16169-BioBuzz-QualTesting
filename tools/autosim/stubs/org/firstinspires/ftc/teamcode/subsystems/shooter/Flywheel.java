@@ -10,11 +10,15 @@ import static org.firstinspires.ftc.teamcode.subsystems.shooter.FlywheelConstant
  * -Dfault=offspeed: settles 3% under its target and never reads ready (untuned KV / KP, a ready tolerance too tight).
  */
 public class Flywheel { public static final boolean REAL = "real".equals(System.getProperty("shooter"));
+ static final double BATT = Double.parseDouble(System.getProperty("battery", "NaN"));
  public static double FREE_RPM = 6000, TAU_SEC = Double.parseDouble(System.getProperty("flyTau", "0.6")), COAST_TAU_SEC = Double.parseDouble(System.getProperty("flyCoast", "4"));
  double target = 0; long since = 0; public double rpm = 0, hoodDeg = 70, hoodWant = 70; long last = 0, readySince = -1;
  public void update(){ long now = System.nanoTime(); double dt = last == 0 ? 0 : (now - last) / 1e9; last = now; if (!REAL) return;
-  double power = target <= 0 ? 0 : target - rpm > FULL_POWER_BELOW_RPM ? 1 : Math.max(0, Math.min(1, KS + KV * target + KP * (target - rpm)));
-  rpm += (power > 0 ? (FREE_RPM * power - rpm) / TAU_SEC : -rpm / COAST_TAU_SEC) * dt;
+  // -Dbattery=V: as the real one, the formula's power is scaled by NOMINAL_VOLTAGE / V (full power isn't), and the
+  // motor heads for FREE_RPM x power x V / NOMINAL_VOLTAGE
+  double vs = Double.isNaN(BATT) ? 1 : NOMINAL_VOLTAGE / BATT;
+  double power = target <= 0 ? 0 : target - rpm > FULL_POWER_BELOW_RPM ? 1 : Math.max(0, Math.min(1, (KS + KV * target + KP * (target - rpm)) * vs));
+  rpm += (power > 0 ? (FREE_RPM * power / vs - rpm) / TAU_SEC : -rpm / COAST_TAU_SEC) * dt;
   double step = HOOD_MAX_DEG_PER_SEC * dt; hoodDeg += Math.max(-step, Math.min(step, hoodWant - hoodDeg));
   boolean in = target > 0 && Math.abs(target - rpm) < READY_TOLERANCE_RPM; if (!in) readySince = -1; else if (readySince < 0) readySince = now; }
  public void setTargetRpm(double r){ if (target == 0 && r > 0) since = System.nanoTime(); target = Math.max(0, r); }

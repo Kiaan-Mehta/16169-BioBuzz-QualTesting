@@ -154,6 +154,44 @@ up to an 8 s start delay (parks at 20.5 s with none, was 19.3) and runs exactly 
 - **The last volley at the tuned spot** isn't started with less than `TUNED_PARK_SEC` (4.0 s, was 4.5) left, and one
   that is already feeding finishes (it used to be cut off mid-feed).
 
+**Exactly 36 in. from both tuned spots, and less battery-dependent (modular autos, 2026-12-17 evening).** The team:
+"make sure the position is at 36 in on both sides and confirm that it can't be at anything else because sometimes
+it's closer than 36 in which causes us to miss", and the auto ran "significantly" better on a full battery than after
+2-3 runs. Nothing here changes the non-modular HogRider (byte for byte in the sim, at every battery level).
+
+- **Both spots are 36 in. by geometry**: the turret pivot is 36.000 in. from the near CELL's opening at
+  `TUNED_SHOT` and 36.000 in. from the far CELL's at `FAR_TUNED_SHOT` (the sim prints this on every run, and CI fails
+  if either moves).
+- **Why it was closer**: the robot drove up to the spot (toward the HIVE at both spots), rolled 1-1.5 in. past it,
+  drove back until within 0.5 in. (still moving), and Pedro then held wherever it was: the sim had the preload fed
+  from 35.4-35.8 in. and the far spot's volley from 35.7-36.0 (35.1 on a used battery). The sim's stand-in for the HIVE
+  tracker also aimed at the old (72, 72) field center, 1.5 in. off where the robot aims, which hid it; it now uses
+  the robot's own aim point.
+- **Now (`AutoBlocks.SPOT_EXACT`, on)**: the drive to the spot hands over `SPOT_TAKEOVER_IN` (3 in.) out to a
+  position controller that brakes the robot onto the spot (`ontoSpotExact`, damped in every direction) until it is
+  within `SPOT_AT_IN` (0.25 in.) and under `SPOT_STILL_SPEED` (1 in/s); Pedro then holds the spot itself; the flywheel
+  and hood are set from the shot table's 36 in. row itself; and the volley only starts feeding with the turret pivot
+  within `SPOT_START_TOL_IN` (0.3 in.) of 36 in. from the up CELL and the robot still, and stops feeding if it is
+  pushed more than `SPOT_SHOT_TOL_IN` (0.5 in.) off (starting again once it is back). Sim: every tuned-spot volley
+  feeds from 35.9-36.2 in. at every battery level (35.1-36.0 before), and the preload fires at 1.0 s instead of 1.3 (HogRider parks
+  at 20.3 s, was 20.5). The match log and the step line say "(from 36.0 in.)" when the feed starts.
+- **The one way out** (`SPOT_GIVE_UP_MS`, 3 s): a robot still off the distance 3 s after the drive there ended
+  (another robot holding it) shoots from where it is, holding still, at the table's settings for that distance, and
+  the log says "NOT on the spot: from X in.". Keeping its 4 POLLEN instead would skip every pickup after (G407) and
+  likely miss PARK. 0 = never.
+- **Battery** (`AutoBlocks.DRIVE_BATTERY_BOOST`, on; `pedro/VoltageDrive`): Pedro 3.0.2 sends its drive powers
+  straight to the motors, so on a used battery every path, hold and push (into a FLOWER, the shimmy, onto a tuned
+  spot) was weaker. In the modular autos every drive power is now multiplied by `VoltageDrive.NOMINAL_VOLTAGE` (13.0
+  V) / the battery's voltage when the battery is lower (at most `MAX_BOOST` 1.3), so a used battery drives like a
+  13.0 V one. A battery at or above 13.0 V drives exactly as before. Full power can't be boosted, so a used battery
+  is still a little slower on the straights (sim: 12.2 V parks 0.5 s later than 13.8 V). Telemetry and the match
+  log show "battery 12.41 V, drive x1.048". Set `NOMINAL_VOLTAGE` to what that line reads on a full battery while
+  the auto drives. The shooter already did this (`FlywheelConstants.NOMINAL_VOLTAGE`): its speed is the same on any
+  battery, but between the balls of one burst it recovers at full power, and a used battery has less of it, so balls
+  2-4 can still come out a little slower (the shot-drop telemetry shows it). The intake and transfer hold 5000 rpm
+  on the hub's speed loop, close to what a bare motor can reach on a used battery under load: if "Intake A / B
+  target / measured" shows them under target on a used battery, that is the battery.
+
 **The tuned spot** (`FieldPoses.TUNED_SHOT`): straight ahead of the start, facing the far wall, 20.3 in. out
 (54.79, 27.3), where the turret pivot is exactly 36 in. from the near CELL's opening (2026-12-16; 44 the day before), a
 row of the shot table (`FlywheelConstants.TABLE_DISTANCE_IN` 24 / 36 / 44 / 60; `FieldPoses.TUNED_SHOT_DISTANCE_IN`

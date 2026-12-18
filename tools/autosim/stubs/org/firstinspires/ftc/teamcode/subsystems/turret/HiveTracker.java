@@ -44,5 +44,12 @@ public class HiveTracker { public enum Cell { SCORING, AUDIENCE }
  public boolean tipAnswerDue(){ poll(); return tipCheck == TipCheck.WAITING && since(tipAt) < TurretConstants.TIP_SETTLE_SEC + TurretConstants.TIP_ANSWER_SEC; }
  /** Expected TIPs so far (sim reports). */
  public int expectedTips(){ return expected; }
- public double[] aimPoint(){ poll(); return new double[]{ alliance == Alliance.RED ? 59.25 : 84.75, raised == Cell.AUDIENCE ? 63.2 : 80.8 }; } public double[] correction(){ return new double[]{0,0}; } public boolean hasSeenHive(){ return false; }
+ /** The raised CELL's opening, as the real tracker's priorPosition puts it (from TurretConstants.HIVE_CENTER_X / Y, the
+  *  real field's center measured from the start, (71.5, 70.6), not (72, 72): until 2026-12-17 this stand-in kept
+  *  (59.25, 63.2 / 80.8), 1.5 in. off the real aim point). */
+ public double[] aimPoint(){ poll();
+  com.pedropathing.math.Pose c = alliance.fromRed(new com.pedropathing.math.Pose(TurretConstants.HIVE_CENTER_X, TurretConstants.HIVE_CENTER_Y, 0));
+  double far = Math.toRadians(TurretConstants.FAR_WALL_DIRECTION_DEG), fx = Math.cos(far), fy = Math.sin(far), bx = fy, by = -fx;
+  double side = alliance == Alliance.BLUE ? 1 : -1, end = raised == Cell.SCORING ? 1 : -1, reach = TurretConstants.RAISED_CELL_REACH;
+  return new double[]{ c.x() + side * TurretConstants.HIVE_SIDE_OFFSET * bx + end * reach * fx, c.y() + side * TurretConstants.HIVE_SIDE_OFFSET * by + end * reach * fy }; } public double[] correction(){ return new double[]{0,0}; } public boolean hasSeenHive(){ return false; }
  public VisionPortal.CameraState cameraState(){ return VisionPortal.CameraState.STREAMING; } public void close(){} public void closeInBackground(){ close(); } }

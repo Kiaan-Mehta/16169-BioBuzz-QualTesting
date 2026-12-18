@@ -77,9 +77,14 @@ public class Constants {
     public static Follower create(HardwareMap h) {
         // Keep the CorrectedLocalizer wrapper: it lets the turret camera fix odometry drift in the Pedro pose
         // (without it the camera correction is only used for aiming).
+        // VoltageDrive: battery compensation, off (a plain pass-through) unless the modular auto turns it on
+        // (AutoBlocks.DRIVE_BATTERY_BOOST): TeleOp and the non-modular auto drive exactly as Mecanum alone.
+        com.qualcomm.robotcore.hardware.VoltageSensor battery = h.voltageSensor.iterator().hasNext()
+                ? h.voltageSensor.iterator().next() : null;
         return new Follower(
                 new CorrectedLocalizer(new PinpointLocalizer(h, localizerConfig)),
-                new Mecanum(h, drivetrainConfig),
+                new VoltageDrive(new Mecanum(h, drivetrainConfig),
+                        () -> battery == null ? Double.NaN : battery.getVoltage()),
                 new Foresight(foresightConfig)
         );
     }

@@ -55,6 +55,18 @@ public class FastSim {
     static class SimLoc implements Localizer {
         final SimDrive d; Pose pose = Pose.zero(); double vf, vs, w; long lastNs = 0;
         static double VF=75.5, VS=63.7; static final double WMAX=5.5, AF=170, AS=150, AW=25, NF=112.0, NS=142.6, NW=8;
+        /**
+         * -Dbattery=V: the battery's voltage at rest (none: the robot as tuned, as before). The motors push with
+         * power x volts / TUNED_V, TUNED_V being the battery the Foresight tune (VF, AF ...) stands for (-DtunedV,
+         * 13.0 = VoltageDrive.NOMINAL_VOLTAGE), and the battery dips by up to -Dsag volts (0.8) at full drive power.
+         * The Control Hub's voltage reading (VoltageDrive) is the dipped voltage.
+         */
+        static final double BATT = Double.parseDouble(System.getProperty("battery", "NaN")),
+                TUNED_V = Double.parseDouble(System.getProperty("tunedV", "13.0")), SAG = Double.parseDouble(System.getProperty("sag", "0.8"));
+        static double boostMin = 1e9, boostMax = 0, voltsMin = 1e9;
+        double volts(){ if (Double.isNaN(BATT)) return Double.NaN;
+            double load = Math.min(1, Math.abs(d.p.forward()) + Math.abs(d.p.strafe()) + Math.abs(d.p.turn()));
+            double v = BATT - SAG * load; voltsMin = Math.min(voltsMin, v); return v; }
         SimLoc(SimDrive d){ this.d = d; }
         public void setPose(Pose p){ pose = p; vf = vs = w = 0; }
         /** -Dfault=nanpose@t:dur: the Pinpoint reports NaN meanwhile (the robot itself keeps its real pose). */
@@ -67,7 +79,8 @@ public class FastSim {
             long now = simclock.Clock.nanoTime(); double dt = lastNs == 0 ? 0 : Math.min(0.05, (now-lastNs)/1e9); lastNs = now;
             if (simclock.Faults.on("pin")) { vf = vs = w = 0; return; } // pinned by another robot
             if (d.coast) { vf=coast(vf,NF,dt); vs=coast(vs,NS,dt); w=coast(w,NW,dt); }
-            else { vf += AF*(d.p.forward()-vf/VF)*dt; vs += AS*(d.p.strafe()-vs/VS)*dt; w += AW*(d.p.turn()-w/WMAX)*dt; }
+            else { double k = Double.isNaN(BATT) ? 1 : volts() / TUNED_V; // -Dbattery: the motors push with power x volts
+                vf += AF*(d.p.forward()*k-vf/VF)*dt; vs += AS*(d.p.strafe()*k-vs/VS)*dt; w += AW*(d.p.turn()*k-w/WMAX)*dt; }
             // -Dfault=slowturn: a robot that turns no faster than ~35 deg/s (still turning when a volley starts)
             if (simclock.Faults.on("slowturn")) w = Math.max(-0.6, Math.min(0.6, w));
             double c=Math.cos(pose.heading()), s=Math.sin(pose.heading()); double h = pose.heading()+w*dt;
@@ -173,7 +186,9 @@ public class FastSim {
         SimDrive drive = new SimDrive();
         SIMLOC = new SimLoc(drive);
         // the robot wraps its Pinpoint in CorrectedLocalizer (pedro/Constants.create): so does the sim
-        Constants.simFollower = new Follower(new org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer(SIMLOC), drive, new Foresight(cfg));
+        // ...and its drivetrain in VoltageDrive (off unless the modular auto turns it on); the voltage it reads: -Dbattery
+        org.firstinspires.ftc.teamcode.pedro.VoltageDrive vdrive = new org.firstinspires.ftc.teamcode.pedro.VoltageDrive(drive, SIMLOC::volts);
+        Constants.simFollower = new Follower(new org.firstinspires.ftc.teamcode.pedro.CorrectedLocalizer(SIMLOC), vdrive, new Foresight(cfg));
         BioBuzzAuto op = side.equals("RED") ? new RedAuto() : new BlueAuto();
         op.telemetry = new Telemetry(){ public Object addLine(String s){return null;} public Object addData(String c, Object v){return null;} public Object addData(String c, String f, Object... x){return null;} };
 
@@ -214,6 +229,8 @@ public class FastSim {
         double endedAt = -1;
         long t0 = simclock.Clock.nanoTime();
         AutoCommands.stepListener = stepQueue::add; boolean volleyFed = true; double[] vWait = new double[3];
+        // each volley: {start s, shortest, longest} real distance from the turret pivot to the up CELL while feeding
+        List<double[]> shotDist = new ArrayList<>(); Field bfeed = BioBuzzAuto.class.getDeclaredField("blocks"); bfeed.setAccessible(true);
         simclock.Faults.startNanos = t0;
         // G407: loops where a POLLEN was there to take (a pickup, a loose ball in the intake's mouth) with 4 already
         // on board and the intake running; PARK and the load at the end of AUTO (30 s after START, the delay included)
@@ -266,6 +283,7 @@ public class FastSim {
                 tl.add(String.format("   ** %5.2fs BUMPED by (%s) to (%.1f, %.1f)", t, bump.substring(bump.indexOf(',') + 1), sl.pose.x(), sl.pose.y()));
                 recEv.append(String.format("[%.2f,\"bump\",%.1f,%.1f],", t, sl.pose.x(), sl.pose.y())); }
             op.loop();
+            if (vdrive.enabled()) { double bb = vdrive.boost(); SimLoc.boostMin = Math.min(SimLoc.boostMin, bb); SimLoc.boostMax = Math.max(SimLoc.boostMax, bb); }
             Pose p = SIMLOC.pose; // the real pose (the localizer can report NaN: -Dfault=nanpose)
             if (Double.isNaN(p.x()) || Double.isNaN(f.pose().x()) && !simclock.Faults.on("nanpose")) {
                 System.out.printf("Error: NaN pose at %.2fs in %s (real %s, follower %s)%n", t, AutoCommands.currentStep, p, f.pose()); System.exit(1); }
@@ -357,6 +375,8 @@ public class FastSim {
             List<String> fresh = new ArrayList<>(stepQueue); stepQueue.clear();
             for (String cur : fresh) {
                 if (cur.equals(last)) continue;
+                // a note added to the step that is running ("shoot 4 ... (from 36.0 in.)", "(fed anyway: ...)"): not a new step
+                if (!last.isEmpty() && cur.startsWith(last + " (")) { tl.add(String.format("%5.2fs    %s", t, cur.substring(last.length() + 1))); continue; }
                 if (taking != null) { // pickup over: the rest roll in if there's room
                     while (came < toCome && in.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.INTAKE && in.balls < 4) { in.balls++; came++; field.put(taking, field.get(taking) - 1); }
                     tl.add(String.format("   ## %5.2fs %s take %d gave %d (robot holds %d)", t, taking, takes.get(taking), came, in.balls)); taking = null; }
@@ -367,7 +387,8 @@ public class FastSim {
                 if (cur.startsWith("skip volley") || cur.startsWith("empty: no volley")) { skipped++; volleyLog.add(String.format("%.1fs skipped (robot really held %d)", t, in.balls)); }
                 if (cur.startsWith("shoot ") && !cur.endsWith("(re-planned)") && !cur.endsWith("(STALLED)")) {
                     int n = Integer.parseInt(cur.split(" ")[1]); fedCounted += n; fedTrue += in.balls; if (n != in.balls) countOff++;
-                    volleyLog.add(String.format("%.1fs counted %d, really %d", t, n, in.balls)); volleyFed = false; vWait[0] = vWait[1] = vWait[2] = 0; }
+                    volleyLog.add(String.format("%.1fs counted %d, really %d", t, n, in.balls)); volleyFed = false; vWait[0] = vWait[1] = vWait[2] = 0;
+                    shotDist.add(new double[] {t, 1e9, -1e9, 0, 0}); }
                 recSteps.append(String.format("[%.2f,\"%s\",\"%s\"],", t, cur.replace("\"", "'"), robot.tracker.raisedCell()));
                 last = cur;
                 if (cam && last.equals("ALLIANCE_FLOWER_INTAKE") && !knocked[0]) { knocked[0] = true; // a ball falls off the FLOWER
@@ -426,6 +447,13 @@ public class FastSim {
                     if (fwd > -4 && fwd < 10 && Math.abs(lf) < 7 && in.balls < 4) { it.remove(); grabbed++; in.balls++; tl.add(String.format("   ++ %5.2fs picked up a loose ball at (%.1f, %.1f)", t, b[0], b[1]));
                         recEv.append(String.format("[%.2f,\"pick\",%.1f,%.1f],", t, b[0], b[1])); } }
             }
+            if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED && !shotDist.isEmpty()) {
+                double[] aim = robot.tracker.aimPoint(), sd = shotDist.get(shotDist.size() - 1); double hh = p.heading();
+                double px = p.x() + org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_X * Math.cos(hh) - org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_Y * Math.sin(hh);
+                double py = p.y() + org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_X * Math.sin(hh) + org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_Y * Math.cos(hh);
+                double dd = Math.hypot(aim[0] - px, aim[1] - py); sd[1] = Math.min(sd[1], dd); sd[2] = Math.max(sd[2], dd);
+                AutoBlocks ab = (AutoBlocks) bfeed.get(op); // a tuned-spot volley (AutoBlocks.SPOT_EXACT): its guard was on
+                if (ab != null && ab.atTunedSpot()) sd[3] = 1; if (ab != null && ab.tunedSpotGaveUp()) sd[4] = 1; }
             if (robot.intake.mode() == org.firstinspires.ftc.teamcode.subsystems.intake.Intake.Mode.FEED) { shootLoops++; worst = Math.max(worst, Math.abs(check.turretAngleFrom(p)));
                 // where the turret really points vs the up CELL (-Dshooter=real), and feeding while not tracking it
                 if (!robot.turret.tracking) untracked++;
@@ -459,6 +487,19 @@ public class FastSim {
         if (cam) System.out.printf("camera: loose balls picked up=%d, left on field=%d%n", grabbed, org.firstinspires.ftc.teamcode.subsystems.pollen.PollenTracker.fakeBalls.size());
         System.out.printf("feeding loops=%d  off-side-or-out-of-reach=%d  widest turret angle=%.0f deg  shot boosts=%d%n", shootLoops, badLoops, worst, robot.flywheel.boosts);
         System.out.printf("turret while feeding: not tracking=%d loops  worst off the CELL=%.1f deg (-Dshooter=real)%n", untracked, aimWorst);
+        { StringBuilder sb = new StringBuilder(); for (double[] sd : shotDist) sb.append(sb.length() == 0 ? "" : " | ")
+            .append(sd[1] > 1e8 ? String.format("%.1fs not fed", sd[0]) : String.format("%.1fs %.2f-%.2f in", sd[0], sd[1], sd[2]))
+            .append(sd[4] > 0 ? " (tuned spot, gave up)" : sd[3] > 0 ? " (tuned spot)" : "");
+          System.out.println("shot from (turret pivot to the up CELL, real, while feeding): " + (sb.length() == 0 ? "-" : sb));
+          // the two tuned spots by FieldPoses alone: the turret pivot to the near / far CELL, with the real tracker's aim points
+          org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker ht = new org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker(org.firstinspires.ftc.teamcode.Alliance.RED);
+          double[] near = ht.aimPoint(); ht.setRaisedCell(org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker.Cell.SCORING); double[] far = ht.aimPoint();
+          double ox = org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.TURRET_OFFSET_X; Pose ns = FieldPoses.TUNED_SHOT, fs = FieldPoses.FAR_TUNED_SHOT;
+          System.out.printf("tuned spots by geometry: near %.3f in, far %.3f in (TUNED_SHOT_DISTANCE_IN %.1f)%n",
+              Math.hypot(near[0] - (ns.x() + ox * Math.cos(ns.heading())), near[1] - (ns.y() + ox * Math.sin(ns.heading()))),
+              Math.hypot(far[0] - (fs.x() + ox * Math.cos(fs.heading())), far[1] - (fs.y() + ox * Math.sin(fs.heading()))), FieldPoses.TUNED_SHOT_DISTANCE_IN); }
+        if (!Double.isNaN(SimLoc.BATT)) System.out.printf("battery: %.2f V at rest, lowest under load %.2f V | drive boost %s%n", SimLoc.BATT, SimLoc.voltsMin,
+            vdrive.enabled() ? String.format("on, %.3f-%.3f", SimLoc.boostMin, SimLoc.boostMax) : "off");
         if (((AutoBlocks) bf2.get(op)).countText().startsWith("by the plan:")) System.out.println("count: " + ((AutoBlocks) bf2.get(op)).countText());
         StringBuilder cs = new StringBuilder(); for (Map.Entry<String, Double> e : cat.entrySet()) cs.append(String.format("%s=%.1f ", e.getKey(), e.getValue()));
         cs.append("(shoot: "); for (Map.Entry<String, Double> e : shot.entrySet()) cs.append(String.format("%s=%.2f ", e.getKey(), e.getValue())); cs.append(") ");

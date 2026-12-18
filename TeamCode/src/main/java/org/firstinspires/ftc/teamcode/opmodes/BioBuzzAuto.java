@@ -213,7 +213,7 @@ public abstract class BioBuzzAuto extends OpMode {
                 com.qualcomm.robotcore.util.RobotLog.ii("16169Auto", String.format(java.util.Locale.US,
                         "%5.2f s | %s | (%.1f, %.1f, %.0f deg) | POLLEN %s | HIVE %s | flywheel %.0f rpm",
                         30 - clock.secondsLeft(), label, p.x(), p.y(), Math.toDegrees(p.heading()),
-                        b.countText(), b.hive().status(), robot.flywheel.rpm()));
+                        b.countText(), b.hive().status(), robot.flywheel.rpm()) + batteryText());
             } catch (RuntimeException e) {
                 // logging must never stop the auto
             }
@@ -244,7 +244,21 @@ public abstract class BioBuzzAuto extends OpMode {
         telemetry.addData("X / Y / heading", "%.1f / %.1f / %.1f",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         telemetry.addData("Follower mode", follower.mode());
+        String battery = batteryText();
+        if (!battery.isEmpty()) telemetry.addData("Drive battery boost", battery.substring(3));
         robot.addTelemetry(telemetry);
+    }
+
+    /**
+     * " | battery 12.41 V, drive x1.048" while the modular auto's drive boost is on (AutoBlocks.DRIVE_BATTERY_BOOST,
+     * pedro/VoltageDrive), else "" (the non-modular auto's log and telemetry are as before).
+     */
+    private String batteryText() {
+        if (!(follower.drivetrain instanceof org.firstinspires.ftc.teamcode.pedro.VoltageDrive)) return "";
+        org.firstinspires.ftc.teamcode.pedro.VoltageDrive vd = (org.firstinspires.ftc.teamcode.pedro.VoltageDrive) follower.drivetrain;
+        if (!vd.enabled()) return "";
+        return String.format(java.util.Locale.US, " | battery %.2f V, drive x%.3f (up to %.1f V)", vd.batteryVolts(), vd.boost(),
+                org.firstinspires.ftc.teamcode.pedro.VoltageDrive.NOMINAL_VOLTAGE);
     }
 
     @Override
