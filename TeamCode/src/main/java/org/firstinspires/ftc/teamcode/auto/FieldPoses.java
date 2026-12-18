@@ -112,7 +112,7 @@ public final class FieldPoses {
      * 2026-12-15), and so does the last volley when it is for the near CELL and there's time (TUNED_LAST_SHOT), and a
      * missed TIP's second try. Until 2026-12-15 it was 6 in. ahead of the start (52 in., between two rows).
      */
-    public static final double TUNED_SHOT_DISTANCE_IN = 36;
+    public static final double TUNED_SHOT_DISTANCE_IN = 40;
     /** The near CELL's opening when it is up (TurretConstants: 12.75 in. toward our wall, 8.8 toward the audience from
      *  the HIVE's center) and the turret pivot, 1.29 in. behind the wheel center (TurretConstants.TURRET_OFFSET_X). */
     private static final double NEAR_CELL_X = HIVE_CENTER_X - 12.75, NEAR_CELL_Y = HIVE_CENTER_Y - 8.8, PIVOT_BEHIND = 1.29;

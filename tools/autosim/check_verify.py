@@ -26,7 +26,7 @@ FLOWER_TURN_DEG = 30
 FLOWER_PASS_IN = 0.5
 PARK_DEPTH_IN = 1.0
 TIP_CLEAR_SEC = 1.0
-SPOT_IN, SPOT_TOL_IN = 36.0, 0.51  # AutoBlocks.SPOT_SHOT_TOL_IN 0.5 (+ the sim's rounding)
+SPOT_TOL_IN = 0.51  # AutoBlocks.SPOT_SHOT_TOL_IN 0.5 (+ the sim's rounding)
 
 
 def main(path):
@@ -81,6 +81,8 @@ def main(path):
                 why.append("only %s in. into the LOADING ZONE when AUTO ends (PARK)" % m.group(1))
         # tuned-spot volleys (AutoBlocks.SPOT_EXACT): fed only with the turret pivot TUNED_SHOT_DISTANCE_IN (36) +/-
         # SPOT_SHOT_TOL_IN from the up CELL, unless it gave up (blocked); the spots themselves exactly 36 by FieldPoses
+        m = re.search(r"\(TUNED_SHOT_DISTANCE_IN ([\d.]+)\)", l)
+        SPOT_IN = float(m.group(1)) if m else 36.0  # FieldPoses.TUNED_SHOT_DISTANCE_IN, as the sim prints it
         for a, b in re.findall(r"([\d.]+)-([\d.]+) in \(tuned spot\)", l):
             worst_spot = max(worst_spot, abs(float(a) - SPOT_IN), abs(float(b) - SPOT_IN))
             if abs(float(a) - SPOT_IN) > SPOT_TOL_IN or abs(float(b) - SPOT_IN) > SPOT_TOL_IN:

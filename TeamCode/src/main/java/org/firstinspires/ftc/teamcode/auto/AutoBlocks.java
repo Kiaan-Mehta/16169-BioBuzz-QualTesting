@@ -248,6 +248,20 @@ public class AutoBlocks {
         return SHOOTING && !PATHS_ONLY;
     }
 
+    /**
+     * Modular autos (2026-12-17, the team: "keep intake on as you move"): the intake runs from the first step to the
+     * end, so it is on on every drive. It used to stop after each volley (on until the next pickup turned it on) and
+     * 1 s after leaving a full FLOWER (fullByPlan, a guard against sweeping up a 5th POLLEN, G407), and PARK_IN_TIME
+     * stopped it too. A volley still feeds (FEED) and then goes back to intaking; the G409 guard still stops it under
+     * our HIVE just after a volley; the end of the auto still stops it. Not in PATHS ONLY. Off: as before.
+     */
+    public static boolean KEEP_INTAKE_ON = true;
+
+    /** KEEP_INTAKE_ON applies: a modular auto, not PATHS ONLY. */
+    private boolean keepIntakeOn() {
+        return modular && KEEP_INTAKE_ON && !PATHS_ONLY;
+    }
+
     /** Intake on, unless PATHS ONLY. */
     private Command intakeOn() {
         return PATHS_ONLY ? Commands.instant(() -> {}) : IntakeCommands.intake(robot.intake);
@@ -325,6 +339,12 @@ public class AutoBlocks {
      * (2026-12-15) a volley on the way there left 0.8 s (sim, shooting on the move).
      */
     public static double G409_CLEAR_SEC = 1.0;
+    /**
+     * KEEP_INTAKE_ON: the G409 guard keeps the intake off under our half of the HIVE frame this long after a volley (s).
+     * With the intake kept on, SF_ONLY passed under the frame's edge with it on 1.0 s after its TIP (sim, 12.2 V battery),
+     * while the TIP's POLLEN may still be falling; before, the intake was off on that leg. HogRider never passes there.
+     */
+    public static double G409_KEEP_ON_SEC = 3.0;
     /** When the last volley ended (System.nanoTime; 0 = none yet). */
     private long lastVolleyNanos = 0;
     /** The intake was stopped by {@link #g409} and goes back on once that is over. */
@@ -337,7 +357,9 @@ public class AutoBlocks {
      * the preload's TIP, sim 2026-12-15; kept as a guard for any leg with the intake on.)
      */
     private void g409() {
-        boolean near = lastVolleyNanos != 0 && elapsedMs(lastVolleyNanos) < G409_CLEAR_SEC * 1000;
+        // (KEEP_INTAKE_ON: longer, G409_KEEP_ON_SEC; before it the intake was off on those legs anyway)
+        double clear = keepIntakeOn() ? Math.max(G409_CLEAR_SEC, G409_KEEP_ON_SEC) : G409_CLEAR_SEC;
+        boolean near = lastVolleyNanos != 0 && elapsedMs(lastVolleyNanos) < clear * 1000;
         Pose r = paths.alliance.fromRed(follower.pose());
         boolean under = r.x() > 72 - HiveSide.FRAME_HALF_X - RobotShape.DROPDOWN_DOWN_REACH && r.x() < 72
                 && Math.abs(r.y() - 72) < HiveSide.FRAME_HALF_Y + RobotShape.DROPDOWN_DOWN_REACH;
@@ -488,6 +510,7 @@ public class AutoBlocks {
      */
     private Command fullByPlan(Pickup p) {
         return Commands.instant(() -> {
+            if (keepIntakeOn()) return; // (KEEP_INTAKE_ON: it stays on)
             if (onBoard() >= 0 || p.load < MAX_HELD || robot.intake.mode() != Intake.Mode.INTAKE) return;
             if (p == Pickup.AF || p == Pickup.SF) { // not yet: see FLOWER_INTAKE_AFTER_SEC
                 keepIntakeSince = System.nanoTime();
@@ -1436,12 +1459,12 @@ public class AutoBlocks {
                             robot.flywheel.startShotBoost(); // as every feed that shoots does (FlywheelCommands.boostedFeed)
                         }
                     } else if (robot.intake.mode() == Intake.Mode.FEED) {
-                        robot.intake.stop();
+                        if (keepIntakeOn()) robot.intake.intake(); else robot.intake.stop(); // (KEEP_INTAKE_ON)
                     }
                     last[0] = now;
                 })
                 .setDone(() -> fed[0] >= feedSec())
-                .setEnd(end -> { robot.intake.stop(); feeding = false; })
+                .setEnd(end -> { if (keepIntakeOn()) robot.intake.intake(); else robot.intake.stop(); feeding = false; })
                 .requiring(robot.intake);
     }
 
@@ -2018,6 +2041,7 @@ public class AutoBlocks {
         if (follower.drivetrain instanceof VoltageDrive) ((VoltageDrive) follower.drivetrain).setEnabled(DRIVE_BATTERY_BOOST);
         List<Command> steps = new ArrayList<>();
         steps.add(trackHive());
+        steps.add(Commands.instant(() -> { if (keepIntakeOn()) robot.intake.intake(); })); // KEEP_INTAKE_ON
         Leg forward = Leg.between(FieldPoses.START, FieldPoses.TUNED_SHOT);
         if (FIRST_SHOT_TUNED && !SHOOT_WHILE_DRIVING && forward != null && (shooting() || PATHS_ONLY)) {
             steps.add(step("drive ahead to the tuned spot for the preload", Commands.instant(() -> {})));
@@ -2095,7 +2119,7 @@ public class AutoBlocks {
                     exitShotPath = null;
                     Aim.waitDropdown = false;
                     dropEarlyOff();
-                    robot.intake.stop();
+                    if (!keepIntakeOn()) robot.intake.stop(); // (KEEP_INTAKE_ON: it stays on)
                     follower.hold(follower.pose());
                 }),
                 Commands.lazy(() -> step(String.format(java.util.Locale.US, "%.1f s left: stop, %s", secondsLeft(),
@@ -2915,13 +2939,25 @@ public class AutoBlocks {
         return Commands.conditional(() -> PATHS_ONLY || clock.secondsLeft() >= seconds, then, otherwise);
     }
 
-    /** Leave everything safe for the AUTO -> TELEOP transition. */
+    /**
+     * Leave everything safe for the AUTO -> TELEOP transition. KEEP_INTAKE_ON: the intake stops once the robot has
+     * stopped at the end (it arrives at PARK at ~20 in/s and settles for ~1 s, sim), at most KEEP_INTAKE_END_MS later.
+     */
     public Command finish() {
+        if (keepIntakeOn())
+            return step("done", sequential(
+                    Commands.instant(robot.dropdown::stow).requiring(robot.dropdown),
+                    FlywheelCommands.stop(robot.flywheel),
+                    race(Commands.waitUntil(() -> follower.velocity().toVector2D().magnitude() <= TUNED_STOP_SPEED),
+                            Commands.waitMs(KEEP_INTAKE_END_MS)),
+                    IntakeCommands.stop(robot.intake)));
         return step("done", sequential(
                 IntakeCommands.stop(robot.intake),
                 Commands.instant(robot.dropdown::stow).requiring(robot.dropdown),
                 FlywheelCommands.stop(robot.flywheel)));
     }
+
+    public static double KEEP_INTAKE_END_MS = 2000;
 
     // ------------------------------------------------------------------ for hand-written routines (HogRiderFixed)
 
