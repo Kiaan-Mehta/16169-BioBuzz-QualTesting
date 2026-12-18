@@ -910,6 +910,12 @@ public class AutoBlocks {
     public static int FLOWER_SHIMMY_CYCLES = 2;
     public static double FLOWER_SHIMMY_BACK_IN = 1.0, FLOWER_SHIMMY_POWER = 0.22, FLOWER_SHIMMY_MOVE_SEC = 0.3,
             FLOWER_SHIMMY_SEC = 0.8, FLOWER_SHIMMY_REACHED_IN = 0.3;
+    /**
+     * The simple auto and the modular autos (2026-12-18, the team: "shimmy a tiny bit more"): each shimmy goes this much
+     * farther back (1.0 + 0.5 = 1.5 in.), with FLOWER_SHIMMY_MORE_SEC more for all of it (half that more per move), so
+     * both shakes still finish. The non-modular HogRider shimmies as before. 0 = as before.
+     */
+    public static double FLOWER_SHIMMY_MORE_IN = 0.5, FLOWER_SHIMMY_MORE_SEC = 0.2;
 
     private Command flowerShimmy() {
         if (FLOWER_SHIMMY_CYCLES <= 0 || FLOWER_SHIMMY_SEC <= 0) return Commands.instant(() -> {});
@@ -917,8 +923,12 @@ public class AutoBlocks {
         int[] moves = {0}; // even: going back, odd: coming forward
         Pose[] start = {null};
         double[] home = {0}; // where it comes forward to: where it started, never past the stop
+        double[] more = {0, 0}; // FLOWER_SHIMMY_MORE_IN / _SEC (the simple and modular autos)
         return step("shimmy: shake the POLLEN into the intake", sequential(
                         Commands.instant(() -> {
+                            boolean bigger = modular || modularFlowerStops;
+                            more[0] = bigger ? FLOWER_SHIMMY_MORE_IN : 0;
+                            more[1] = bigger ? FLOWER_SHIMMY_MORE_SEC : 0;
                             from[0] = moveFrom[0] = System.nanoTime();
                             moves[0] = 0;
                             Pose p = follower.pose();
@@ -927,16 +937,16 @@ public class AutoBlocks {
                             robot.intake.intake();
                         }),
                         race(Commands.infinite(() -> {
-                                    double target = moves[0] % 2 == 0 ? home[0] - FLOWER_SHIMMY_BACK_IN : home[0];
+                                    double target = moves[0] % 2 == 0 ? home[0] - FLOWER_SHIMMY_BACK_IN - more[0] : home[0];
                                     double along = driveAlong(start[0], target, FLOWER_SHIMMY_POWER, FLOWER_SHIMMY_POWER);
                                     if (Math.abs(target - along) <= FLOWER_SHIMMY_REACHED_IN
-                                            || elapsedMs(moveFrom[0]) >= FLOWER_SHIMMY_MOVE_SEC * 1000) {
+                                            || elapsedMs(moveFrom[0]) >= (FLOWER_SHIMMY_MOVE_SEC + more[1] / 2) * 1000) {
                                         moves[0]++;
                                         moveFrom[0] = System.nanoTime();
                                     }
                                 }),
                                 Commands.waitUntil(() -> moves[0] >= 2 * FLOWER_SHIMMY_CYCLES
-                                        || elapsedMs(from[0]) >= FLOWER_SHIMMY_SEC * 1000)),
+                                        || elapsedMs(from[0]) >= (FLOWER_SHIMMY_SEC + more[1]) * 1000)),
                         Commands.instant(() -> follower.hold(follower.pose()))));
     }
 
