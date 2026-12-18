@@ -142,13 +142,18 @@ public final class SimpleHogRider {
                 }), Commands.waitMs(STOP_MAX_MS))));
     }
 
-    /** Before each volley (the team, 2026-12-18): the intake off for this long (ms), then on again, then the volley. */
+    /**
+     * Before each volley (the team, 2026-12-18): the intake AND the transfer off (Intake.stop: both motors stopped,
+     * braking) for at least this long (ms), and they stay off until the volley feeds (both on). Turning the intake back
+     * on before the volley let a ball into the shooter early: intaking, the roller pushes and the stopped transfer only
+     * half brakes (TRANSFER_INTAKE_EASE).
+     */
     public static double INTAKE_PAUSE_MS = 250;
 
     private static Command intakePause(AutoBlocks b) {
         if (AutoBlocks.PATHS_ONLY || INTAKE_PAUSE_MS <= 0) return Commands.instant(() -> {});
         Robot robot = b.robot();
-        return sequential(Commands.instant(robot.intake::stop), Commands.waitMs(INTAKE_PAUSE_MS), intakeOn(b));
+        return sequential(Commands.instant(robot.intake::stop), Commands.waitMs(INTAKE_PAUSE_MS));
     }
 
     /** The intake stays on while driving (a volley stops it). */
