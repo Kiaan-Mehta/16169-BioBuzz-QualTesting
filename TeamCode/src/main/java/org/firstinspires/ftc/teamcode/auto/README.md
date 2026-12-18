@@ -1,5 +1,21 @@
 # BIOBUZZ auto (16169 Banana Box)
 
+**The default is now the simple auto** (`SIMPLE_HOG_RIDER`, `SimpleHogRider.java`, 2026-12-18: the modular autos' features
+made them unreliable). Its `build` is the whole auto, top to bottom, the same every run:
+
+1. Straight ahead to the tuned spot (36 in. from the near CELL), stop, shoot the preload
+2. Alliance FLOWER
+3. Back out and round to `FAR_SPOT` (48.4, 114.2) in one path without turning, stop, shoot (36 in. from the far CELL, the
+   turret 105 deg to the left)
+4. Turn 90 deg, far FLOWER
+5. Straight back to `FAR_SPOT`, turn 90 deg back, shoot
+6. PARK
+
+No path slows down partway, and nothing is retried or checked. Two things are still decided on the way: the FLOWER pickup
+(`AutoBlocks.flowerIntake`, as tuned) is skipped if the robot isn't lined up with it, and with `PARK_BY_SEC` (3.0) left
+the robot parks. A missed preload isn't noticed. "Shoot on the move" and "HIVE tip check" don't apply to it. It has not
+been run in the simulator. The rest of this page is about the other autos, still in the init menu.
+
 **Red Auto** and **Blue Auto** run the same code. During init, gamepad 1 picks:
 
 | Line | D-pad left/right changes |
@@ -543,7 +559,7 @@ a TIP: last POLLEN leaving the shooter to the HIVE at rest, plus 0.3 s).
 
 ## The auto menu
 
-**HogRider** (`HOG_RIDER`) is our drawn auto and the default:
+**HogRider** (`HOG_RIDER`) is our drawn auto (the default until 2026-12-18):
 
 1. Drive straight ahead to the tuned spot and shoot the preload into the near CELL (this tips the HIVE)
 2. Pick up from the alliance FLOWER (the dropdown goes down while it lines up)

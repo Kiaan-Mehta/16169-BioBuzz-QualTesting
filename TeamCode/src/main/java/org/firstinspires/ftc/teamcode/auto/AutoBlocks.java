@@ -746,6 +746,15 @@ public class AutoBlocks {
      * FLOWER). HogRiderFixed never calls plan, so none of that touches it.
      */
     private boolean modular = false;
+    /** SimpleHogRider: the modular autos' FLOWER depths, without the rest of what {@link #modular} turns on. */
+    private boolean modularFlowerStops = false;
+
+    /** For SimpleHogRider: the modular autos' FLOWER depths and drive battery boost, nothing else of theirs. */
+    void useModularDriving() {
+        modularFlowerStops = true;
+        if (follower.drivetrain instanceof VoltageDrive) ((VoltageDrive) follower.drivetrain).setEnabled(DRIVE_BATTERY_BOOST);
+    }
+
     public static double FLOWER_PUSH_TURN_K = 1.5, FLOWER_PUSH_TURN_MAX = 0.2;
     /**
      * Into a FLOWER in one go when the robot arrives on its line (within STRAIGHT_IN_OFF_IN and STRAIGHT_IN_DEG, sliding
@@ -958,7 +967,7 @@ public class AutoBlocks {
     private double wedgeGap(double heading) {
         boolean alliance = Math.abs(Math.cos(heading)) >= Math.abs(Math.sin(heading));
         double gap = alliance ? ALLIANCE_FLOWER_WEDGE_GAP_IN : FLOWER_WEDGE_GAP_IN;
-        return modular ? Math.max(0, gap - (alliance ? MODULAR_ALLIANCE_FLOWER_DEEPER_IN : MODULAR_FAR_FLOWER_DEEPER_IN)) : gap;
+        return modular || modularFlowerStops ? Math.max(0, gap - (alliance ? MODULAR_ALLIANCE_FLOWER_DEEPER_IN : MODULAR_FAR_FLOWER_DEEPER_IN)) : gap;
     }
     private double wedgeToWall(Pose field) {
         // red side (the alliance turn is its own inverse): the robot's y is true from the wall it started against, and

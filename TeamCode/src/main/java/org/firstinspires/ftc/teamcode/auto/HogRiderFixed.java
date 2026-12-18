@@ -211,7 +211,7 @@ public final class HogRiderFixed {
      * the turret on target and the flywheel ready (at most READY_MAX_MS), then feed for FEED_ALL_SEC with the shot
      * boost. Then the script's next state: {@code thenUp} is up with {@code thenIn} in it.
      */
-    private static Command volley(AutoBlocks b, String which, Cell at, int inBefore, double settleMs, Cell thenUp, int thenIn) {
+    static Command volley(AutoBlocks b, String which, Cell at, int inBefore, double settleMs, Cell thenUp, int thenIn) {
         Robot robot = b.robot();
         String name = "4 into the " + which;
         if (AutoBlocks.PATHS_ONLY) return step("PATHS ONLY: skip " + name, Commands.instant(() -> {}));

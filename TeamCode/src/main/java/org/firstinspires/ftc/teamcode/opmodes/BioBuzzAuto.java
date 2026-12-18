@@ -42,7 +42,7 @@ public abstract class BioBuzzAuto extends OpMode {
     public static final double START_HEADING = Math.toDegrees(FieldPoses.START.heading());
 
     // Init-menu choices; static so they carry over between matches.
-    public static Routine routine = Routine.HOG_RIDER;
+    public static Routine routine = Routine.SIMPLE_HOG_RIDER;
     /**
      * Init menu "Auto type" (2026-12-17, until the team picks one): MODULAR (default) runs {@link #routine}, planned by
      * AutoBlocks.plan; NON-MODULAR runs the fixed, odometry-only HogRider (Routine.HOG_RIDER_FIXED, HogRiderFixed).
@@ -103,13 +103,13 @@ public abstract class BioBuzzAuto extends OpMode {
     public void init_loop() {
         updateMenu();
 
-        telemetry.addLine("===== " + alliance() + " AUTO: " + (nonModular() ? "NON-MODULAR" : "MODULAR") + " =====");
+        telemetry.addLine("===== " + alliance() + " AUTO: " + (nonModular() ? "NON-MODULAR" : routine == Routine.SIMPLE_HOG_RIDER ? "SIMPLE" : "MODULAR") + " =====");
         telemetry.addLine("PLACE ROBOT: " + FieldPoses.placement(alliance())
                 + (AutoBlocks.PATHS_ONLY ? ", NO POLLEN (paths only)"
                         : AutoBlocks.SHOOTING ? ", 4 POLLEN preloaded" : ", NO POLLEN (shooting off: test mode)"));
         String[] values = {
                 alwaysNonModular() ? "NON-MODULAR (this OpMode always is; Red/Blue Auto follow this line)"
-                        : NON_MODULAR ? "NON-MODULAR (fixed HogRider, odometry only)" : "MODULAR (the routine below)",
+                        : NON_MODULAR ? "NON-MODULAR (fixed HogRider, odometry only)" : "the routine below",
                 nonModular() ? "(non-modular) " + Routine.HOG_RIDER_FIXED.label : routine.label,
                 String.format("%.1f s", startDelaySec),
                 AutoBlocks.PATHS_ONLY ? "ON  ** drives the paths only: no intake, dropdown, shooter, turret, camera grabs or camera pose correction; load no POLLEN; turn the Driver Station's 30 s timer off **" : "OFF",

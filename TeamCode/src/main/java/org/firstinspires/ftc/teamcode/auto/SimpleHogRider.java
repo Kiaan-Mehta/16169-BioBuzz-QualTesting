@@ -1,0 +1,154 @@
+package org.firstinspires.ftc.teamcode.auto;
+
+import static org.firstinspires.ftc.teamcode.auto.AutoCommands.race;
+import static org.firstinspires.ftc.teamcode.auto.AutoCommands.sequential;
+import static org.firstinspires.ftc.teamcode.auto.AutoCommands.step;
+import static org.firstinspires.ftc.teamcode.auto.FieldPoses.p;
+import static org.firstinspires.ftc.teamcode.auto.FieldPoses.pose;
+
+import com.pedropathing.algorithm.Foresight;
+import com.pedropathing.api.Paths;
+import com.pedropathing.follower.Follower;
+import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.commands.Commands;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+
+import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker.Cell;
+
+/**
+ * The default auto (2026-12-18, the team: the modular HogRider's features made it unreliable). Read {@link #build} top
+ * to bottom: that is everything the robot does, in order, the same every run. Preload, alliance FLOWER, far FLOWER,
+ * PARK, every volley standing still with the turret 36 in. from the CELL (a row of the shot table).
+ * <ul>
+ *   <li>Every drive is one path. None slows down partway; the two short ones are capped at one speed all the way.</li>
+ *   <li>Both far-CELL volleys go from one spot, {@link #FAR_SPOT}, straight in front of the far FLOWER. The robot gets
+ *       there without turning (it keeps facing the red wall, the turret points left at the CELL), so the only turns
+ *       in place are 90 deg to the far FLOWER and 90 deg back.</li>
+ *   <li>A volley feeds when the shooter is ready, or after HogRiderFixed.AIM_MAX_MS whatever it reads.</li>
+ *   <li>One clock rule: with {@link #PARK_BY_SEC} left it parks (a volley already feeding finishes first).</li>
+ * </ul>
+ * The FLOWER pickup (line up, dropdown, press, shimmy) is AutoBlocks.flowerIntake, as tuned on the robot. Which CELL is
+ * up is written in the list, so a missed preload is not noticed. Points are RED side; blue is turned round.
+ */
+public final class SimpleHogRider {
+    private SimpleHogRider() {}
+
+    /**
+     * Both far-CELL volleys: on the far FLOWER's line, facing the red wall, the turret pivot TUNED_SHOT_DISTANCE_IN from
+     * the far CELL's opening. At 36 in.: (48.4, 114.2), the turret 105 deg to the left (its limit is 127).
+     */
+    public static final Pose FAR_SPOT = farSpot();
+    /** PARK straight across from FAR_SPOT, still facing the red wall: the front ~6 in. into the LOADING ZONE. */
+    public static final Pose PARK = pose(15.5, 105, 180);
+
+    /** Speed cap (in/s) for the whole of the two short drives to a shooting spot, so the robot doesn't roll past it. */
+    public static double SHORT_DRIVE_SPEED = 30;
+    /** {@link #stopAt}: there once this close (in., deg) and this slow (in/s), or after STOP_MAX_MS. */
+    public static double STOP_IN = 1.0, STOP_DEG = 4, STOP_SPEED = 2, STOP_MAX_MS = 1200;
+    /** Before a volley after a pickup: let the last POLLEN reach the transfer (ms). */
+    public static double SETTLE_MS = 200;
+    /** Seconds of AUTO kept for the drive to PARK. */
+    public static double PARK_BY_SEC = 3.0;
+
+    public static Command build(AutoBlocks b) {
+        Cell near = b.hive().nearCell();
+        Cell far = near == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
+        b.useModularDriving();
+        boolean[] parking = {false};
+
+        Command main = sequential(
+                Commands.instant(() -> b.robot().tracker.cameraSetsRaised = false),
+                b.trackHive(),
+
+                // 1. preload into the near CELL (tips the HIVE: the far CELL comes up)
+                drive(b, "to the near spot", Heading.constant(90), SHORT_DRIVE_SPEED, FieldPoses.TUNED_SHOT),
+                stopAt(b, FieldPoses.TUNED_SHOT),
+                HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, far, 0),
+                intakeOn(b),
+
+                // 2. alliance FLOWER
+                drive(b, "to the alliance FLOWER", Heading.linear(90, 180), 0,
+                        p(40.0, 30.0), p(30.513, 46.830), FieldPoses.ALLIANCE_FLOWER_LINEUP),
+                b.flowerIntake(Leg.ALLIANCE_FLOWER_INTAKE),
+
+                // 3. straight back, then round to the far spot without turning (the dropdown comes up on the way)
+                drive(b, "to the far spot", Heading.constant(180), 0,
+                        p(26.0, 46.830), p(28.0, 46.830), p(16.0, 92.0), p(34.0, FAR_SPOT.y()), FAR_SPOT),
+                stopAt(b, FAR_SPOT),
+                HogRiderFixed.volley(b, "far CELL", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD),
+                intakeOn(b),
+
+                // 4. far FLOWER, straight ahead once turned (flowerIntake turns, then lowers the dropdown)
+                b.flowerIntake(Leg.SCORING_FLOWER_INTAKE),
+
+                // 5. straight back to the same spot, turn back, shoot (tips the HIVE)
+                drive(b, "back to the far spot", Heading.constant(90), SHORT_DRIVE_SPEED, FAR_SPOT),
+                b.dropdownUpToLeave(),
+                stopAt(b, FAR_SPOT),
+                HogRiderFixed.volley(b, "far CELL", far, HiveSide.FULL_LOAD, SETTLE_MS, near, 0),
+
+                // 6. PARK
+                Commands.instant(() -> parking[0] = true),
+                drive(b, "park", Heading.constant(180), 0, PARK));
+
+        return b.wrap(java.util.Collections.singletonList(AutoBlocks.PATHS_ONLY ? main : parkInTime(b, main, parking)));
+    }
+
+    /** {@code main}, but with PARK_BY_SEC left it stops whatever it is doing and parks (unless it already is {@code parking}). */
+    private static Command parkInTime(AutoBlocks b, Command main, boolean[] parking) {
+        boolean[] late = {false};
+        return sequential(
+                race(main, Commands.waitUntil(() -> late[0] = b.clock().secondsLeft() <= PARK_BY_SEC
+                        && !parking[0] && b.robot().intake.mode() != Intake.Mode.FEED)),
+                Commands.conditional(() -> late[0], sequential(
+                        b.leaveFlower(), b.dropdownUpToLeave(),
+                        step("out of time: park", AutoCommands.follow(b.follower(),
+                                () -> b.paths().travel(Leg.SCORING_FLOWER_TO_PARK), false))),
+                        Commands.instant(() -> {})));
+    }
+
+    /** One path from where the robot is through {@code red} (control points, then the end). {@code maxSpeed} 0 = no cap. */
+    private static Command drive(AutoBlocks b, String label, Heading heading, double maxSpeed, Pose... red) {
+        Follower f = b.follower();
+        return step(label, AutoCommands.follow(f, () -> {
+            Pose[] pts = new Pose[red.length + 1];
+            pts[0] = f.pose();
+            for (int i = 0; i < red.length; i++) pts[i + 1] = b.paths().pose(red[i]);
+            if (pts[0].distance(pts[red.length]) < 1) return null; // already there
+            Path path = heading.applyTo(pts.length == 2 ? Paths.line(pts[0], pts[1]) : Paths.curve(pts), b.paths().alliance);
+            return maxSpeed > 0 && f.algorithm() instanceof Foresight
+                    ? path.with(((Foresight) f.algorithm()).config.maxVelocityConstraint.at(maxSpeed)) : path;
+        }, false));
+    }
+
+    /** Hold {@code red} (position and heading) until the robot is there and still, at most STOP_MAX_MS. */
+    private static Command stopAt(AutoBlocks b, Pose red) {
+        Follower f = b.follower();
+        Pose spot = b.paths().pose(red);
+        return step("stop on the spot", sequential(
+                Commands.instant(() -> f.hold(spot)),
+                race(Commands.waitUntil(() -> {
+                    double off = f.pose().heading() - spot.heading();
+                    return f.pose().distance(spot) <= STOP_IN
+                            && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= Math.toRadians(STOP_DEG)
+                            && f.velocity().toVector2D().magnitude() <= STOP_SPEED;
+                }), Commands.waitMs(STOP_MAX_MS))));
+    }
+
+    /** The intake stays on while driving (a volley stops it). */
+    private static Command intakeOn(AutoBlocks b) {
+        Robot robot = b.robot();
+        return Commands.instant(() -> { if (!AutoBlocks.PATHS_ONLY) robot.intake.intake(); });
+    }
+
+    private static Pose farSpot() {
+        double x = FieldPoses.SCORING_FLOWER_X;
+        double pivotX = x + FieldPoses.PIVOT_BEHIND; // facing the red wall, the pivot is behind the center: toward +x
+        double cellX = FieldPoses.HIVE_CENTER_X - 12.75, cellY = FieldPoses.HIVE_CENTER_Y + 8.8;
+        double d = FieldPoses.TUNED_SHOT_DISTANCE_IN;
+        return pose(x, cellY + Math.sqrt(d * d - Math.pow(cellX - pivotX, 2)), 180);
+    }
+}

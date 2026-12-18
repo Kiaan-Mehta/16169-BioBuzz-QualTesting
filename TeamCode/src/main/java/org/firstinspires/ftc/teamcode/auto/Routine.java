@@ -61,7 +61,12 @@ public enum Routine {
     HOG_RIDER_FIXED("2 tips, NON-MODULAR: GDN backup > AF > SF (HogRider, no decisions)",
             "fixed list, odometry only (HogRiderFixed): preload and GARDEN both into the near CELL from the 36 in. spot "
                     + "(backup for its TIP), alliance FLOWER and far FLOWER into the far CELL, PARK; no camera, time checks, retries or skips",
-            HogRiderFixed::build);
+            HogRiderFixed::build),
+
+    // The default (BioBuzzAuto.routine). Also by hand: SimpleHogRider.build is the whole auto, top to bottom.
+    SIMPLE_HOG_RIDER("SIMPLE: AF > SF (default)",
+            "preload, alliance FLOWER, far FLOWER, park; every shot standing still 36 in. from the CELL; the same every run",
+            SimpleHogRider::build);
 
     public final String label;
     public final String description;
