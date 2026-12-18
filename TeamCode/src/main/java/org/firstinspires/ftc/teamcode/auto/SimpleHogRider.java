@@ -148,7 +148,7 @@ public final class SimpleHogRider {
      * on before the volley let a ball into the shooter early: intaking, the roller pushes and the stopped transfer only
      * half brakes (TRANSFER_INTAKE_EASE).
      */
-    public static double INTAKE_PAUSE_MS = 250;
+    public static double INTAKE_PAUSE_MS = 750;
 
     private static Command intakePause(AutoBlocks b) {
         if (AutoBlocks.PATHS_ONLY || INTAKE_PAUSE_MS <= 0) return Commands.instant(() -> {});
