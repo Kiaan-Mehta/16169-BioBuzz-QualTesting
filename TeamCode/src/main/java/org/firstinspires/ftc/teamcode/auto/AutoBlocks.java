@@ -908,6 +908,18 @@ public class AutoBlocks {
      * Never deeper than where it started or than the stop (wedgeGap). Not when the count already reads 4. 0 = off.
      */
     public static int FLOWER_SHIMMY_CYCLES = 2;
+    /**
+     * The simple auto (SimpleHogRider), the far FLOWER only (2026-12-18, the team: "on the second flower intaking shimmy
+     * about half an inch deeper"): each forward stroke of the shimmy goes this much (in.) deeper than where the hold
+     * ended, and never nearer the wall than the stop less this much. Every other shimmy is unchanged. 0 = off.
+     */
+    public static double SIMPLE_FAR_SHIMMY_DEEPER_IN = 0.5;
+
+    /** {@link #SIMPLE_FAR_SHIMMY_DEEPER_IN} where it applies (the simple auto, heading along y: the far FLOWER), else 0. */
+    private double simpleFarShimmyDeeper(double heading) {
+        return modularFlowerStops && !modular && Math.abs(Math.sin(heading)) > Math.abs(Math.cos(heading))
+                ? SIMPLE_FAR_SHIMMY_DEEPER_IN : 0;
+    }
     public static double FLOWER_SHIMMY_BACK_IN = 1.0, FLOWER_SHIMMY_POWER = 0.22, FLOWER_SHIMMY_MOVE_SEC = 0.3,
             FLOWER_SHIMMY_SEC = 0.8, FLOWER_SHIMMY_REACHED_IN = 0.3;
 
@@ -923,7 +935,10 @@ public class AutoBlocks {
                             moves[0] = 0;
                             Pose p = follower.pose();
                             start[0] = new Pose(p.x(), p.y(), squareHeading(p.heading()));
-                            home[0] = Math.min(0, wedgeToWall(start[0]) - wedgeGap(start[0].heading()));
+                            // (the simple auto's far FLOWER: SIMPLE_FAR_SHIMMY_DEEPER_IN past where the hold ended,
+                            // never nearer the wall than the stop less that much)
+                            double h0 = start[0].heading(), deeper = simpleFarShimmyDeeper(h0);
+                            home[0] = Math.min(deeper, wedgeToWall(start[0]) - Math.max(0, wedgeGap(h0) - deeper));
                             robot.intake.intake();
                         }),
                         race(Commands.infinite(() -> {
