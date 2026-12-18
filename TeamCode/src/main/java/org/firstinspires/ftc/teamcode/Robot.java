@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.pedropathing.utils.Angle;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.RobotLog;
@@ -38,6 +39,7 @@ public class Robot {
     public final Intake intake;
     public final Dropdown dropdown;
     private final Supplier<Pose> pose;
+    private final Follower follower;
     /** Null if Constants.create() doesn't wrap its localizer: then the camera only corrects the aim. */
     private final CorrectedLocalizer localizer;
     /**
@@ -48,6 +50,7 @@ public class Robot {
 
     public Robot(HardwareMap hardwareMap, Alliance alliance, Follower follower) {
         this.pose = follower::pose;
+        this.follower = follower;
         this.localizer = follower.localizer instanceof CorrectedLocalizer
                 ? (CorrectedLocalizer) follower.localizer : null;
         for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
@@ -73,6 +76,19 @@ public class Robot {
         }
         flywheel.update();
         intake.update();
+    }
+
+    /**
+     * Set the whole pose (x, y and heading) to a known spot: TeleOp's pose reset, with the robot parked on it. Call
+     * after {@link #update}. Uses follower.setPose, one Pinpoint write (fine while parked; it also clears the
+     * CorrectedLocalizer offset, now part of the new pose). Returns the drift it fixed: {dx, dy (in.), dHeading (deg)}.
+     */
+    public double[] resetPose(Pose spot) {
+        Pose now = pose.get();
+        follower.setPose(spot);
+        turret.poseReset();
+        return new double[]{spot.x() - now.x(), spot.y() - now.y(),
+                Math.toDegrees(Angle.normalizeSigned(spot.heading() - now.heading()))};
     }
 
     public void addTelemetry(Telemetry telemetry) {

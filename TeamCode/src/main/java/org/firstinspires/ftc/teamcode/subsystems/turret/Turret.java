@@ -53,6 +53,10 @@ public class Turret {
     private double lead = 0;
     private long lastNanos = 0;
     private double lastDt = 0;
+    /** Measured turret speed (deg/s, over the last 0.1 s) and its peak over the last PEAK_HOLD_SEC, for telemetry. */
+    private double speedDegPerSec = 0, peakDegPerSec = 0;
+    private long peakAtNanos = 0;
+    private static final double SPEED_WINDOW_SEC = 0.1, PEAK_HOLD_SEC = 2.0;
 
     // Still hold (TurretConstants.STILL_HOLD_DEG): the tracking angle kept while the robot is still.
     private boolean holding = false;
@@ -88,6 +92,7 @@ public class Turret {
 
         Pose pose = poseSupplier.get();
         history.add(now, pose, measuredRad);
+        updateSpeed(now);
         tracker.update(history);
 
         double[] v = history.velocity(0.1);
@@ -130,6 +135,28 @@ public class Turret {
         shiftedX += shift[0];
         shiftedY += shift[1];
         return shift;
+    }
+
+    /**
+     * The Pedro pose was set by something other than the camera (TeleOp's pose reset): forget the pose history, so
+     * the jump in position and heading doesn't read as robot motion. It refills within a few loops.
+     */
+    public void poseReset() {
+        history.clear();
+    }
+
+    /**
+     * How fast the turret really turns, from the measured angle over the last SPEED_WINDOW_SEC (a window, so feedback
+     * noise doesn't read as speed), plus the peak over the last PEAK_HOLD_SEC. Telemetry only.
+     */
+    private void updateSpeed(long now) {
+        PoseHistory.Sample then = history.at(now - (long) (SPEED_WINDOW_SEC * 1e9));
+        double span = then == null ? 0 : (now - then.nanos) / 1e9;
+        speedDegPerSec = span < SPEED_WINDOW_SEC / 2 ? 0 : Math.toDegrees(Math.abs(measuredRad - then.turretRad)) / span;
+        if (speedDegPerSec >= peakDegPerSec || (now - peakAtNanos) / 1e9 > PEAK_HOLD_SEC) {
+            peakDegPerSec = speedDegPerSec;
+            peakAtNanos = now;
+        }
     }
 
     /** Remember where things stood when the robot stopped, for the "Still for" telemetry line. */
@@ -303,6 +330,9 @@ public class Turret {
                 SERVO_A_ZERO + Math.toDegrees(commandedRad) / degreesPerUnit(SERVO_A_DIRECTION),
                 servoA.feedbackVolts());
         telemetry.addData("Turret reachable / on target", "%b / %b", reachable, isOnTarget());
+        telemetry.addData("Turret speed now / peak " + (int) PEAK_HOLD_SEC + " s (deg/s)", servoA.hasFeedback()
+                        ? String.format(java.util.Locale.US, "%.0f / %.0f", speedDegPerSec, peakDegPerSec)
+                        : "no feedback wire (only the SERVO_MAX_DEG_PER_SEC model)");
         telemetry.addData("Trim (deg)", "%.1f", trimDegrees());
         if (stillSinceNanos < 0) {
             telemetry.addData("Still hold", "robot moving");

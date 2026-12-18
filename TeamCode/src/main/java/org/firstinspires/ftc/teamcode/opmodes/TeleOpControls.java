@@ -42,6 +42,8 @@ public final class TeleOpControls {
     public static Control TURRET_TRIM_RIGHT = new Control(2, Button.DPAD_RIGHT);
     public static Control RAISED_CELL_SCORING = new Control(2, Button.DPAD_UP);   // far side is raised
     public static Control RAISED_CELL_AUDIENCE = new Control(2, Button.DPAD_DOWN);
+    /** Robot parked on FieldPoses.RESET_SPOT_RED / _BLUE (red facing 0, blue 180): press to snap the pose there. */
+    public static Control RESET_POSE = new Control(2, Button.X);
 
     // ======================================================================================================
     // Nothing below needs changing to remap a control.

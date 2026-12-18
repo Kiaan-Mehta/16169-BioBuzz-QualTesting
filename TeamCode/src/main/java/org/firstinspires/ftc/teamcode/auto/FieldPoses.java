@@ -140,4 +140,15 @@ public final class FieldPoses {
     /** Middle of our HIVE (TurretConstants: 12.75 in. toward our wall from field center). Legs that carry a volley
      *  point the robot's front here so the turret (TurretConstants.MIN/MAX_ANGLE_DEG) can reach the up CELL. */
     public static final Pose HIVE_AIM = p(59.25, 72);
+
+    /**
+     * TeleOp pose reset (driver 2, TeleOpControls.RESET_POSE): park the robot's wheel center on this spot, facing
+     * this heading (red 0 = toward the blue wall, blue 180 = toward the red wall), and press: the odometry pose
+     * (x, y and heading) jumps here. Odometry drift throws off the distance, and so the hood angle and flywheel
+     * speed, which the turret trim can't fix. Measured on the field (2026-12-17), one per alliance: blue's is its own
+     * measurement, NOT Alliance.fromRed of red's (that rotates about (72, 72) on a 144 in. field and would be ~2.5
+     * in. off on the real 141.2 in. one).
+     */
+    public static final Pose RESET_SPOT_RED = pose(9.302061195904164, 125.64699152337714, 0);
+    public static final Pose RESET_SPOT_BLUE = pose(132.38669460007728, 15.307712277820714, 180);
 }

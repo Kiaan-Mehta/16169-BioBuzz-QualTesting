@@ -34,7 +34,9 @@ import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
  *   wait for aim, flywheel speed or hood; it can't be cancelled once it feeds), right bumper = lower / raise the
  *   dropdown.
  * gamepad2 (operator): A = turret track, Y = turret forward (locked straight; shooting doesn't change it, A does), dpad left/right = turret trim (1 deg a press, on top of
- *   tracking or the lock), dpad up/down = override raised CELL (up = SCORING / far side, down = AUDIENCE side).
+ *   tracking or the lock), dpad up/down = override raised CELL (up = SCORING / far side, down = AUDIENCE side),
+ *   X = pose reset (robot parked on FieldPoses.RESET_SPOT_RED facing 0 / _BLUE facing 180: x, y and heading snap
+ *   there; rumbles).
  * The turret aims from odometry only (TurretConstants.CAMERA_CORRECTION off); the camera only picks the raised CELL.
  * The flywheel and hood hold the speed and angle for the turret's distance to the raised CELL the whole time.
  */
@@ -52,6 +54,12 @@ public class BioBuzzTeleOp extends OpMode {
     /** What the intake toggles last asked for (STOP, INTAKE or EJECT); applied whenever no shot is running. */
     private Intake.Mode intakeToggle = Intake.Mode.STOP;
     private final TeleOpControls.Reader controls = new TeleOpControls.Reader();
+    /** Loop timing for telemetry: a slow loop makes a tracking turret lag (it gets a new target once per loop). */
+    private long lastLoopNanos = 0, loopMaxAtNanos = 0;
+    private double loopMs = 0, loopAvgMs = 0, loopMaxMs = 0;
+    /** The last pose reset's move {dx, dy (in.), dHeading (deg)}, null before the first; and when it happened. */
+    private double[] lastReset;
+    private long lastResetNanos;
 
     @Override
     public void init() {
@@ -103,6 +111,16 @@ public class BioBuzzTeleOp extends OpMode {
 
     @Override
     public void loop() {
+        long now = System.nanoTime();
+        if (lastLoopNanos != 0) {
+            loopMs = (now - lastLoopNanos) / 1e6;
+            loopAvgMs = loopAvgMs == 0 ? loopMs : loopAvgMs + 0.05 * (loopMs - loopAvgMs);
+            if (loopMs >= loopMaxMs || now - loopMaxAtNanos > 2_000_000_000L) {
+                loopMaxMs = loopMs;
+                loopMaxAtNanos = now;
+            }
+        }
+        lastLoopNanos = now;
         controls.update(gamepad1, gamepad2);
         drive();
         operate();
@@ -111,10 +129,16 @@ public class BioBuzzTeleOp extends OpMode {
         // Every loop, the whole match: the flywheel speed and hood angle for the turret's distance to the raised CELL.
         robot.flywheel.setTargetForDistance(robot.turret.targetDistance());
         robot.update();
+        // After robot.update, like the camera's pose correction: follower.update reads the new pose next loop.
+        if (controls.pressed(RESET_POSE)) resetPose();
 
         Pose pose = follower.pose();
         telemetry.addData("X / Y / heading", "%.1f / %.1f / %.1f",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+        telemetry.addData("Pose reset (driver 2)", lastReset == null ? "not used yet"
+                : String.format(java.util.Locale.US, "moved %.1f, %.1f in, %.1f deg (the drift it fixed), %.0f s ago",
+                        lastReset[0], lastReset[1], lastReset[2], (System.nanoTime() - lastResetNanos) / 1e9));
+        telemetry.addData("Loop (ms) now / avg / max 2 s", "%.0f / %.0f / %.0f", loopMs, loopAvgMs, loopMaxMs);
         robot.addTelemetry(telemetry);
     }
 
@@ -158,6 +182,17 @@ public class BioBuzzTeleOp extends OpMode {
             else if (intakeToggle == Intake.Mode.EJECT) IntakeCommands.eject(robot.intake).schedule();
             else IntakeCommands.stop(robot.intake).schedule();
         }
+    }
+
+    /**
+     * Driver 2, robot parked on the alliance's reset spot and facing its heading: the odometry pose jumps to it, so
+     * the distance (the hood angle and flywheel speed) and the aim are right again. Rumbles to confirm.
+     */
+    private void resetPose() {
+        Pose spot = alliance == Alliance.RED ? FieldPoses.RESET_SPOT_RED : FieldPoses.RESET_SPOT_BLUE;
+        lastReset = robot.resetPose(spot);
+        lastResetNanos = System.nanoTime();
+        (RESET_POSE.gamepad == 1 ? gamepad1 : gamepad2).rumble(300);
     }
 
     private void toggleIntake(Intake.Mode mode) {
