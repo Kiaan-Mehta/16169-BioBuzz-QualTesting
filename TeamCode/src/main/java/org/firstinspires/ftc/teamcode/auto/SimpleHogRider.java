@@ -42,8 +42,11 @@ public final class SimpleHogRider {
      * the FLOWER and the dropdown has no room to come up. The hood and flywheel use the real distance.
      */
     public static final Pose FAR_SPOT = pose(FieldPoses.SCORING_FLOWER_X, 114.233, 180);
-    /** PARK straight across from FAR_SPOT, still facing the red wall: the front ~6 in. into the LOADING ZONE. */
-    public static final Pose PARK = pose(15.5, 105, 180);
+    /**
+     * PARK across from FAR_SPOT, still facing the red wall: the front ~6 in. into the LOADING ZONE, at its left edge as
+     * the red drivers see it (2026-12-18): the robot's right side (RobotShape.RIGHT) on the zone's far-wall edge, y 120.
+     */
+    public static final Pose PARK = pose(15.5, FieldPoses.LOADING_ZONE_Y1 - RobotShape.RIGHT, 180);
 
     /** Speed cap (in/s) for the whole of the two short drives to a shooting spot, so the robot doesn't roll past it. */
     public static double SHORT_DRIVE_SPEED = 30;
