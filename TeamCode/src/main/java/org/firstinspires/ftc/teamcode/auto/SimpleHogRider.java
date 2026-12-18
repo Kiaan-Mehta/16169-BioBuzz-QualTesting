@@ -20,8 +20,9 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker.Cell;
 
 /**
  * The default auto (2026-12-18, the team: the modular HogRider's features made it unreliable). Read {@link #build} top
- * to bottom: that is everything the robot does, in order, the same every run. Preload, alliance FLOWER, far FLOWER,
- * PARK, every volley standing still: the preload 36 in. from the CELL's lip (a row of the shot table), the far ones 26.7.
+ * to bottom: that is everything the robot does, in order, the same every run. Preload, GARDEN (2026-12-18: insurance
+ * for the first TIP, into the near CELL from the same spot, as HogRiderFixed does), alliance FLOWER, far FLOWER, PARK,
+ * every volley standing still: the near ones 36 in. from the CELL's lip (a row of the shot table), the far ones 26.7.
  * <ul>
  *   <li>Every drive is one path. None slows down partway; the two short ones are capped at one speed all the way.</li>
  *   <li>Both far-CELL volleys go from one spot, {@link #FAR_SPOT}, straight in front of the far FLOWER. The robot gets
@@ -67,19 +68,34 @@ public final class SimpleHogRider {
                 Commands.instant(() -> b.robot().tracker.cameraSetsRaised = false),
                 b.trackHive(),
 
-                // 1. preload into the near CELL (tips the HIVE: the far CELL comes up)
+                // 1. preload into the near CELL (3 NECTAR + 4 should tip it; the aim stays on it for the GARDEN backup)
                 drive(b, "to the near spot", Heading.constant(90), SHORT_DRIVE_SPEED, FieldPoses.TUNED_SHOT),
                 stopAt(b, FieldPoses.TUNED_SHOT),
                 intakePause(b),
-                HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, far, 0),
+                HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, near, HiveSide.START_COUNT + HiveSide.PRELOAD),
                 intakeOn(b),
 
-                // 2. alliance FLOWER
+                // 2. GARDEN, head on: insurance for the first TIP (front first, turning left, away from the middle; the
+                //    last bit straight down x = 11, so it doesn't slide into the red wall at the line-up)
+                drive(b, "to the GARDEN", Heading.tangent(), 0,
+                        p(36.0, 36.0), p(11.0, 38.0), FieldPoses.GARDEN_LINEUP),
+                b.floorIntake(Leg.GARDEN_INTAKE),
+
+                // 3. back to the near spot, the GARDEN's 4 into the near CELL too (tips the HIVE if the preload didn't:
+                //    the far CELL comes up); straight out of the corner first, turning to face the HIVE on the way
+                drive(b, "back to the near spot", Heading.squareThen(270, 90, HogRiderFixed.GARDEN_BACK_OUT_SHARE),
+                        0, p(10.0, 26.0), p(40.0, 26.0), FieldPoses.TUNED_SHOT),
+                stopAt(b, FieldPoses.TUNED_SHOT),
+                intakePause(b),
+                HogRiderFixed.volley(b, "near CELL (GARDEN backup)", near, HiveSide.START_COUNT + HiveSide.PRELOAD, SETTLE_MS, far, 0),
+                intakeOn(b),
+
+                // 4. alliance FLOWER
                 drive(b, "to the alliance FLOWER", Heading.linear(90, 180), 0,
                         p(40.0, 30.0), p(30.513, 46.830), FieldPoses.ALLIANCE_FLOWER_LINEUP),
                 b.flowerIntake(Leg.ALLIANCE_FLOWER_INTAKE),
 
-                // 3. straight back, then round to the far spot without turning (the dropdown comes up on the way)
+                // 5. straight back, then round to the far spot without turning (the dropdown comes up on the way)
                 drive(b, "to the far spot", Heading.constant(180), 0,
                         p(26.0, 46.830), p(28.0, 46.830), p(16.0, 92.0), p(34.0, FAR_SPOT.y()), FAR_SPOT),
                 stopAt(b, FAR_SPOT),
@@ -87,17 +103,17 @@ public final class SimpleHogRider {
                 HogRiderFixed.volley(b, "far CELL", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD),
                 intakeOn(b),
 
-                // 4. far FLOWER, straight ahead once turned (flowerIntake turns, then lowers the dropdown)
+                // 6. far FLOWER, straight ahead once turned (flowerIntake turns, then lowers the dropdown)
                 b.flowerIntake(Leg.SCORING_FLOWER_INTAKE),
 
-                // 5. straight back to the same spot, turn back, shoot (tips the HIVE)
+                // 7. straight back to the same spot, turn back, shoot (tips the HIVE)
                 drive(b, "back to the far spot", Heading.constant(90), SHORT_DRIVE_SPEED, FAR_SPOT),
                 b.dropdownUpToLeave(),
                 stopAt(b, FAR_SPOT),
                 intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, HiveSide.FULL_LOAD, SETTLE_MS, near, 0),
 
-                // 6. PARK
+                // 8. PARK
                 Commands.instant(() -> parking[0] = true),
                 drive(b, "park", Heading.constant(180), 0, PARK));
 
