@@ -44,10 +44,11 @@ public final class SimpleHogRider {
      */
     public static final Pose FAR_SPOT = pose(FieldPoses.SCORING_FLOWER_X, 114.233, 180);
     /**
-     * PARK across from FAR_SPOT, still facing the red wall: the front ~6 in. into the LOADING ZONE, at its left edge as
-     * the red drivers see it (2026-12-18): the robot's right side (RobotShape.RIGHT) on the zone's far-wall edge, y 120.
+     * PARK on the LOADING ZONE's corner nearest the far wall, facing the red wall (2026-12-18: the alliance partner parks
+     * too). Any part of the robot in the zone scores: ~5 in. of its front left corner is in, each way, which leaves the
+     * partner ~19 of the zone's 23 in. (y 96 to 115).
      */
-    public static final Pose PARK = pose(15.5, FieldPoses.LOADING_ZONE_Y1 - RobotShape.RIGHT, 180);
+    public static final Pose PARK = pose(15.5, FieldPoses.LOADING_ZONE_Y1 + 2, 180);
 
     /** Speed cap (in/s) for the whole of the two short drives to a shooting spot, so the robot doesn't roll past it. */
     public static double SHORT_DRIVE_SPEED = 30;
@@ -55,8 +56,8 @@ public final class SimpleHogRider {
     public static double STOP_IN = 1.0, STOP_DEG = 4, STOP_SPEED = 2, STOP_MAX_MS = 1200;
     /** Before a volley after a pickup: let the last POLLEN reach the transfer (ms). */
     public static double SETTLE_MS = 200;
-    /** Seconds of AUTO kept for the drive to PARK. */
-    public static double PARK_BY_SEC = 3.0;
+    /** Seconds of AUTO kept for the drive to PARK (~1.3 s from FAR_SPOT). 3.0 until 2026-12-18: it cut into the last volley. */
+    public static double PARK_BY_SEC = 2.0;
 
     public static Command build(AutoBlocks b) {
         Cell near = b.hive().nearCell();
@@ -84,7 +85,7 @@ public final class SimpleHogRider {
                 // 3. back to the near spot, the GARDEN's 4 into the near CELL too (tips the HIVE if the preload didn't:
                 //    the far CELL comes up); straight out of the corner first, turning to face the HIVE on the way
                 drive(b, "back to the near spot", Heading.squareThen(270, 90, HogRiderFixed.GARDEN_BACK_OUT_SHARE),
-                        0, p(10.0, 26.0), p(40.0, 26.0), FieldPoses.TUNED_SHOT),
+                        0, p(14.0, 24.0), FieldPoses.TUNED_SHOT),
                 stopAt(b, FieldPoses.TUNED_SHOT),
                 intakePause(b),
                 HogRiderFixed.volley(b, "near CELL (GARDEN backup)", near, HiveSide.START_COUNT + HiveSide.PRELOAD, SETTLE_MS, far, 0),
@@ -97,7 +98,8 @@ public final class SimpleHogRider {
 
                 // 5. straight back, then round to the far spot without turning (the dropdown comes up on the way)
                 drive(b, "to the far spot", Heading.constant(180), 0,
-                        p(26.0, 46.830), p(28.0, 46.830), p(16.0, 92.0), p(34.0, FAR_SPOT.y()), FAR_SPOT),
+                        // not a straight line: that clips the HIVE frame, and the dropdown has to leave the FLOWER straight
+                        p(24.0, 46.830), p(32.0, 46.830), p(22.0, 99.0), FAR_SPOT),
                 stopAt(b, FAR_SPOT),
                 intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD),
@@ -128,8 +130,10 @@ public final class SimpleHogRider {
                         && !parking[0] && b.robot().intake.mode() != Intake.Mode.FEED)),
                 Commands.conditional(() -> late[0], sequential(
                         b.leaveFlower(), b.dropdownUpToLeave(),
-                        step("out of time: park", AutoCommands.follow(b.follower(),
-                                () -> b.paths().travel(Leg.SCORING_FLOWER_TO_PARK), false))),
+                        // from the audience half, round the HIVE frame first
+                        Commands.conditional(() -> b.paths().alliance.fromRed(b.follower().pose()).y() < 60,
+                                drive(b, "out of time: park", Heading.constant(180), 0, p(18.0, 40.0), p(18.0, 90.0), PARK),
+                                drive(b, "out of time: park", Heading.constant(180), 0, PARK))),
                         Commands.instant(() -> {})));
     }
 
@@ -167,7 +171,7 @@ public final class SimpleHogRider {
      * on before the volley let a ball into the shooter early: intaking, the roller pushes and the stopped transfer only
      * half brakes (TRANSFER_INTAKE_EASE).
      */
-    public static double INTAKE_PAUSE_MS = 750;
+    public static double INTAKE_PAUSE_MS = 500;
 
     private static Command intakePause(AutoBlocks b) {
         if (AutoBlocks.PATHS_ONLY || INTAKE_PAUSE_MS <= 0) return Commands.instant(() -> {});

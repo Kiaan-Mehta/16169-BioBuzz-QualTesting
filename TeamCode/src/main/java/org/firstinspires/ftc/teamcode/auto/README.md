@@ -9,10 +9,10 @@ made them unreliable). Its `build` is the whole auto, top to bottom, the same ev
    lip, the turret 110 deg to the left; 36 there would put the robot in the far FLOWER)
 4. Turn 90 deg, far FLOWER
 5. Straight back to `FAR_SPOT`, turn 90 deg back, shoot
-6. PARK
+6. PARK on the LOADING ZONE's corner nearest the far wall, leaving ~19 of its 23 in. for the partner
 
 No path slows down partway, and nothing is retried or checked. Two things are still decided on the way: the FLOWER pickup
-(`AutoBlocks.flowerIntake`, as tuned) is skipped if the robot isn't lined up with it, and with `PARK_BY_SEC` (3.0) left
+(`AutoBlocks.flowerIntake`, as tuned) is skipped if the robot isn't lined up with it, and with `PARK_BY_SEC` (2.0) left
 the robot parks. A missed preload isn't noticed. "Shoot on the move" and "HIVE tip check" don't apply to it. It has not
 been run in the simulator. The rest of this page is about the other autos, still in the init menu.
 
