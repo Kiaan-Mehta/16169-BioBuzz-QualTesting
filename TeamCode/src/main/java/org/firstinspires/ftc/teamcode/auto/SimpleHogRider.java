@@ -21,7 +21,7 @@ import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker.Cell;
 /**
  * The default auto (2026-12-18, the team: the modular HogRider's features made it unreliable). Read {@link #build} top
  * to bottom: that is everything the robot does, in order, the same every run. Preload, alliance FLOWER, far FLOWER,
- * PARK, every volley standing still with the turret 36 in. from the CELL (a row of the shot table).
+ * PARK, every volley standing still: the preload 36 in. from the CELL's lip (a row of the shot table), the far ones 26.7.
  * <ul>
  *   <li>Every drive is one path. None slows down partway; the two short ones are capped at one speed all the way.</li>
  *   <li>Both far-CELL volleys go from one spot, {@link #FAR_SPOT}, straight in front of the far FLOWER. The robot gets
@@ -37,10 +37,11 @@ public final class SimpleHogRider {
     private SimpleHogRider() {}
 
     /**
-     * Both far-CELL volleys: on the far FLOWER's line, facing the red wall, the turret pivot TUNED_SHOT_DISTANCE_IN from
-     * the far CELL's opening. At 36 in.: (48.4, 114.2), the turret 105 deg to the left (its limit is 127).
+     * Both far-CELL volleys: on the far FLOWER's line, facing the red wall, the turret 110 deg to the left (its limit is
+     * 127), 26.7 in. from the far CELL's lip. Not 36 like the preload: that is y 124, where the robot turns 0.4 in. from
+     * the FLOWER and the dropdown has no room to come up. The hood and flywheel use the real distance.
      */
-    public static final Pose FAR_SPOT = farSpot();
+    public static final Pose FAR_SPOT = pose(FieldPoses.SCORING_FLOWER_X, 114.233, 180);
     /** PARK straight across from FAR_SPOT, still facing the red wall: the front ~6 in. into the LOADING ZONE. */
     public static final Pose PARK = pose(15.5, 105, 180);
 
@@ -154,13 +155,5 @@ public final class SimpleHogRider {
     private static Command intakeOn(AutoBlocks b) {
         Robot robot = b.robot();
         return Commands.instant(() -> { if (!AutoBlocks.PATHS_ONLY) robot.intake.intake(); });
-    }
-
-    private static Pose farSpot() {
-        double x = FieldPoses.SCORING_FLOWER_X;
-        double pivotX = x + FieldPoses.PIVOT_BEHIND; // facing the red wall, the pivot is behind the center: toward +x
-        double cellX = FieldPoses.HIVE_CENTER_X - 12.75, cellY = FieldPoses.HIVE_CENTER_Y + 8.8;
-        double d = FieldPoses.TUNED_SHOT_DISTANCE_IN;
-        return pose(x, cellY + Math.sqrt(d * d - Math.pow(cellX - pivotX, 2)), 180);
     }
 }

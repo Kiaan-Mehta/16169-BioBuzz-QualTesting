@@ -65,7 +65,7 @@ public enum Routine {
 
     // The default (BioBuzzAuto.routine). Also by hand: SimpleHogRider.build is the whole auto, top to bottom.
     SIMPLE_HOG_RIDER("SIMPLE: AF > SF (default)",
-            "preload, alliance FLOWER, far FLOWER, park; every shot standing still 36 in. from the CELL; the same every run",
+            "preload, alliance FLOWER, far FLOWER, park; every shot standing still from the same two spots; the same every run",
             SimpleHogRider::build);
 
     public final String label;

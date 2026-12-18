@@ -163,8 +163,15 @@ public final class TurretConstants {
     public static double FAR_WALL_DIRECTION_DEG = 90.0;
     /** HIVE center-to-center is 25.5 in., so each HIVE is 12.75 in. toward its own alliance wall from center. */
     public static double HIVE_SIDE_OFFSET = 12.75;
-    /** Horizontal distance from field center (toward its own end) of a RAISED CELL's opening center. */
-    public static double RAISED_CELL_REACH = 8.8;
+    /**
+     * Horizontal distance from field center (toward its own end) of a RAISED CELL's lip, which every shot distance is
+     * measured to. Half the HIVE's 42.91 in. length (manual Fig 9-9) tilted 30 deg (Fig 9-10): 21.455 x cos 30 =
+     * 18.58 (2026-12-18, the team). It was 8.8 until then, the middle of the CELL's depth, not its opening, so every
+     * odometry distance read up to 9.8 in. too long and the hood sat about 3 deg too flat close in. The middle of the
+     * opening is 15.8 by the same figures (the lip is its low edge): the camera measured to that one while it still
+     * corrected the aim.
+     */
+    public static double RAISED_CELL_REACH = 18.58;
     /** Horizontal distance from field center (toward its own end) of a LOWERED CELL's opening center. */
     public static double LOWERED_CELL_REACH = 17.9;
     /** Raised opening spans 53.5-65.6 in. above the tiles. */

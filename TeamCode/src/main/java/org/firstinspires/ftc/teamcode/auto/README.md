@@ -3,10 +3,10 @@
 **The default is now the simple auto** (`SIMPLE_HOG_RIDER`, `SimpleHogRider.java`, 2026-12-18: the modular autos' features
 made them unreliable). Its `build` is the whole auto, top to bottom, the same every run:
 
-1. Straight ahead to the tuned spot (36 in. from the near CELL), stop, shoot the preload
+1. Straight ahead to the tuned spot (36 in. from the near CELL's lip), stop, shoot the preload
 2. Alliance FLOWER
-3. Back out and round to `FAR_SPOT` (48.4, 114.2) in one path without turning, stop, shoot (36 in. from the far CELL, the
-   turret 105 deg to the left)
+3. Back out and round to `FAR_SPOT` (48.4, 114.2) in one path without turning, stop, shoot (26.7 in. from the far CELL's
+   lip, the turret 110 deg to the left; 36 there would put the robot in the far FLOWER)
 4. Turn 90 deg, far FLOWER
 5. Straight back to `FAR_SPOT`, turn 90 deg back, shoot
 6. PARK
@@ -15,6 +15,10 @@ No path slows down partway, and nothing is retried or checked. Two things are st
 (`AutoBlocks.flowerIntake`, as tuned) is skipped if the robot isn't lined up with it, and with `PARK_BY_SEC` (3.0) left
 the robot parks. A missed preload isn't noticed. "Shoot on the move" and "HIVE tip check" don't apply to it. It has not
 been run in the simulator. The rest of this page is about the other autos, still in the init menu.
+
+**Every shot distance is from the turret pivot to the raised CELL's LIP** (2026-12-18), 18.58 in. from the HIVE's center
+(`TurretConstants.RAISED_CELL_REACH`). It was 8.8, a point inside the CELL, so distances and tuned-spot positions written
+below before that date are 9.8 in. off: "36 in." was really about 26.
 
 **Red Auto** and **Blue Auto** run the same code. During init, gamepad 1 picks:
 

@@ -105,17 +105,20 @@ public final class FieldPoses {
     // ---- end of auto (visualizer Path 12 ended at y 91.7; the old auto parked at (12, 108))
     /**
      * The tuned shot: straight ahead of the start, facing the far wall, where the turret pivot is exactly
-     * TUNED_SHOT_DISTANCE_IN from the near CELL's opening (where it really is, HIVE_CENTER_X / Y), a row of the shot
+     * TUNED_SHOT_DISTANCE_IN from the near CELL's lip (where it really is, HIVE_CENTER_X / Y), a row of the shot
      * table (FlywheelConstants.TABLE_DISTANCE_IN: 24, 36, 44, 60), so the shot is the table's own and not a blend of
-     * two rows. 36 in. (2026-12-16, the team's pick; 44 on 2026-12-15): (54.79, 27.3), 20.3 in. ahead of the start.
+     * two rows. 36 in.: (54.79, 17.5), 10.6 in. ahead of the start.
      * The preload volley goes from here (AutoBlocks.FIRST_SHOT_TUNED; from the wall, 58 in. off, it wasn't accurate,
      * 2026-12-15), and so does the last volley when it is for the near CELL and there's time (TUNED_LAST_SHOT), and a
      * missed TIP's second try. Until 2026-12-15 it was 6 in. ahead of the start (52 in., between two rows).
      */
-    public static final double TUNED_SHOT_DISTANCE_IN = 42; // (40 on 2026-12-17; back to 36 on 2026-12-18: more accurate)
-    /** The near CELL's opening when it is up (TurretConstants: 12.75 in. toward our wall, 8.8 toward the audience from
-     *  the HIVE's center) and the turret pivot, 1.29 in. behind the wheel center (TurretConstants.TURRET_OFFSET_X). */
-    private static final double NEAR_CELL_X = HIVE_CENTER_X - 12.75, NEAR_CELL_Y = HIVE_CENTER_Y - 8.8;
+    // 36 in. from the CELL's LIP, as the shot table is measured (the team, 2026-12-18). Until then this ran to a point
+    // 9.8 in. inside the HIVE, so "36" / "40" / "42" were really 26.3 / 30.3 / 32.3 from the lip.
+    public static final double TUNED_SHOT_DISTANCE_IN = 36;
+    /** The near CELL's opening when it is up (TurretConstants: 12.75 in. toward our wall, RAISED_CELL_REACH toward the
+     *  audience from the HIVE's center) and the turret pivot, 1.29 in. behind the wheel center (TurretConstants.TURRET_OFFSET_X). */
+    private static final double NEAR_CELL_X = HIVE_CENTER_X - 12.75, NEAR_CELL_Y = HIVE_CENTER_Y
+            - org.firstinspires.ftc.teamcode.subsystems.turret.TurretConstants.RAISED_CELL_REACH;
     static final double PIVOT_BEHIND = 1.29;
     public static final Pose TUNED_SHOT = pose(START.x(), NEAR_CELL_Y + PIVOT_BEHIND
             - Math.sqrt(TUNED_SHOT_DISTANCE_IN * TUNED_SHOT_DISTANCE_IN - Math.pow(NEAR_CELL_X - START.x(), 2)), 90);
@@ -123,8 +126,8 @@ public final class FieldPoses {
      * The same spot for the far CELL, on the other side of the HIVE (2026-12-17, the team: "shoot from the same position
      * you shoot the first ones from, just on the other side"): TUNED_SHOT turned over the HIVE's middle line (y =
      * HIVE_CENTER_Y), facing the audience, so the turret pivot is TUNED_SHOT_DISTANCE_IN from the far CELL's opening
-     * (12.75 in. toward our wall, 8.8 toward the far wall from the HIVE's center) and the shot is the same table row:
-     * (54.79, 113.9). The modular autos shoot every far-CELL load from here (AutoBlocks.FAR_TUNED_SHOTS); the
+     * (12.75 in. toward our wall, RAISED_CELL_REACH toward the far wall) and the shot is the same table row:
+     * (54.79, 123.7). The modular autos shoot every far-CELL load from here (AutoBlocks.FAR_TUNED_SHOTS); the
      * non-modular HogRider doesn't use it. Its footprint is 8 in. short of the middle line (G402), 13 in. from the far
      * FLOWER and from the HIVE frame.
      */
