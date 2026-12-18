@@ -66,6 +66,7 @@ public final class SimpleHogRider {
                 // 1. preload into the near CELL (tips the HIVE: the far CELL comes up)
                 drive(b, "to the near spot", Heading.constant(90), SHORT_DRIVE_SPEED, FieldPoses.TUNED_SHOT),
                 stopAt(b, FieldPoses.TUNED_SHOT),
+                intakePause(b),
                 HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, far, 0),
                 intakeOn(b),
 
@@ -78,6 +79,7 @@ public final class SimpleHogRider {
                 drive(b, "to the far spot", Heading.constant(180), 0,
                         p(26.0, 46.830), p(28.0, 46.830), p(16.0, 92.0), p(34.0, FAR_SPOT.y()), FAR_SPOT),
                 stopAt(b, FAR_SPOT),
+                intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD),
                 intakeOn(b),
 
@@ -88,6 +90,7 @@ public final class SimpleHogRider {
                 drive(b, "back to the far spot", Heading.constant(90), SHORT_DRIVE_SPEED, FAR_SPOT),
                 b.dropdownUpToLeave(),
                 stopAt(b, FAR_SPOT),
+                intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, HiveSide.FULL_LOAD, SETTLE_MS, near, 0),
 
                 // 6. PARK
@@ -136,6 +139,15 @@ public final class SimpleHogRider {
                             && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= Math.toRadians(STOP_DEG)
                             && f.velocity().toVector2D().magnitude() <= STOP_SPEED;
                 }), Commands.waitMs(STOP_MAX_MS))));
+    }
+
+    /** Before each volley (the team, 2026-12-18): the intake off for this long (ms), then on again, then the volley. */
+    public static double INTAKE_PAUSE_MS = 250;
+
+    private static Command intakePause(AutoBlocks b) {
+        if (AutoBlocks.PATHS_ONLY || INTAKE_PAUSE_MS <= 0) return Commands.instant(() -> {});
+        Robot robot = b.robot();
+        return sequential(Commands.instant(robot.intake::stop), Commands.waitMs(INTAKE_PAUSE_MS), intakeOn(b));
     }
 
     /** The intake stays on while driving (a volley stops it). */
