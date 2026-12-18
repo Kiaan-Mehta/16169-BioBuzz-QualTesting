@@ -31,7 +31,8 @@ import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
  *   intake) unless {@code TeleOpControls.FIELD_CENTRIC}; then start = re-zero field-centric (point the robot away
  *   from you first). In init: X = blue, B = red, back = ignore auto's saved state.
  *   A = intake on / off, B = eject on / off (press, not hold), Y = shoot everything (back to back, at once: no
- *   wait for aim, flywheel speed or hood; it can't be cancelled once it feeds), right bumper = lower / raise the
+ *   wait for aim, flywheel speed or hood; it can't be cancelled once it feeds; afterwards the intake goes back to
+ *   intaking / ejecting / off as it was before the shot), right bumper = lower / raise the
  *   dropdown.
  * gamepad2 (operator): A = turret track, Y = turret forward (locked straight; shooting doesn't change it, A does), dpad left/right = turret trim (1 deg a press, on top of
  *   tracking or the lock), dpad up/down = override raised CELL (up = SCORING / far side, down = AUDIENCE side),
@@ -203,8 +204,8 @@ public class BioBuzzTeleOp extends OpMode {
     }
 
     private void startShooting() {
-        // The intake stops for the shot and stays off afterwards, until A or B is pressed again.
-        intakeToggle = Intake.Mode.STOP;
+        // The intake stops for the shot, and afterwards goes back to what it was doing before (intakeToggle is kept:
+        // operate() applies it once the shot ends). A or B during the shot changes what it goes back to.
         robot.intake.stop(); // directly: the shot's group may claim the intake before a scheduled stop runs
         // Fires at once: no wait for aim, flywheel speed or hood, and the turret stays as driver 2 left it.
         shooting = FlywheelCommands.shootNow(robot.flywheel, robot.turret, IntakeCommands.feedAll(robot.intake));
