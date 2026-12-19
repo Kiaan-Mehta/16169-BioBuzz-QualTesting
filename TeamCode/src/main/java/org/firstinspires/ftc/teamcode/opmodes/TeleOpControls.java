@@ -40,8 +40,11 @@ public final class TeleOpControls {
     public static Control TURRET_FORWARD = new Control(2, Button.Y);
     public static Control TURRET_TRIM_LEFT = new Control(2, Button.DPAD_LEFT);   // press: 1 degree
     public static Control TURRET_TRIM_RIGHT = new Control(2, Button.DPAD_RIGHT);
-    public static Control RAISED_CELL_SCORING = new Control(2, Button.DPAD_UP);   // far side is raised
-    public static Control RAISED_CELL_AUDIENCE = new Control(2, Button.DPAD_DOWN);
+    // Which of our CELLs is up, set by hand. It stays set (the camera can't change it back) until the other one or
+    // RAISED_CELL_CAMERA is pressed, so press again after every TIP.
+    public static Control RAISED_CELL_SCORING = new Control(2, Button.DPAD_UP);     // the far CELL is up
+    public static Control RAISED_CELL_AUDIENCE = new Control(2, Button.DPAD_DOWN);  // the audience CELL is up
+    public static Control RAISED_CELL_CAMERA = new Control(2, Button.B);            // back to the camera deciding
     /** Robot parked on FieldPoses.RESET_SPOT_RED / _BLUE (red facing 0, blue 180): press to snap the pose there. */
     public static Control RESET_POSE = new Control(2, Button.X);
 

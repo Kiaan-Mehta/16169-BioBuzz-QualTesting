@@ -35,10 +35,12 @@ import static org.firstinspires.ftc.teamcode.opmodes.TeleOpControls.*;
  *   intaking / ejecting / off as it was before the shot), right bumper = lower / raise the
  *   dropdown.
  * gamepad2 (operator): A = turret track, Y = turret forward (locked straight; shooting doesn't change it, A does), dpad left/right = turret trim (1 deg a press, on top of
- *   tracking or the lock), dpad up/down = override raised CELL (up = SCORING / far side, down = AUDIENCE side),
+ *   tracking or the lock), dpad up/down = set the raised CELL by hand (up = SCORING / far side, down = AUDIENCE side;
+ *   it stays until changed, so press again after every TIP), B = let the camera pick the raised CELL again,
  *   X = pose reset (robot parked on FieldPoses.RESET_SPOT_RED facing 0 / _BLUE facing 180: x, y and heading snap
  *   there; rumbles).
- * The turret aims from odometry only (TurretConstants.CAMERA_CORRECTION off); the camera only picks the raised CELL.
+ * The turret aims from odometry only (TurretConstants.CAMERA_CORRECTION off); the camera only picks the raised CELL,
+ * until driver 2 sets it by hand.
  * The flywheel and hood hold the speed and angle for the turret's distance to the raised CELL the whole time.
  */
 @TeleOp
@@ -133,6 +135,8 @@ public class BioBuzzTeleOp extends OpMode {
         // After robot.update, like the camera's pose correction: follower.update reads the new pose next loop.
         if (controls.pressed(RESET_POSE)) resetPose();
 
+        telemetry.addData("CELL up", "%s  (%s)", robot.tracker.raisedCell() == HiveTracker.Cell.SCORING ? "FAR" : "AUDIENCE",
+                robot.tracker.cameraSetsRaised ? "camera" : "BY HAND: press again after a TIP, B = camera");
         Pose pose = follower.pose();
         telemetry.addData("X / Y / heading", "%.1f / %.1f / %.1f",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
@@ -165,8 +169,12 @@ public class BioBuzzTeleOp extends OpMode {
         if (controls.pressed(TURRET_FORWARD)) TurretCommands.holdAngle(robot.turret, 0).schedule();
         if (controls.pressed(TURRET_TRIM_LEFT)) robot.turret.setTrimDegrees(robot.turret.trimDegrees() + 1);
         if (controls.pressed(TURRET_TRIM_RIGHT)) robot.turret.setTrimDegrees(robot.turret.trimDegrees() - 1);
-        if (controls.pressed(RAISED_CELL_SCORING)) robot.tracker.setRaisedCell(HiveTracker.Cell.SCORING);
-        if (controls.pressed(RAISED_CELL_AUDIENCE)) robot.tracker.setRaisedCell(HiveTracker.Cell.AUDIENCE);
+        if (controls.pressed(RAISED_CELL_SCORING)) setRaisedByHand(HiveTracker.Cell.SCORING);
+        if (controls.pressed(RAISED_CELL_AUDIENCE)) setRaisedByHand(HiveTracker.Cell.AUDIENCE);
+        if (controls.pressed(RAISED_CELL_CAMERA)) {
+            robot.tracker.cameraSetsRaised = true;
+            (RAISED_CELL_CAMERA.gamepad == 1 ? gamepad1 : gamepad2).rumbleBlips(2);
+        }
 
         // Dropdown
         if (controls.pressed(DROPDOWN_TOGGLE)) robot.dropdown.toggle();
@@ -194,6 +202,13 @@ public class BioBuzzTeleOp extends OpMode {
         lastReset = robot.resetPose(spot);
         lastResetNanos = System.nanoTime();
         (RESET_POSE.gamepad == 1 ? gamepad1 : gamepad2).rumble(300);
+    }
+
+    /** Driver 2 says which CELL is up: the turret, hood and flywheel go to it, and the camera can't change it back. */
+    private void setRaisedByHand(HiveTracker.Cell cell) {
+        robot.tracker.cameraSetsRaised = false;
+        robot.tracker.setRaisedCell(cell);
+        gamepad2.rumble(150);
     }
 
     private void toggleIntake(Intake.Mode mode) {
