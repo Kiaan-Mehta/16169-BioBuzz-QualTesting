@@ -134,6 +134,12 @@ public final class SimpleHogRider {
      * PARK_BY_SEC); else it PARKs. From FAR_START, with the TIP seen by ~12 s into AUTO there is time for it.
      */
     public static double FLOWER_LEFT_SEC = 13;
+    /**
+     * PRELOAD_PARK: wait for the partner's TIP with the turret camera (on), or go as soon as the start delay is up and
+     * take the far CELL as up (off; init menu "Wait for TIP (camera)"). Off since 2026-12-19, the team: the camera
+     * wasn't seeing the TIP; they time it with the start delay instead.
+     */
+    public static boolean TIP_CAMERA = false;
     /** PRELOAD_PARK: the TIP counts once the tracker has the far CELL up and a sighting this recent (s) agrees. */
     public static double TIP_FRESH_SEC = 0.5;
 
@@ -145,7 +151,8 @@ public final class SimpleHogRider {
      * into the far CELL. Then (2026-12-19, the team: "grab flower using our shimmy method and shoot that from 36 in as
      * well"), with {@link #FLOWER_LEFT_SEC} left, the far FLOWER as {@link #build} takes it and its 4 into the far CELL
      * from the same spot (should TIP the HIVE back). Then PARK where {@link #build} does ({@link #PARK}). No TIP seen with {@link #TIP_WAIT_LEFT_SEC}
-     * left: it PARKs without shooting. PATHS ONLY / TEST MODE (nothing shot, so no TIP comes): it drives as if tipped.
+     * left: it PARKs without shooting. {@link #TIP_CAMERA} off, PATHS ONLY or TEST MODE: no waiting for the camera,
+     * it goes as soon as the start delay is up, as if tipped.
      */
     public static Command preloadPark(AutoBlocks b) {
         Cell near = b.hive().nearCell();
@@ -153,7 +160,8 @@ public final class SimpleHogRider {
         b.useModularDriving();
         boolean[] parking = {false}, tipped = {false};
         HiveTracker tracker = b.robot().tracker;
-        boolean camera = AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
+        // camera off (TIP_CAMERA, or nothing shot: PATHS ONLY / TEST MODE): the start delay did the waiting
+        boolean camera = TIP_CAMERA && AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
         Command shootFar = sequential(
                 // off the far wall first (the far FLOWER is beside the start), then over to the spot, facing the HIVE all the way
                 drive(b, "to the far 36 in. spot", Heading.constant(270), SHORT_DRIVE_SPEED,

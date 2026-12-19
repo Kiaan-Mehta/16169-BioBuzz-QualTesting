@@ -70,7 +70,7 @@ public abstract class BioBuzzAuto extends OpMode {
     /** PATHS ONLY: stop this long at the end of every path to check the robot is where the code meant it to be. */
     public static double pauseSec = 0;
     public static double MAX_PAUSE_SEC = 10, PAUSE_STEP_SEC = 0.5;
-    private static final String[] MENU = {"Auto type", "Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "HIVE tip check"};
+    private static final String[] MENU = {"Auto type", "Routine", "Start delay", "Paths only", "Pause at each point", "Shooting", "Shoot on the move", "HIVE tip check", "Wait for TIP (camera)"};
     private int menuLine = 0;
 
     private Follower follower;
@@ -122,7 +122,10 @@ public abstract class BioBuzzAuto extends OpMode {
                 !AutoBlocks.SHOOTING || AutoBlocks.PATHS_ONLY ? "(needs shooting)"
                         : !AutoBlocks.CAMERA_SETS_RAISED ? "(camera off: AutoBlocks.CAMERA_SETS_RAISED; the count decides)"
                         : AutoBlocks.CHECK_TIPS ? "ON (camera checks each TIP; if the HIVE didn't tip, refill and shoot that CELL again)"
-                        : "OFF (trust the count)"
+                        : "OFF (trust the count)",
+                running() != Routine.PRELOAD_PARK ? "(Partner TIP routine only)"
+                        : org.firstinspires.ftc.teamcode.auto.SimpleHogRider.TIP_CAMERA ? "ON (waits until the camera sees the partner's TIP)"
+                        : "OFF (goes when the start delay is up: set the delay to after the partner's TIP)"
         };
         for (int i = 0; i < MENU.length; i++) {
             telemetry.addLine((i == menuLine ? ">> " : "   ") + MENU[i] + ": " + values[i]);
@@ -177,6 +180,9 @@ public abstract class BioBuzzAuto extends OpMode {
                 break;
             case 7:
                 AutoBlocks.CHECK_TIPS = !AutoBlocks.CHECK_TIPS;
+                break;
+            case 8:
+                org.firstinspires.ftc.teamcode.auto.SimpleHogRider.TIP_CAMERA = !org.firstinspires.ftc.teamcode.auto.SimpleHogRider.TIP_CAMERA;
                 break;
         }
     }
