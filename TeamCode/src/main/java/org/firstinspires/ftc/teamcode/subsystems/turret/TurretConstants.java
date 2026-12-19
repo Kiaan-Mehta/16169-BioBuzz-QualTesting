@@ -133,7 +133,7 @@ public final class TurretConstants {
      * Manual exposure (ms) so tags still detect while the robot moves. Find it with Camera Bench Test (Y =
      * auto-tune, or dpad up/down by hand). 0 = leave the camera on auto exposure.
      */
-    public static int EXPOSURE_MS = 8;
+    public static int EXPOSURE_MS = 3;
     /** Manual gain to go with EXPOSURE_MS (Camera Bench Test auto-tune, or dpad left/right). -1 = leave as is. */
     public static int GAIN = 0;
     /** Frames per second sent to the Panels camera stream (Panels > Camera Stream). 0 = off. */
