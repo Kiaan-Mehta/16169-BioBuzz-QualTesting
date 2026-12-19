@@ -16,6 +16,7 @@ import com.pedropathing.paths.Path;
 
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker;
 import org.firstinspires.ftc.teamcode.subsystems.turret.HiveTracker.Cell;
 
 /**
@@ -120,6 +121,80 @@ public final class SimpleHogRider {
                 drive(b, "park", Heading.constant(180), 0, PARK));
 
         return b.wrap(java.util.Collections.singletonList(AutoBlocks.PATHS_ONLY ? main : parkInTime(b, main, parking)));
+    }
+
+    /**
+     * PRELOAD_PARK (2026-12-19, the team: use the camera to check for the TIP, then shoot the preload and PARK). For a
+     * match where the alliance partner runs the big auto, and may already have tipped our HIVE by the time this one
+     * starts (start delay): after the delay the turret camera looks at the HIVE for at most this long (ms) to see which
+     * of our CELLs is up. Seeing nothing in time, it goes for the near CELL, as at the start of a match.
+     */
+    public static double LOOK_MAX_MS = 1500;
+
+    /**
+     * PRELOAD_PARK, top to bottom: the camera says which CELL is up ({@link #lookForRaisedCell}). Near CELL up: the
+     * preload from the near spot (36 in., 3 NECTAR + 4 should tip it), then PARK round our side of the HIVE. Far CELL
+     * up: round our side of the HIVE to {@link #FAR_SPOT} (START_TO_SCORING_FLOWER's way), the preload into the far
+     * CELL from there, then PARK. After the volley the camera watches the HIVE again (the near CELL's TIP is checked
+     * as HiveTracker.expectTip does), so the CELL TeleOp starts aiming at (MatchState) is the one it saw.
+     */
+    public static Command preloadPark(AutoBlocks b) {
+        Cell near = b.hive().nearCell();
+        Cell far = near == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
+        b.useModularDriving();
+        boolean[] parking = {false};
+        HiveTracker tracker = b.robot().tracker;
+        // not when nothing is shot (PATHS ONLY, TEST MODE): the HIVE never tips then, as BioBuzzAuto.start says
+        boolean camera = AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
+        Command watchAgain = Commands.instant(() -> { if (camera) tracker.cameraSetsRaised = true; });
+
+        Command nearCell = sequential(
+                drive(b, "to the near spot", Heading.constant(90), SHORT_DRIVE_SPEED, FieldPoses.TUNED_SHOT),
+                stopAt(b, FieldPoses.TUNED_SHOT),
+                intakePause(b),
+                HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, near, HiveSide.START_COUNT + HiveSide.PRELOAD),
+                Commands.instant(() -> tracker.expectTip(far)), // should have tipped: the camera checks it
+                watchAgain,
+                Commands.instant(() -> parking[0] = true),
+                drive(b, "park", Heading.constant(180), 0, p(18.0, 40.0), p(18.0, 90.0), PARK));
+
+        Command farCell = sequential(
+                drive(b, "to the far spot", Heading.linear(90, 180), 0,
+                        p(49.734, 13.160), p(36.0, 30.0), p(6.0, 90.0), FAR_SPOT),
+                stopAt(b, FAR_SPOT),
+                intakePause(b),
+                HogRiderFixed.volley(b, "far CELL", far, 0, 0, far, HiveSide.PRELOAD),
+                watchAgain,
+                Commands.instant(() -> parking[0] = true),
+                drive(b, "park", Heading.constant(180), 0, PARK));
+
+        Command main = sequential(
+                b.trackHive(), // (the camera is on the turret: it looks where the turret aims)
+                camera ? lookForRaisedCell(b) : Commands.instant(() -> tracker.cameraSetsRaised = false),
+                Commands.conditional(() -> tracker.raisedCell() == far, farCell, nearCell));
+        return b.wrap(java.util.Collections.singletonList(AutoBlocks.PATHS_ONLY ? main : parkInTime(b, main, parking)));
+    }
+
+    /**
+     * The camera decides which CELL is up, for at most {@link #LOOK_MAX_MS}: done once a frame since it started looking
+     * shows a CELL clearly raised or lowered and the tracker agrees with it (a change takes FRAMES_TO_CONFIRM_TIP
+     * frames). Then the camera has no say again until after the volley.
+     */
+    private static Command lookForRaisedCell(AutoBlocks b) {
+        HiveTracker tracker = b.robot().tracker;
+        long[] since = {0};
+        return step("camera: which CELL is up", sequential(
+                Commands.instant(() -> { tracker.cameraSetsRaised = true; since[0] = System.nanoTime(); }),
+                race(Commands.waitUntil(() -> {
+                    double looked = (System.nanoTime() - since[0]) / 1e9;
+                    if (tracker.lastSeenCell() == null || tracker.secondsSinceSeen() > looked) return false; // nothing seen yet
+                    Boolean raised = HiveTracker.isRaisedHeight(tracker.lastSeenHeight());
+                    if (raised == null) return false; // mid-TIP
+                    Cell seen = tracker.lastSeenCell();
+                    Cell up = raised ? seen : seen == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
+                    return up == tracker.raisedCell();
+                }), Commands.waitMs(LOOK_MAX_MS)),
+                Commands.instant(() -> tracker.cameraSetsRaised = false)));
     }
 
     /** {@code main}, but with PARK_BY_SEC left it stops whatever it is doing and parks (unless it already is {@code parking}). */
