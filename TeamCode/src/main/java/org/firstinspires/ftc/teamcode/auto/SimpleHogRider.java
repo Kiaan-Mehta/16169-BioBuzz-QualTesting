@@ -124,77 +124,67 @@ public final class SimpleHogRider {
     }
 
     /**
-     * PRELOAD_PARK (2026-12-19, the team: use the camera to check for the TIP, then shoot the preload and PARK). For a
-     * match where the alliance partner runs the big auto, and may already have tipped our HIVE by the time this one
-     * starts (start delay): after the delay the turret camera looks at the HIVE for at most this long (ms) to see which
-     * of our CELLs is up. Seeing nothing in time, it goes for the near CELL, as at the start of a match.
+     * PRELOAD_PARK (2026-12-19, the team): stop waiting for the partner's TIP with this many seconds of AUTO left and
+     * PARK without shooting. The far spot, the volley and PARK take ~6 s (sim), up to ~8 with a slow volley.
      */
-    public static double LOOK_MAX_MS = 1500;
+    public static double TIP_WAIT_LEFT_SEC = 9;
+    /** PRELOAD_PARK: the TIP counts once the tracker has the far CELL up and a sighting this recent (s) agrees. */
+    public static double TIP_FRESH_SEC = 0.5;
 
     /**
-     * PRELOAD_PARK, top to bottom: the camera says which CELL is up ({@link #lookForRaisedCell}). Near CELL up: the
-     * preload from the near spot (36 in., 3 NECTAR + 4 should tip it), then PARK round our side of the HIVE. Far CELL
-     * up: round our side of the HIVE to {@link #FAR_SPOT} (START_TO_SCORING_FLOWER's way), the preload into the far
-     * CELL from there, then PARK. After the volley the camera watches the HIVE again (the near CELL's TIP is checked
-     * as HiveTracker.expectTip does), so the CELL TeleOp starts aiming at (MatchState) is the one it saw.
+     * PRELOAD_PARK (2026-12-19, the team: "our teammate will tip the hive first", then we shoot the preload and PARK).
+     * The alliance partner's preload TIPs our HIVE; this robot waits at START with the turret camera on the HIVE until
+     * it sees the TIP (the far CELL up, {@link #waitForTip}), then drives round our side of the HIVE to
+     * FieldPoses.FAR_TUNED_SHOT (36 in. from the far CELL's lip, TUNED_SHOT on the other side), shoots the preload into
+     * the far CELL and PARKs where {@link #build} does ({@link #PARK}). No TIP seen with {@link #TIP_WAIT_LEFT_SEC}
+     * left: it PARKs without shooting. PATHS ONLY / TEST MODE (nothing shot, so no TIP comes): it drives as if tipped.
      */
     public static Command preloadPark(AutoBlocks b) {
         Cell near = b.hive().nearCell();
         Cell far = near == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
         b.useModularDriving();
-        boolean[] parking = {false};
+        boolean[] parking = {false}, tipped = {false};
         HiveTracker tracker = b.robot().tracker;
-        // not when nothing is shot (PATHS ONLY, TEST MODE): the HIVE never tips then, as BioBuzzAuto.start says
         boolean camera = AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
-        Command watchAgain = Commands.instant(() -> { if (camera) tracker.cameraSetsRaised = true; });
-
-        Command nearCell = sequential(
-                drive(b, "to the near spot", Heading.constant(90), SHORT_DRIVE_SPEED, FieldPoses.TUNED_SHOT),
-                stopAt(b, FieldPoses.TUNED_SHOT),
-                intakePause(b),
-                HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, near, HiveSide.START_COUNT + HiveSide.PRELOAD),
-                Commands.instant(() -> tracker.expectTip(far)), // should have tipped: the camera checks it
-                watchAgain,
-                Commands.instant(() -> parking[0] = true),
-                drive(b, "park", Heading.constant(180), 0, p(18.0, 40.0), p(18.0, 90.0), PARK));
-
-        Command farCell = sequential(
-                drive(b, "to the far spot", Heading.linear(90, 180), 0,
-                        p(49.734, 13.160), p(36.0, 30.0), p(6.0, 90.0), FAR_SPOT),
-                stopAt(b, FAR_SPOT),
+        Command shootFar = sequential(
+                // facing the red wall by the end, then it turns to face the HIVE on the spot (a 180 on the way has no short way round)
+                drive(b, "to the far 36 in. spot", Heading.linear(90, 180), 0,
+                        p(49.734, 13.160), p(36.0, 30.0), p(6.0, 90.0), p(46.982, 112.144), FieldPoses.FAR_TUNED_SHOT),
+                stopAt(b, FieldPoses.FAR_TUNED_SHOT),
                 intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, 0, 0, far, HiveSide.PRELOAD),
-                watchAgain,
                 Commands.instant(() -> parking[0] = true),
-                drive(b, "park", Heading.constant(180), 0, PARK));
-
+                drive(b, "park", Heading.constant(180), 0, p(46.0, 116.0), PARK)); // (dips first: away from the far FLOWER as it turns)
+        Command noTip = sequential(
+                Commands.instant(() -> parking[0] = true),
+                drive(b, "no TIP seen: park", Heading.linear(90, 180), 0,
+                        p(49.734, 13.160), p(18.0, 40.0), p(18.0, 90.0), PARK)); // (off the wall first, turning on the way)
         Command main = sequential(
                 b.trackHive(), // (the camera is on the turret: it looks where the turret aims)
-                camera ? lookForRaisedCell(b) : Commands.instant(() -> tracker.cameraSetsRaised = false),
-                Commands.conditional(() -> tracker.raisedCell() == far, farCell, nearCell));
+                camera ? waitForTip(b, far, tipped) : Commands.instant(() -> { tracker.setRaisedCell(far); tipped[0] = true; }),
+                Commands.conditional(() -> tipped[0], shootFar, noTip));
         return b.wrap(java.util.Collections.singletonList(AutoBlocks.PATHS_ONLY ? main : parkInTime(b, main, parking)));
     }
 
     /**
-     * The camera decides which CELL is up, for at most {@link #LOOK_MAX_MS}: done once a frame since it started looking
-     * shows a CELL clearly raised or lowered and the tracker agrees with it (a change takes FRAMES_TO_CONFIRM_TIP
-     * frames). Then the camera has no say again until after the volley.
+     * Camera on until it sees the far CELL up ({@link #TIP_FRESH_SEC}; the tracker takes FRAMES_TO_CONFIRM_TIP frames
+     * to change CELL, mid-TIP frames count for nothing), or {@link #TIP_WAIT_LEFT_SEC} is reached. Then the camera
+     * has no say again: the far CELL stays the one aimed at.
      */
-    private static Command lookForRaisedCell(AutoBlocks b) {
+    private static Command waitForTip(AutoBlocks b, Cell far, boolean[] tipped) {
         HiveTracker tracker = b.robot().tracker;
-        long[] since = {0};
-        return step("camera: which CELL is up", sequential(
-                Commands.instant(() -> { tracker.cameraSetsRaised = true; since[0] = System.nanoTime(); }),
-                race(Commands.waitUntil(() -> {
-                    double looked = (System.nanoTime() - since[0]) / 1e9;
-                    if (tracker.lastSeenCell() == null || tracker.secondsSinceSeen() > looked) return false; // nothing seen yet
-                    Boolean raised = HiveTracker.isRaisedHeight(tracker.lastSeenHeight());
-                    if (raised == null) return false; // mid-TIP
-                    Cell seen = tracker.lastSeenCell();
-                    Cell up = raised ? seen : seen == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
-                    return up == tracker.raisedCell();
-                }), Commands.waitMs(LOOK_MAX_MS)),
+        return step("camera: waiting for the partner's TIP", sequential(
+                Commands.instant(() -> tracker.cameraSetsRaised = true),
+                Commands.waitUntil(() -> (tipped[0] = tipSeen(tracker, far)) || b.clock().secondsLeft() <= TIP_WAIT_LEFT_SEC),
                 Commands.instant(() -> tracker.cameraSetsRaised = false)));
+    }
+
+    private static boolean tipSeen(HiveTracker tracker, Cell far) {
+        if (tracker.raisedCell() != far || tracker.lastSeenCell() == null || tracker.secondsSinceSeen() > TIP_FRESH_SEC) return false;
+        Boolean raised = HiveTracker.isRaisedHeight(tracker.lastSeenHeight());
+        if (raised == null) return false;
+        Cell seen = tracker.lastSeenCell();
+        return (raised ? seen : seen == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING) == far;
     }
 
     /** {@code main}, but with PARK_BY_SEC left it stops whatever it is doing and parks (unless it already is {@code parking}). */

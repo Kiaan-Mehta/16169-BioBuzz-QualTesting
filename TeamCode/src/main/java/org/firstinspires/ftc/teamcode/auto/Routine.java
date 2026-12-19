@@ -42,9 +42,9 @@ public enum Routine {
             need(11.5, 13), need(4.5, 4.5), rest(moving(11.5, 4.5), stopped(13, 4.5)), GDN, SF),
     SF_ONLY("1.5 tips: SF", "far FLOWER; shots: near (tip), far; sim 9.5 s, start delay up to 19.5 s",
             null, need(4.5, 4.5), rest(moving(4.5), stopped(4.5)), SF),
-    // (2026-12-19, the team: the camera checks which CELL is up first. Written by hand, SimpleHogRider.preloadPark; it
-    // was the plan's preload + PARK. Rerunning tools/autosim puts the planned one back here: keep this line.)
-    PRELOAD_PARK("1 tip: camera, preload, park", "no pickups; the camera checks which CELL is up (1.5 s at most), the preload goes into it (near: tips it), then PARK; sim 8.5 s, start delay up to 21 s",
+    // (2026-12-19, the team: the partner TIPs our HIVE, then this one shoots its preload and PARKs. Written by hand,
+    // SimpleHogRider.preloadPark; it was the plan's preload + PARK. Rerunning tools/autosim puts that back here: keep this line.)
+    PRELOAD_PARK("Partner TIP: preload, park", "no pickups; waits at the start until the camera sees the partner's TIP, then the preload into the far CELL from the far 36 in. spot, then PARK; no TIP with 9 s left: PARK only",
             SimpleHogRider::preloadPark),
 
     PATH_TEST("Path test", "every leg, stopping between them; no mechanisms. For tuning", b -> {
