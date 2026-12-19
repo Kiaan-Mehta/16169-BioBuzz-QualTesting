@@ -128,6 +128,12 @@ public final class SimpleHogRider {
      * PARK without shooting. The far spot, the volley and PARK take ~6 s (sim), up to ~8 with a slow volley.
      */
     public static double TIP_WAIT_LEFT_SEC = 9;
+    /**
+     * PRELOAD_PARK: after the preload, the far FLOWER and a second volley from the far 36 in. spot only with this many
+     * seconds of AUTO left (sim: 11.2 s for the FLOWER, the volley and PARK; the volley has to be done before
+     * PARK_BY_SEC); else it PARKs. With the TIP seen by ~10.5 s into AUTO there is time for it.
+     */
+    public static double FLOWER_LEFT_SEC = 13;
     /** PRELOAD_PARK: the TIP counts once the tracker has the far CELL up and a sighting this recent (s) agrees. */
     public static double TIP_FRESH_SEC = 0.5;
 
@@ -135,8 +141,10 @@ public final class SimpleHogRider {
      * PRELOAD_PARK (2026-12-19, the team: "our teammate will tip the hive first", then we shoot the preload and PARK).
      * The alliance partner's preload TIPs our HIVE; this robot waits at START with the turret camera on the HIVE until
      * it sees the TIP (the far CELL up, {@link #waitForTip}), then drives round our side of the HIVE to
-     * FieldPoses.FAR_TUNED_SHOT (36 in. from the far CELL's lip, TUNED_SHOT on the other side), shoots the preload into
-     * the far CELL and PARKs where {@link #build} does ({@link #PARK}). No TIP seen with {@link #TIP_WAIT_LEFT_SEC}
+     * FieldPoses.FAR_TUNED_SHOT (36 in. from the far CELL's lip, TUNED_SHOT on the other side) and shoots the preload
+     * into the far CELL. Then (2026-12-19, the team: "grab flower using our shimmy method and shoot that from 36 in as
+     * well"), with {@link #FLOWER_LEFT_SEC} left, the far FLOWER as {@link #build} takes it and its 4 into the far CELL
+     * from the same spot (should TIP the HIVE back). Then PARK where {@link #build} does ({@link #PARK}). No TIP seen with {@link #TIP_WAIT_LEFT_SEC}
      * left: it PARKs without shooting. PATHS ONLY / TEST MODE (nothing shot, so no TIP comes): it drives as if tipped.
      */
     public static Command preloadPark(AutoBlocks b) {
@@ -153,6 +161,19 @@ public final class SimpleHogRider {
                 stopAt(b, FieldPoses.FAR_TUNED_SHOT),
                 intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, 0, 0, far, HiveSide.PRELOAD),
+                // the far FLOWER as the main auto takes it, when there's time for it and the volley after it
+                Commands.conditional(() -> AutoBlocks.PATHS_ONLY || b.clock().secondsLeft() >= FLOWER_LEFT_SEC, sequential(
+                        intakeOn(b),
+                        drive(b, "to the far spot", Heading.linear(270, 180), 0, FAR_SPOT),
+                        b.flowerIntake(Leg.SCORING_FLOWER_INTAKE),
+                        drive(b, "back to the far spot", Heading.constant(90), SHORT_DRIVE_SPEED, FAR_SPOT),
+                        b.dropdownUpToLeave(),
+                        // facing the red wall by the end, then it turns to face the HIVE on the spot, as on the way here
+                        drive(b, "back to the far 36 in. spot", Heading.linear(90, 180), 0, FieldPoses.FAR_TUNED_SHOT),
+                        stopAt(b, FieldPoses.FAR_TUNED_SHOT),
+                        intakePause(b),
+                        HogRiderFixed.volley(b, "far CELL (FLOWER)", far, HiveSide.PRELOAD, SETTLE_MS, near, 0)), // (should TIP it)
+                        Commands.instant(() -> {})),
                 Commands.instant(() -> parking[0] = true),
                 drive(b, "park", Heading.constant(180), 0, p(46.0, 116.0), PARK)); // (dips first: away from the far FLOWER as it turns)
         Command noTip = sequential(
