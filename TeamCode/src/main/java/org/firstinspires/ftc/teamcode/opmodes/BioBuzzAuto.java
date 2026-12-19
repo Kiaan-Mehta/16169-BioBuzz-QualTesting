@@ -123,7 +123,7 @@ public abstract class BioBuzzAuto extends OpMode {
                         : !AutoBlocks.CAMERA_SETS_RAISED ? "(camera off: AutoBlocks.CAMERA_SETS_RAISED; the count decides)"
                         : AutoBlocks.CHECK_TIPS ? "ON (camera checks each TIP; if the HIVE didn't tip, refill and shoot that CELL again)"
                         : "OFF (trust the count)",
-                running() != Routine.PRELOAD_PARK ? "(Partner TIP routine only)"
+                !running().partnerTip() ? "(Partner TIP routines only)"
                         : org.firstinspires.ftc.teamcode.auto.SimpleHogRider.TIP_CAMERA ? "ON (waits until the camera sees the partner's TIP)"
                         : "OFF (goes when the start delay is up: set the delay to after the partner's TIP)"
         };

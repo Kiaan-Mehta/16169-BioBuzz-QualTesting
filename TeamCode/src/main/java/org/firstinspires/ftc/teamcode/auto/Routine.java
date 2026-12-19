@@ -65,6 +65,10 @@ public enum Routine {
                     + "(backup for its TIP), alliance FLOWER and far FLOWER into the far CELL, PARK; no camera, time checks, retries or skips",
             HogRiderFixed::build),
 
+    // By hand too (2026-12-19, the team): PRELOAD_PARK without the far FLOWER, from the same far-wall start.
+    PRELOAD_ONLY_PARK("Partner TIP: preload, park (no FLOWER)", "STARTS ON THE FAR WALL (column B); after the start delay (or, with Wait for TIP on, once the camera sees the partner's TIP) the preload into the far CELL from the far 36 in. spot, then PARK; no TIP with 9 s left: PARK only",
+            SimpleHogRider::preloadOnlyPark),
+
     // The default (BioBuzzAuto.routine). Also by hand: SimpleHogRider.build is the whole auto, top to bottom.
     SIMPLE_HOG_RIDER("SIMPLE: GDN backup > AF > SF (default)",
             "preload, GARDEN (backup for the first TIP), alliance FLOWER, far FLOWER, park; every shot standing still from the same two spots; the same every run",
@@ -97,14 +101,19 @@ public enum Routine {
         return factory.apply(blocks);
     }
 
-    /** Where the robot starts (RED side): FieldPoses.START, but PRELOAD_PARK on the far wall (FieldPoses.FAR_START). */
+    /** PRELOAD_PARK / PRELOAD_ONLY_PARK: the partner TIPs the HIVE, this robot starts on the far wall. */
+    public boolean partnerTip() {
+        return this == PRELOAD_PARK || this == PRELOAD_ONLY_PARK;
+    }
+
+    /** Where the robot starts (RED side): FieldPoses.START, but the {@link #partnerTip} ones on the far wall (FieldPoses.FAR_START). */
     public com.pedropathing.math.Pose start() {
-        return this == PRELOAD_PARK ? FieldPoses.FAR_START : FieldPoses.START;
+        return partnerTip() ? FieldPoses.FAR_START : FieldPoses.START;
     }
 
     /** {@link #start} in words, for the init screen. */
     public String placement(org.firstinspires.ftc.teamcode.Alliance alliance) {
-        return this == PRELOAD_PARK ? FieldPoses.farPlacement(alliance) : FieldPoses.placement(alliance);
+        return partnerTip() ? FieldPoses.farPlacement(alliance) : FieldPoses.placement(alliance);
     }
 
     /** Seconds a time check needs: {moving shots, stop-then-shoot}. */

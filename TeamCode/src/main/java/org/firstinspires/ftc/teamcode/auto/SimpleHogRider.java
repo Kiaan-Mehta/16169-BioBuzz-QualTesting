@@ -155,6 +155,15 @@ public final class SimpleHogRider {
      * it goes as soon as the start delay is up, as if tipped.
      */
     public static Command preloadPark(AutoBlocks b) {
+        return preloadPark(b, true);
+    }
+
+    /** PRELOAD_ONLY_PARK (2026-12-19, the team): {@link #preloadPark} without the far FLOWER: the preload, then PARK. */
+    public static Command preloadOnlyPark(AutoBlocks b) {
+        return preloadPark(b, false);
+    }
+
+    private static Command preloadPark(AutoBlocks b, boolean flower) {
         Cell near = b.hive().nearCell();
         Cell far = near == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
         b.useModularDriving();
@@ -170,7 +179,7 @@ public final class SimpleHogRider {
                 intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, 0, 0, far, HiveSide.PRELOAD),
                 // the far FLOWER as the main auto takes it, when there's time for it and the volley after it
-                Commands.conditional(() -> AutoBlocks.PATHS_ONLY || b.clock().secondsLeft() >= FLOWER_LEFT_SEC, sequential(
+                Commands.conditional(() -> flower && (AutoBlocks.PATHS_ONLY || b.clock().secondsLeft() >= FLOWER_LEFT_SEC), sequential(
                         intakeOn(b),
                         drive(b, "to the far spot", Heading.linear(270, 180), 0, FAR_SPOT),
                         b.flowerIntake(Leg.SCORING_FLOWER_INTAKE),
