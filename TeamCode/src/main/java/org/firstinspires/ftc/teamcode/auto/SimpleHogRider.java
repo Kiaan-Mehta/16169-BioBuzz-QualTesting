@@ -51,6 +51,13 @@ public final class SimpleHogRider {
      */
     public static final Pose PARK = pose(15.5, FieldPoses.LOADING_ZONE_Y1 + 2, 180);
 
+    /**
+     * PRELOAD_ONLY_PARK's PARK (2026-12-19, the team: after the shot "go through the middle and then out the side and
+     * then park instead on the other side of the park zone"): the LOADING ZONE's other end, nearest the HIVE, facing the
+     * red wall, ~11 in. of the robot in the zone, so the partner keeps PARK's end (8 in. between them).
+     */
+    public static final Pose PARK_OTHER_END = pose(15.5, FieldPoses.LOADING_ZONE_Y0 + 4, 180);
+
     /** Speed cap (in/s) for the whole of the two short drives to a shooting spot, so the robot doesn't roll past it. */
     public static double SHORT_DRIVE_SPEED = 30;
     /** {@link #stopAt}: there once this close (in., deg) and this slow (in/s), or after STOP_MAX_MS. */
@@ -158,7 +165,7 @@ public final class SimpleHogRider {
         return preloadPark(b, true);
     }
 
-    /** PRELOAD_ONLY_PARK (2026-12-19, the team): {@link #preloadPark} without the far FLOWER: the preload, then PARK. */
+    /** PRELOAD_ONLY_PARK (2026-12-19, the team): {@link #preloadPark} without the far FLOWER: the preload, then PARK at {@link #PARK_OTHER_END}. */
     public static Command preloadOnlyPark(AutoBlocks b) {
         return preloadPark(b, false);
     }
@@ -192,7 +199,10 @@ public final class SimpleHogRider {
                         HogRiderFixed.volley(b, "far CELL (FLOWER)", far, HiveSide.PRELOAD, SETTLE_MS, near, 0)), // (should TIP it)
                         Commands.instant(() -> {})),
                 Commands.instant(() -> parking[0] = true),
-                drive(b, "park", Heading.constant(180), 0, p(46.0, 116.0), PARK)); // (dips first: away from the far FLOWER as it turns)
+                flower ? drive(b, "park", Heading.constant(180), 0, p(46.0, 116.0), PARK) // (dips first: away from the far FLOWER as it turns)
+                        // no FLOWER: down toward the middle first (clear of the HIVE frame), then out to the red wall side
+                        : drive(b, "park: through the middle, out the side", Heading.linear(270, 180), 0,
+                                p(54.0, 104.0), p(36.0, 102.0), PARK_OTHER_END));
         Command noTip = sequential(
                 Commands.instant(() -> parking[0] = true),
                 drive(b, "no TIP seen: park", Heading.linear(270, 180), 0,
