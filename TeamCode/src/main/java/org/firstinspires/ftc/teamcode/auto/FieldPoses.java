@@ -48,20 +48,20 @@ public final class FieldPoses {
     }
 
     /**
-     * PRELOAD_PARK's start (2026-12-19, the team: "we start on the side with the hive down"; the alliance partner starts
-     * at START and TIPs the HIVE). RED: TILE column B on the far wall, back against the far wall, right side on the A/B
-     * seam, facing the audience. START mirrored onto the far wall would be on the far FLOWER (B/C seam), so it is one
-     * TILE toward the red wall from there (the team: "move each one more tile away from the flower"): 7.7 in. from the
-     * FLOWER's ring. (Blue: column E on the audience wall, right side on the E/F seam, facing the far wall.) The far
-     * wall is FIELD_IN from the audience wall.
+     * The partner TIP routines' start (2026-12-19, the team: "we start on the side with the hive down"; the alliance
+     * partner starts at START and TIPs the HIVE). RED: TILE column C on the far wall, back against the far wall, left
+     * side on the C/D seam (the middle line), facing the audience (the team, 2026-12-19: "the left side being on the
+     * seam between C and D at the beginning of said seam on the c tile"; until then column B, right side on the A/B
+     * seam). 6.6 in. from the far FLOWER's ring. (Blue: column D on the audience wall, left side on the C/D seam,
+     * facing the far wall.) The far wall is FIELD_IN from the audience wall.
      */
-    public static final Pose FAR_START = pose(START_SEAM_X - 24 + RobotShape.RIGHT, FieldPoses.FIELD_IN - RobotShape.BACK, 270);
+    public static final Pose FAR_START = pose(START_SEAM_X + 24 - RobotShape.LEFT, FieldPoses.FIELD_IN - RobotShape.BACK, 270);
 
     /** {@link #placement} for {@link #FAR_START}. */
     public static String farPlacement(org.firstinspires.ftc.teamcode.Alliance alliance) {
         return alliance == org.firstinspires.ftc.teamcode.Alliance.RED
-                ? "TILE column B on the far wall: back against the far wall, right side on the A/B seam, facing the audience (one TILE from the far FLOWER)"
-                : "TILE column E on the audience wall: back against the audience wall, right side on the E/F seam, facing the far wall (one TILE from the FLOWER)";
+                ? "TILE column C on the far wall: back against the far wall, left side on the C/D seam (middle line), facing the audience"
+                : "TILE column D on the audience wall: back against the audience wall, left side on the C/D seam (middle line), facing the far wall";
     }
 
     // ---- red alliance FLOWER (red wall, y ~ 47): dropdown pickup, then back straight out (+x)

@@ -44,7 +44,7 @@ public enum Routine {
             null, need(4.5, 4.5), rest(moving(4.5), stopped(4.5)), SF),
     // (2026-12-19, the team: the partner TIPs our HIVE, then this one shoots its preload and PARKs. Written by hand,
     // SimpleHogRider.preloadPark; it was the plan's preload + PARK. Rerunning tools/autosim puts that back here: keep this line.)
-    PRELOAD_PARK("Partner TIP: preload, far FLOWER, park", "STARTS ON THE FAR WALL (column B); after the start delay (or, with Wait for TIP on, once the camera sees the partner's TIP) the preload into the far CELL from the far 36 in. spot, the far FLOWER and its 4 from the same spot (TIP seen by ~12 s), then PARK; no TIP with 9 s left: PARK only",
+    PRELOAD_PARK("Partner TIP: preload, far FLOWER, park", "STARTS ON THE FAR WALL (column C, left side on the C/D seam); after the start delay (or, with Wait for TIP on, once the camera sees the partner's TIP) the preload into the far CELL from the far 36 in. spot, the far FLOWER and its 4 from the same spot (TIP seen by ~12 s), then PARK; no TIP with 9 s left: PARK only",
             SimpleHogRider::preloadPark),
 
     PATH_TEST("Path test", "every leg, stopping between them; no mechanisms. For tuning", b -> {
@@ -66,7 +66,7 @@ public enum Routine {
             HogRiderFixed::build),
 
     // By hand too (2026-12-19, the team): PRELOAD_PARK without the far FLOWER, from the same far-wall start.
-    PRELOAD_ONLY_PARK("Partner TIP: preload, park (no FLOWER)", "STARTS ON THE FAR WALL (column B); after the start delay (or, with Wait for TIP on, once the camera sees the partner's TIP) the preload into the far CELL from the far 36 in. spot, then PARK; no TIP with 9 s left: PARK only",
+    PRELOAD_ONLY_PARK("Partner TIP: preload, park (no FLOWER)", "STARTS ON THE FAR WALL (column C, left side on the C/D seam); after the start delay (or, with Wait for TIP on, once the camera sees the partner's TIP) the preload into the far CELL from the far 36 in. spot, then PARK; no TIP with 9 s left: PARK only",
             SimpleHogRider::preloadOnlyPark),
 
     // The default (BioBuzzAuto.routine). Also by hand: SimpleHogRider.build is the whole auto, top to bottom.
