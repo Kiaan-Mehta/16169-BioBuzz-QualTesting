@@ -44,7 +44,7 @@ public enum Routine {
             null, need(4.5, 4.5), rest(moving(4.5), stopped(4.5)), SF),
     // (2026-12-19, the team: the partner TIPs our HIVE, then this one shoots its preload and PARKs. Written by hand,
     // SimpleHogRider.preloadPark; it was the plan's preload + PARK. Rerunning tools/autosim puts that back here: keep this line.)
-    PRELOAD_PARK("Partner TIP: preload, far FLOWER, park", "waits at the start until the camera sees the partner's TIP, then the preload into the far CELL from the far 36 in. spot, the far FLOWER and its 4 from the same spot (TIP seen by ~10 s), then PARK; no TIP with 9 s left: PARK only",
+    PRELOAD_PARK("Partner TIP: preload, far FLOWER, park", "STARTS ON THE FAR WALL (column B); waits until the camera sees the partner's TIP, then the preload into the far CELL from the far 36 in. spot, the far FLOWER and its 4 from the same spot (TIP seen by ~12 s), then PARK; no TIP with 9 s left: PARK only",
             SimpleHogRider::preloadPark),
 
     PATH_TEST("Path test", "every leg, stopping between them; no mechanisms. For tuning", b -> {
@@ -95,6 +95,16 @@ public enum Routine {
 
     public Command build(AutoBlocks blocks) {
         return factory.apply(blocks);
+    }
+
+    /** Where the robot starts (RED side): FieldPoses.START, but PRELOAD_PARK on the far wall (FieldPoses.FAR_START). */
+    public com.pedropathing.math.Pose start() {
+        return this == PRELOAD_PARK ? FieldPoses.FAR_START : FieldPoses.START;
+    }
+
+    /** {@link #start} in words, for the init screen. */
+    public String placement(org.firstinspires.ftc.teamcode.Alliance alliance) {
+        return this == PRELOAD_PARK ? FieldPoses.farPlacement(alliance) : FieldPoses.placement(alliance);
     }
 
     /** Seconds a time check needs: {moving shots, stop-then-shoot}. */

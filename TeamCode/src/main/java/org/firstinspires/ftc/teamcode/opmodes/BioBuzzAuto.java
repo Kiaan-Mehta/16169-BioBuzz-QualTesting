@@ -91,7 +91,7 @@ public abstract class BioBuzzAuto extends OpMode {
             throw new IllegalStateException("Pedro is not configured yet: fill in pedro/Constants.create()");
         }
         paths = new AutoPaths(alliance, follower);
-        follower.setPose(paths.pose(FieldPoses.START));
+        follower.setPose(paths.pose(running().start())); // (FieldPoses.START, or PRELOAD_PARK's far-wall start)
         follower.update();
 
         // Built in init so the turret camera is already streaming at the start.
@@ -104,7 +104,7 @@ public abstract class BioBuzzAuto extends OpMode {
         updateMenu();
 
         telemetry.addLine("===== " + alliance() + " AUTO: " + (nonModular() ? "NON-MODULAR" : routine == Routine.SIMPLE_HOG_RIDER ? "SIMPLE" : "MODULAR") + " =====");
-        telemetry.addLine("PLACE ROBOT: " + FieldPoses.placement(alliance())
+        telemetry.addLine("PLACE ROBOT: " + running().placement(alliance())
                 + (AutoBlocks.PATHS_ONLY ? ", NO POLLEN (paths only)"
                         : AutoBlocks.SHOOTING ? ", 4 POLLEN preloaded" : ", NO POLLEN (shooting off: test mode)"));
         String[] values = {
@@ -193,7 +193,7 @@ public abstract class BioBuzzAuto extends OpMode {
         robot.tracker.cameraSetsRaised = AutoBlocks.CAMERA_SETS_RAISED && AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
         // The robot is where it was placed: START. Set the pose again (init set it too): the Pinpoint counts every
         // move after INIT, so a robot slid into place after INIT would start off by that much. Clears any camera offset.
-        follower.setPose(paths.pose(FieldPoses.START));
+        follower.setPose(paths.pose(running().start())); // (FieldPoses.START, or PRELOAD_PARK's far-wall start)
         // PATHS ONLY checks the paths on odometry alone: the turret doesn't track then, so the camera would move the
         // pose only when it happened to glimpse the HIVE, by up to MAX_POSE_CORRECTION_IN from CELL positions that
         // are still estimates. TeleOp builds its own Robot, so this doesn't carry over. Whether the camera moves the

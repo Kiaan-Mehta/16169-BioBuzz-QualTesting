@@ -131,7 +131,7 @@ public final class SimpleHogRider {
     /**
      * PRELOAD_PARK: after the preload, the far FLOWER and a second volley from the far 36 in. spot only with this many
      * seconds of AUTO left (sim: 11.2 s for the FLOWER, the volley and PARK; the volley has to be done before
-     * PARK_BY_SEC); else it PARKs. With the TIP seen by ~10.5 s into AUTO there is time for it.
+     * PARK_BY_SEC); else it PARKs. From FAR_START, with the TIP seen by ~12 s into AUTO there is time for it.
      */
     public static double FLOWER_LEFT_SEC = 13;
     /** PRELOAD_PARK: the TIP counts once the tracker has the far CELL up and a sighting this recent (s) agrees. */
@@ -139,9 +139,9 @@ public final class SimpleHogRider {
 
     /**
      * PRELOAD_PARK (2026-12-19, the team: "our teammate will tip the hive first", then we shoot the preload and PARK).
-     * The alliance partner's preload TIPs our HIVE; this robot waits at START with the turret camera on the HIVE until
-     * it sees the TIP (the far CELL up, {@link #waitForTip}), then drives round our side of the HIVE to
-     * FieldPoses.FAR_TUNED_SHOT (36 in. from the far CELL's lip, TUNED_SHOT on the other side) and shoots the preload
+     * The alliance partner starts at START and its preload TIPs our HIVE; this robot starts on the far wall, the side
+     * whose CELL is down (FieldPoses.FAR_START, Routine.start), waits there with the turret camera on the HIVE until it
+     * sees the TIP (the far CELL up, {@link #waitForTip}), then drives to FieldPoses.FAR_TUNED_SHOT (36 in. from the far CELL's lip, TUNED_SHOT on the other side) and shoots the preload
      * into the far CELL. Then (2026-12-19, the team: "grab flower using our shimmy method and shoot that from 36 in as
      * well"), with {@link #FLOWER_LEFT_SEC} left, the far FLOWER as {@link #build} takes it and its 4 into the far CELL
      * from the same spot (should TIP the HIVE back). Then PARK where {@link #build} does ({@link #PARK}). No TIP seen with {@link #TIP_WAIT_LEFT_SEC}
@@ -155,9 +155,9 @@ public final class SimpleHogRider {
         HiveTracker tracker = b.robot().tracker;
         boolean camera = AutoBlocks.SHOOTING && !AutoBlocks.PATHS_ONLY;
         Command shootFar = sequential(
-                // facing the red wall by the end, then it turns to face the HIVE on the spot (a 180 on the way has no short way round)
-                drive(b, "to the far 36 in. spot", Heading.linear(90, 180), 0,
-                        p(49.734, 13.160), p(36.0, 30.0), p(6.0, 90.0), p(46.982, 112.144), FieldPoses.FAR_TUNED_SHOT),
+                // off the far wall first (the far FLOWER is beside the start), then over to the spot, facing the HIVE all the way
+                drive(b, "to the far 36 in. spot", Heading.constant(270), SHORT_DRIVE_SPEED,
+                        p(FieldPoses.FAR_START.x(), 120.0), FieldPoses.FAR_TUNED_SHOT),
                 stopAt(b, FieldPoses.FAR_TUNED_SHOT),
                 intakePause(b),
                 HogRiderFixed.volley(b, "far CELL", far, 0, 0, far, HiveSide.PRELOAD),
@@ -178,8 +178,8 @@ public final class SimpleHogRider {
                 drive(b, "park", Heading.constant(180), 0, p(46.0, 116.0), PARK)); // (dips first: away from the far FLOWER as it turns)
         Command noTip = sequential(
                 Commands.instant(() -> parking[0] = true),
-                drive(b, "no TIP seen: park", Heading.linear(90, 180), 0,
-                        p(49.734, 13.160), p(18.0, 40.0), p(18.0, 90.0), PARK)); // (off the wall first, turning on the way)
+                drive(b, "no TIP seen: park", Heading.linear(270, 180), 0,
+                        p(FieldPoses.FAR_START.x(), 122.0), PARK)); // (off the wall first, turning on the way)
         Command main = sequential(
                 b.trackHive(), // (the camera is on the turret: it looks where the turret aims)
                 camera ? waitForTip(b, far, tipped) : Commands.instant(() -> { tracker.setRaisedCell(far); tipped[0] = true; }),
