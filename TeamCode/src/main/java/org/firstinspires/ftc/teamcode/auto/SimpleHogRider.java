@@ -131,6 +131,66 @@ public final class SimpleHogRider {
     }
 
     /**
+     * GARDEN_FAR (2026-12-19, the team: "make the paths for them in the same simple style as the simple auto Ethan
+     * created", from Mighty Meadow Bots' "3 tip solo auto with shoot on the move" reel): {@link #build}'s pickups in
+     * their order. The preload TIPs the HIVE, so the GARDEN's 4 go straight into the far CELL instead of backing the
+     * near CELL up; the alliance FLOWER's 4 then TIP it again (2 TIPs, ~22 s in the sim). Their third TIP needs 8 more
+     * in the near CELL, two more pickups and volleys from the near side: there's no time for that standing still
+     * (~9 s short in the sim), so it PARKs after the second TIP. Not the far FLOWER either: the second TIP dumps the far
+     * CELL around the far spot, and a spilled POLLEN on top of the FLOWER's 4 was a G407 MAJOR in the sim. Every shot
+     * standing still from the same two spots, as in build.
+     */
+    public static Command gardenFar(AutoBlocks b) {
+        Cell near = b.hive().nearCell();
+        Cell far = near == Cell.SCORING ? Cell.AUDIENCE : Cell.SCORING;
+        b.useModularDriving();
+        boolean[] parking = {false};
+
+        Command main = sequential(
+                Commands.instant(() -> b.robot().tracker.cameraSetsRaised = false),
+                b.trackHive(),
+
+                // 1. preload into the near CELL (3 NECTAR + 4 should tip it), as build
+                drive(b, "to the near spot", Heading.constant(90), SHORT_DRIVE_SPEED, FieldPoses.TUNED_SHOT),
+                stopAt(b, FieldPoses.TUNED_SHOT),
+                intakePause(b),
+                HogRiderFixed.volley(b, "near CELL", near, HiveSide.START_COUNT, 0, far, 0),
+                intakeOn(b),
+
+                // 2. GARDEN, as build
+                drive(b, "to the GARDEN", Heading.tangent(), 0,
+                        p(36.0, 36.0), p(11.0, 38.0), FieldPoses.GARDEN_LINEUP),
+                b.floorIntake(Leg.GARDEN_INTAKE),
+
+                // 3. up the red wall side to the far spot, the GARDEN's 4 into the far CELL (straight out of the corner
+                //    first, then turning to face the red wall; clear of the alliance FLOWER and the HIVE frame)
+                drive(b, "GARDEN to the far spot", Heading.squareThen(270, 180, HogRiderFixed.GARDEN_BACK_OUT_SHARE), 0,
+                        p(14.0, 24.0), p(22.0, 60.0), p(22.0, 99.0), FAR_SPOT),
+                stopAt(b, FAR_SPOT),
+                intakePause(b),
+                HogRiderFixed.volley(b, "far CELL (GARDEN)", far, 0, SETTLE_MS, far, HiveSide.FULL_LOAD),
+                intakeOn(b),
+
+                // 4. down to the alliance FLOWER, coming in along its line
+                drive(b, "to the alliance FLOWER", Heading.constant(180), 0,
+                        p(26.0, 99.0), p(32.0, 60.0), p(34.0, 46.830), FieldPoses.ALLIANCE_FLOWER_LINEUP),
+                b.flowerIntake(Leg.ALLIANCE_FLOWER_INTAKE),
+
+                // 5. back to the far spot as build, its 4 into the far CELL (the second TIP)
+                drive(b, "to the far spot", Heading.constant(180), 0,
+                        p(24.0, 46.830), p(32.0, 46.830), p(22.0, 99.0), FAR_SPOT),
+                stopAt(b, FAR_SPOT),
+                intakePause(b),
+                HogRiderFixed.volley(b, "far CELL (alliance FLOWER)", far, HiveSide.FULL_LOAD, SETTLE_MS, near, 0),
+
+                // 6. PARK
+                Commands.instant(() -> parking[0] = true),
+                drive(b, "park", Heading.constant(180), 0, PARK));
+
+        return b.wrap(java.util.Collections.singletonList(AutoBlocks.PATHS_ONLY ? main : parkInTime(b, main, parking)));
+    }
+
+    /**
      * PRELOAD_PARK (2026-12-19, the team): stop waiting for the partner's TIP with this many seconds of AUTO left and
      * PARK without shooting. The far spot, the volley and PARK take ~6 s (sim), up to ~8 with a slow volley.
      */

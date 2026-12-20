@@ -69,6 +69,11 @@ public enum Routine {
     PRELOAD_ONLY_PARK("Partner TIP: preload, park (no FLOWER)", "STARTS ON THE FAR WALL (column C, left side on the C/D seam); after the start delay (or, with Wait for TIP on, once the camera sees the partner's TIP) the preload into the far CELL from the far 36 in. spot, then through the middle and out the side to PARK at the LOADING ZONE's other end; no TIP with 9 s left: PARK only",
             SimpleHogRider::preloadOnlyPark),
 
+    // By hand (2026-12-19, the team): the simple auto's pickups in Mighty Meadow Bots' order (SimpleHogRider.gardenFar).
+    GARDEN_FAR("SIMPLE: GDN > far, AF > far (2 tips early)",
+            "preload (TIP 1), GARDEN straight into the far CELL, alliance FLOWER into the far CELL (TIP 2), park; every shot standing still from the same two spots",
+            SimpleHogRider::gardenFar),
+
     // The default (BioBuzzAuto.routine). Also by hand: SimpleHogRider.build is the whole auto, top to bottom.
     SIMPLE_HOG_RIDER("SIMPLE: GDN backup > AF > SF (default)",
             "preload, GARDEN (backup for the first TIP), alliance FLOWER, far FLOWER, park; every shot standing still from the same two spots; the same every run",
